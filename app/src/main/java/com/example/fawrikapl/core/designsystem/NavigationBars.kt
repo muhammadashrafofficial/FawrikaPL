@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -43,11 +44,10 @@ import com.example.fawrikapl.ui.theme.FplSurface
 
 enum class NavTab(val title: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
-    MARKET("Player", Icons.Default.Search),
-
+    MARKET("Players", Icons.Default.Search),
     PRICES("Prices", Icons.Default.MonetizationOn),
-    FAVORITES("Fav", Icons.Default.Favorite),
-    LOGIN("account", Icons.Default.Person)
+    LEAGUES("Leagues", Icons.Default.EmojiEvents),
+    LOGIN("Account", Icons.Default.Person)
 }
 
 
@@ -113,59 +113,50 @@ fun FloatingTranslucentBottomBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(68.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = FplSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            brush = Brush.horizontalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.25f),
-                    FplGreen.copy(alpha = 0.4f),
-                    Color.White.copy(alpha = 0.25f)
-                )
-            )
-        )
+            .height(65.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = FplPurple,
+        tonalElevation = 12.dp,
+        shadowElevation = 16.dp,
+
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 1.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavTab.entries.forEach { tab ->
                 val isSelected = currentTab == tab
+
                 val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
 
-                Box(
+                Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(if (isSelected) FplGreen.copy(alpha = 0.15f) else Color.Transparent)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) FplGreen.copy(alpha = 0.11f) else Color.Transparent)
                         .clickable { onTabSelected(tab) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.title,
-                            tint = contentColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        AnimatedVisibility(visible = isSelected) {
-                            Row {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = tab.title,
-                                    color = contentColor,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.title,
+                        tint = contentColor,
+                        modifier = Modifier.size(28.dp)
+                    )
+
+                    Text(
+                        text = tab.title,
+                        color = contentColor,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
                 }
             }
         }
     }
 }
-

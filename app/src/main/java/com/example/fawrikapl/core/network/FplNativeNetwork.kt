@@ -1,6 +1,8 @@
 package com.example.fawrikapl.core.network
 
 import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.LeagueStandingEntryDto
+import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
@@ -144,16 +146,62 @@ object FplNativeNetwork {
             Triple(playersList, teamsMap, currentGw)
         }
 
-    suspend fun fetchManagerAndPicks(
-        managerId: Int,
-        fallbackGw: Int
-    ): Pair<ManagerDto, List<PickDto>> =
+    suspend fun fetchLeagueStandings(leagueId: Int): Pair<String, List<LeagueStandingEntryDto>> =
         withContext(Dispatchers.IO) {
-            val rawManager =
-                getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")
+            val raw = getJsonString("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/")
+            val root = org.json.JSONObject(raw)
+            val leagueName = root.optJSONObject("league")?.optString("name", "League Standings") ?: "League"
+
+            val standingsList = mutableListOf<LeagueStandingEntryDto>()
+            val resultsArr = root.optJSONObject("standings")?.optJSONArray("results")
+            if (resultsArr != null) {
+                for (i in 0 until resultsArr.length()) {
+                    val obj = resultsArr.optJSONObject(i) ?: continue
+                    standingsList.add(
+                        LeagueStandingEntryDto(
+                            id = obj.optInt("id", 0),
+                            entryId = obj.optInt("entry", 0),
+                            playerName = obj.optString("player_name", ""),
+                            teamName = obj.optString("entry_name", ""),
+                            rank = obj.optInt("rank", 0),
+                            lastRank = obj.optInt("last_rank", 0),
+                            eventPoints = obj.optInt("event_total", 0),
+                            totalPoints = obj.optInt("total", 0)
+                        )
+                    )
+                }
+            }
+            Pair(leagueName, standingsList)
+        }
+    suspend fun fetchManagerAndPicks(managerId: Int, fallbackGw: Int): Pair<ManagerDto, List<PickDto>> =
+        withContext(Dispatchers.IO) {
+            val rawManager = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")
             val mgrObj = JSONObject(rawManager)
-            val currentEvent =
-                mgrObj.optInt("current_event", fallbackGw).let { if (it <= 0) fallbackGw else it }
+            val currentEvent = mgrObj.optInt("current_event", fallbackGw).let { if (it <= 0) fallbackGw else it }
+
+            val leaguesList = mutableListOf<LeagueSummaryDto>()
+            val leaguesObj = mgrObj.optJSONObject("leagues")
+
+            val classicArr = leaguesObj?.optJSONArray("classic")
+            if (classicArr != null) {
+                for (i in 0 until classicArr.length()) {
+                    val lObj = classicArr.optJSONObject(i) ?: continue
+                    val id = lObj.optInt("id", 0)
+                    val name = lObj.optString("name", "")
+                    val leagueType = lObj.optString("league_type", "x")
+
+                    if (id > 0 && name.isNotEmpty() && leagueType != "s" || id <= 314) {
+                        leaguesList.add(
+                            LeagueSummaryDto(
+                                id = id,
+                                name = name,
+                                entryRank = lObj.optInt("entry_rank", 0),
+                                entryLastRank = lObj.optInt("entry_last_rank", 0)
+                            )
+                        )
+                    }
+                }
+            }
 
             val manager = ManagerDto(
                 id = mgrObj.optInt("id", managerId),
@@ -163,13 +211,13 @@ object FplNativeNetwork {
                 overallPoints = mgrObj.optInt("summary_overall_points", 0),
                 overallRank = mgrObj.optInt("summary_overall_rank", 0),
                 eventPoints = mgrObj.optInt("summary_event_points", 0),
-                currentEvent = currentEvent
+                currentEvent = currentEvent,
+                classicLeagues = leaguesList
             )
 
             val picksList = mutableListOf<PickDto>()
             try {
-                val rawPicks =
-                    getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
+                val rawPicks = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
                 val picksObj = JSONObject(rawPicks)
                 val picksArr = picksObj.optJSONArray("picks")
                 if (picksArr != null) {

@@ -1,6 +1,9 @@
 package com.example.fawrikapl.features.account
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,9 +65,9 @@ fun ManagerAccountScreen(
     managerError: String?,
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
-    onGoToMyTeamPitch: () -> Unit
+    onGoToMyTeamPitch: () -> Unit,
+    onGoToFavorites: () -> Unit // <-- أضف هذا المعامل الجديد للتحويل للمفضلة
 ) {
-    // إذا كان هناك كود محفوظ، نبدأ بوضع العرض، وعند الضغط على "تغيير الكود" يفتح حقل الإدخال
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
         mutableStateOf(savedManagerId?.toString() ?: "")
@@ -72,7 +80,7 @@ fun ManagerAccountScreen(
         contentPadding = PaddingValues(bottom = 110.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. بطاقة حالة الكود المحفوظ أو تغييره
+        // 1. بطاقة إدارة كود الفريق (كما هي)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -86,7 +94,7 @@ fun ManagerAccountScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (savedManagerId != null && !isEditingCode) "Currently linked\n account" else "Manager ID",
+                            text = if (savedManagerId != null && !isEditingCode) "Current account" else "Manager ID",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
@@ -110,6 +118,11 @@ fun ManagerAccountScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     if (!isEditingCode && savedManagerId != null) {
+                        Text(
+                            text = "auto save for code ",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 13.sp
+                        )
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Row(
@@ -156,7 +169,7 @@ fun ManagerAccountScreen(
                         }
                     } else {
                         Text(
-                            text = "Enter your team code to have it saved automatically and display your starting line-up on the home screen.",
+                            text = "auto save id",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -165,7 +178,7 @@ fun ManagerAccountScreen(
                         OutlinedTextField(
                             value = managerIdInput,
                             onValueChange = { managerIdInput = it },
-                            label = { Text("Enter the code (ex: 123456)") },
+                            label = { Text("Write id here (ex: 123456)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -199,7 +212,7 @@ fun ManagerAccountScreen(
                                     CircularProgressIndicator(color = FplPurple, modifier = Modifier.size(24.dp))
                                 } else {
                                     Text(
-                                        text = "Save my team",
+                                        text = "Save id and display team",
                                         color = FplPurple,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
@@ -231,7 +244,54 @@ fun ManagerAccountScreen(
             }
         }
 
+        // 2. بطاقة الوصول السريع إلى اللاعبين المفضلين (الإضافة الجديدة داخل حسابي)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onGoToFavorites() },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = FplSurface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, FplPink.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(FplPink.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null, tint = FplPink)
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Fav player",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "Price changes",
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+                }
+            }
+        }
 
+        // 3. بطاقة إحصائيات المدرب (إذا وجد)
         managerInfo?.let { manager ->
             item {
                 Card(
@@ -258,8 +318,8 @@ fun ManagerAccountScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             StatColumn(label = "Total points", value = "${manager.overallPoints}", highlight = true)
-                            StatColumn(label = "GW Point", value = "${manager.eventPoints}")
-                            StatColumn(label = "World Ranking", value = "#${manager.overallRank}")
+                            StatColumn(label = "GW points", value = "${manager.eventPoints}")
+                            StatColumn(label = "Overall rank", value = "#${manager.overallRank}")
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Button(
@@ -270,7 +330,7 @@ fun ManagerAccountScreen(
                         ) {
                             Icon(Icons.Default.Home, contentDescription = null, tint = FplGreen, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Go to my line-up on the pitch", color = FplGreen, fontWeight = FontWeight.Bold)
+                            Text("Display my team", color = FplGreen, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

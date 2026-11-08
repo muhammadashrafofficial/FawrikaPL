@@ -8,5 +8,6 @@ data class ManagerDto(
     val overallPoints: Int,
     val overallRank: Int,
     val eventPoints: Int,
-    val currentEvent: Int
+    val currentEvent: Int,
+    val classicLeagues: List<LeagueSummaryDto> = emptyList()
 )

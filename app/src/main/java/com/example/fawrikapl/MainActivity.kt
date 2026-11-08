@@ -3,15 +3,29 @@ package com.example.fawrikapl
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,9 +36,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
@@ -48,6 +66,7 @@ import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fpl.features.leagues.LeaguesScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -84,6 +103,9 @@ fun FplMainScreen() {
     var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
+    var showFavoritesScreen by remember { mutableStateOf(false) }
+
+
 
     var favoriteIds by remember {
         val savedFavStrings = prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet()
@@ -228,31 +250,64 @@ fun FplMainScreen() {
                             onToggleFav = { toggleFav(it) },
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
-                        NavTab.FAVORITES -> FavoritesScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            favoriteIds = favoriteIds,
-                            onToggleFav = { toggleFav(it) },
-                            onPlayerClick = { selectedPlayerForSheet = it }
-                        )
-
                         NavTab.PRICES -> PriceTrackerScreen(
                             players = players,
                             teamsMap = teamsMap,
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
-                        NavTab.LOGIN -> ManagerAccountScreen(
-                            savedManagerId = savedManagerId,
+                        NavTab.LEAGUES -> LeaguesScreen(
                             managerInfo = managerInfo,
-                            isManagerLoading = isManagerLoading,
-                            managerError = managerError,
-                            onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
-                            onClearManager = { clearSavedManager() },
-                            onGoToMyTeamPitch = {
-                                selectedSquadMode = SquadDisplayMode.MY_TEAM
-                                currentTab = NavTab.HOME
-                            }
+                            onGoToAccount = { currentTab = NavTab.LOGIN }
                         )
+                        NavTab.LOGIN -> {
+                            if (showFavoritesScreen) {
+
+                                BackHandler(enabled = showFavoritesScreen) {
+                                    showFavoritesScreen = false
+                                    currentTab = NavTab.HOME
+                                }
+                                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                showFavoritesScreen = false // إغلاق شاشة المفضلة
+                                                currentTab = NavTab.HOME    // العودة مباشرة للصفحة الرئيسية
+                                            },
+                                            modifier = Modifier.clip(CircleShape).background(FplSurface)
+                                        ) {
+                                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text("Fav Players", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    FavoritesScreen(
+                                        players = players,
+                                        teamsMap = teamsMap,
+                                        favoriteIds = favoriteIds,
+                                        onToggleFav = { toggleFav(it) },
+                                        onPlayerClick = { selectedPlayerForSheet = it }
+                                    )
+                                }
+                            } else {
+                                ManagerAccountScreen(
+                                    savedManagerId = savedManagerId,
+                                    managerInfo = managerInfo,
+                                    isManagerLoading = isManagerLoading,
+                                    managerError = managerError,
+                                    onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
+                                    onClearManager = { clearSavedManager() },
+                                    onGoToMyTeamPitch = {
+                                        selectedSquadMode = SquadDisplayMode.MY_TEAM
+                                        currentTab = NavTab.HOME
+                                    },
+                                    onGoToFavorites = { showFavoritesScreen = true } // الانتقال للمفضلة عند الضغط من حسابي
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -260,10 +315,13 @@ fun FplMainScreen() {
 
         FloatingTranslucentBottomBar(
             currentTab = currentTab,
-            onTabSelected = { currentTab = it },
+            onTabSelected = { tab ->
+                currentTab = tab
+                showFavoritesScreen = false // إغلاق شاشة المفضلة الفرعية عند الانتقال لأي تبويب آخر
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
         )
 
         selectedPlayerForSheet?.let { player ->

@@ -116,10 +116,10 @@ fun HomeScreen(
         item {
             val headerTitle = when {
                 activeMode == SquadDisplayMode.MY_TEAM && managerInfo != null ->
-                    "تشكيلة فريقي: ${managerInfo.teamName}"
+                    "My team: ${managerInfo.teamName}"
                 activeMode == SquadDisplayMode.TEAM_OF_THE_WEEK ->
-                    "فريق الأسبوع (${currentGw?.name ?: "الحالي"})"
-                else -> "فريق الأحلام للموسم (Dream Team)"
+                    "GW team ${currentGw?.name ?: "Current"}"
+                else -> "Dream Team"
             }
 
             Text(

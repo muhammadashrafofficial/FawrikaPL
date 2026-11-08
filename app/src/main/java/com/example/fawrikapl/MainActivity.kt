@@ -1,0 +1,279 @@
+package com.example.fawrikapl
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.fawrikapl.core.designsystem.ErrorView
+import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
+import com.example.fawrikapl.core.designsystem.FplTopAppBar
+import com.example.fawrikapl.core.designsystem.NavTab
+import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.FplNativeNetwork
+import com.example.fawrikapl.features.account.ManagerAccountScreen
+import com.example.fawrikapl.features.favorites.FavoritesScreen
+import com.example.fawrikapl.features.home.HomeScreen
+import com.example.fawrikapl.features.market.MarketScreen
+import com.example.fawrikapl.features.pricetracker.PriceTrackerScreen
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = FplGreen,
+                    secondary = FplCyan,
+                    background = FplDarkBg,
+                    surface = FplSurface
+                )
+            ) {
+                FplMainScreen()
+            }
+        }
+    }
+}
+
+
+
+
+@Composable
+fun FplMainScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var players by remember { mutableStateOf<List<PlayerDto>>(emptyList()) }
+    var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
+    var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
+    var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
+
+    var favoriteIds by remember {
+        val savedFavStrings = prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet()
+        val initialFavs = savedFavStrings.mapNotNull { it.toIntOrNull() }.toSet()
+        mutableStateOf(initialFavs)
+    }
+
+    var savedManagerId by remember {
+        mutableStateOf(prefs.getInt("saved_manager_id", -1).takeIf { it > 0 })
+    }
+    var managerInfo by remember { mutableStateOf<ManagerDto?>(null) }
+    var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
+    var selectedSquadMode by remember {
+        mutableStateOf(if (savedManagerId != null) SquadDisplayMode.MY_TEAM else SquadDisplayMode.DREAM_TEAM)
+    }
+    var isManagerLoading by remember { mutableStateOf(false) }
+    var managerError by remember { mutableStateOf<String?>(null) }
+
+    var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
+
+    fun loadInitialData() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                val (loadedPlayers, loadedTeams, loadedGw) = FplNativeNetwork.fetchBootstrap()
+                players = loadedPlayers
+                teamsMap = loadedTeams
+                currentGw = loadedGw
+
+                teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(loadedGw?.id ?: 1)
+
+                val storedId = savedManagerId
+                if (storedId != null) {
+                    try {
+                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, loadedGw?.id ?: 1)
+                        managerInfo = mgr
+                        managerPicks = picks
+                        if (picks.isNotEmpty()) {
+                            selectedSquadMode = SquadDisplayMode.MY_TEAM
+                        }
+                    } catch (_: Throwable) {
+
+                    }
+                }
+
+                isLoading = false
+            } catch (e: Throwable) {
+                e.printStackTrace()
+                isLoading = false
+                errorMessage = "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
+            }
+        }
+    }
+
+    fun loadManager(codeText: String, navigateHomeOnSuccess: Boolean = true) {
+        val id = codeText.trim().toIntOrNull()
+        if (id == null || id <= 0) {
+            managerError = "Please enter a valid team code using English numerals."
+            return
+        }
+        scope.launch {
+            isManagerLoading = true
+            managerError = null
+            try {
+                val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, currentGw?.id ?: 1)
+
+                prefs.edit().putInt("saved_manager_id", id).apply()
+                savedManagerId = id
+
+                managerInfo = mgr
+                managerPicks = picks
+                isManagerLoading = false
+                if (picks.isNotEmpty()) {
+                    selectedSquadMode = SquadDisplayMode.MY_TEAM
+                }
+                if (navigateHomeOnSuccess) {
+                    currentTab = NavTab.HOME
+                }
+            } catch (e: Throwable) {
+                e.printStackTrace()
+                isManagerLoading = false
+                managerError = "No team with this code was found ($id)"
+            }
+        }
+    }
+
+    fun clearSavedManager() {
+        prefs.edit().remove("saved_manager_id").apply()
+        savedManagerId = null
+        managerInfo = null
+        managerPicks = emptyList()
+        managerError = null
+        selectedSquadMode = SquadDisplayMode.DREAM_TEAM
+    }
+
+    fun toggleFav(id: Int) {
+        val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
+        favoriteIds = updatedFavs
+        val stringSet = updatedFavs.map { it.toString() }.toSet()
+        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
+    }
+
+    LaunchedEffect(Unit) {
+        loadInitialData()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(colors = listOf(FplPurple, FplDarkBg)))
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FplTopAppBar(currentGwName = currentGw?.name ?: "FPL Hub")
+
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = FplGreen)
+                }
+            } else if (errorMessage != null) {
+                ErrorView(message = errorMessage!!, onRetry = { loadInitialData() })
+            } else {
+                Box(modifier = Modifier.weight(1f)) {
+                    when (currentTab) {
+                        NavTab.HOME -> HomeScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            teamStatuses = teamStatuses,
+                            currentGw = currentGw,
+                            managerInfo = managerInfo,
+                            managerPicks = managerPicks,
+                            activeMode = selectedSquadMode,
+                            onSelectMode = { selectedSquadMode = it },
+                            onGoToAccount = { currentTab = NavTab.LOGIN },
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+                        NavTab.MARKET -> MarketScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            favoriteIds = favoriteIds,
+                            onToggleFav = { toggleFav(it) },
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+                        NavTab.FAVORITES -> FavoritesScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            favoriteIds = favoriteIds,
+                            onToggleFav = { toggleFav(it) },
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+
+                        NavTab.PRICES -> PriceTrackerScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+                        NavTab.LOGIN -> ManagerAccountScreen(
+                            savedManagerId = savedManagerId,
+                            managerInfo = managerInfo,
+                            isManagerLoading = isManagerLoading,
+                            managerError = managerError,
+                            onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
+                            onClearManager = { clearSavedManager() },
+                            onGoToMyTeamPitch = {
+                                selectedSquadMode = SquadDisplayMode.MY_TEAM
+                                currentTab = NavTab.HOME
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        FloatingTranslucentBottomBar(
+            currentTab = currentTab,
+            onTabSelected = { currentTab = it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        )
+
+        selectedPlayerForSheet?.let { player ->
+            PlayerDetailDialog(
+                player = player,
+                teamName = teamsMap[player.teamId]?.name ?: "",
+                isFavorite = favoriteIds.contains(player.id),
+                onToggleFavorite = { toggleFav(player.id) },
+                onDismiss = { selectedPlayerForSheet = null }
+            )
+        }
+    }
+}

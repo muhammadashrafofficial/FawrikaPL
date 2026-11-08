@@ -15,11 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -192,33 +196,29 @@ fun SquadModeSelector(
     selectedMode: SquadDisplayMode,
     onSelectMode: (SquadDisplayMode) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        SquadDisplayMode.entries.forEach { mode ->
+        items(SquadDisplayMode.entries.toTypedArray()) { mode ->
             val isSelected = selectedMode == mode
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) FplGreen else Color.Transparent)
-                    .clickable { onSelectMode(mode) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = mode.title,
-                    color = if (isSelected) FplPurple else Color.White.copy(alpha = 0.7f),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelectMode(mode) },
+                label = {
+                    Text(
+                        text = mode.title,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = FplGreen,
+                    selectedLabelColor = FplPurple,
+                    containerColor = FplSurface,
+                    labelColor = Color.White
                 )
-            }
+            )
         }
     }
 }
-

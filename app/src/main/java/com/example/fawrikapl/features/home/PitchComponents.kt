@@ -174,7 +174,7 @@ fun PitchPlayerNode(
     }
 
     val bottomBadgeText = when {
-        showGwPoints && matchStatus == MatchStatus.UPCOMING -> "to play"
+        showGwPoints && matchStatus == MatchStatus.UPCOMING -> "will play"
         showGwPoints && matchStatus == MatchStatus.LIVE -> "$displayedPoints pts •"
         else -> "$displayedPoints pts"
     }
@@ -182,7 +182,7 @@ fun PitchPlayerNode(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(68.dp)
+            .width(64.dp)
             .clickable { onClick() }
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
@@ -204,17 +204,17 @@ fun PitchPlayerNode(
             if (isCaptain) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(FplPink)
-                        .border(1.dp, Color.White, RoundedCornerShape(22.dp)),
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.Black)
+                        .border(2.dp, Color.White, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "C",
                         color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }

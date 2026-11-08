@@ -113,7 +113,7 @@ fun FloatingTranslucentBottomBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(65.dp),
+            .height(55.dp),
         shape = RoundedCornerShape(20.dp),
         color = FplPurple,
         tonalElevation = 12.dp,
@@ -137,7 +137,7 @@ fun FloatingTranslucentBottomBar(
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isSelected) FplGreen.copy(alpha = 0.11f) else Color.Transparent)
                         .clickable { onTabSelected(tab) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {

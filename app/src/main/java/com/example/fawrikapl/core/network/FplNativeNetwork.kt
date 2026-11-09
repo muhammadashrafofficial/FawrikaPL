@@ -44,41 +44,18 @@ object FplNativeNetwork {
         }
     }
 
-    suspend fun fetchTopGwManagerId(eventId: Int): Int =
-        withContext(Dispatchers.IO) {
-            try {
-                // جلب ترتيب الجولة أو استخدام رابط جولة الأحداث المباشرة
-                val raw = getJsonString("https://fantasy.premierleague.com/api/event/$eventId/live/")
-                // كبديل موثوق، نقوم بجلب الترتيب العام للجولة الحالية
-                val standingsRaw = getJsonString("https://fantasy.premierleague.com/api/leagues-classic/314/standings/?event=$eventId")
-                val root = JSONObject(standingsRaw)
-                val resultsArr = root.optJSONObject("standings")?.optJSONArray("results")
-                if (resultsArr != null && resultsArr.length() > 0) {
-                    val topObj = resultsArr.optJSONObject(0)
-                    return@withContext topObj?.optInt("entry", 0) ?: 0
-                }
-                0
-            } catch (_: Throwable) {
-                0
-            }
-        }
-
     suspend fun fetchTeamMatchStatuses(eventId: Int): Map<Int, MatchStatus> =
         withContext(Dispatchers.IO) {
             val statusMap = mutableMapOf<Int, MatchStatus>()
             try {
-                val raw =
-                    getJsonString("https://fantasy.premierleague.com/api/fixtures/?event=$eventId")
+                val raw = getJsonString("https://fantasy.premierleague.com/api/fixtures/?event=$eventId")
                 val arr = org.json.JSONArray(raw)
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val teamH = obj.optInt("team_h", 0)
                     val teamA = obj.optInt("team_a", 0)
                     val started = obj.optBoolean("started", false)
-                    val finished = obj.optBoolean("finished", false) || obj.optBoolean(
-                        "finished_provisional",
-                        false
-                    )
+                    val finished = obj.optBoolean("finished", false) || obj.optBoolean("finished_provisional", false)
 
                     val currentStatus = when {
                         started && !finished -> MatchStatus.LIVE
@@ -170,16 +147,11 @@ object FplNativeNetwork {
             Triple(playersList, teamsMap, currentGw)
         }
 
-    suspend fun fetchManagerAndPicks(
-        managerId: Int,
-        fallbackGw: Int
-    ): Pair<ManagerDto, List<PickDto>> =
+    suspend fun fetchManagerAndPicks(managerId: Int, fallbackGw: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
-            val rawManager =
-                getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")
+            val rawManager = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")
             val mgrObj = JSONObject(rawManager)
-            val currentEvent =
-                mgrObj.optInt("current_event", fallbackGw).let { if (it <= 0) fallbackGw else it }
+            val currentEvent = mgrObj.optInt("current_event", fallbackGw).let { if (it <= 0) fallbackGw else it }
 
             val leaguesList = mutableListOf<LeagueSummaryDto>()
             val leaguesObj = mgrObj.optJSONObject("leagues")
@@ -219,8 +191,7 @@ object FplNativeNetwork {
 
             val picksList = mutableListOf<PickDto>()
             try {
-                val rawPicks =
-                    getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
+                val rawPicks = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
                 val picksObj = JSONObject(rawPicks)
                 val picksArr = picksObj.optJSONArray("picks")
                 if (picksArr != null) {

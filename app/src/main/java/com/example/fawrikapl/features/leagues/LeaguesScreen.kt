@@ -1,4 +1,4 @@
-package com.example.fpl.features.leagues
+package com.example.fawrikapl.features.leagues
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +37,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,7 +45,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
-
 
 data class FplMonthPhase(val phaseId: Int, val nameAr: String)
 
@@ -98,12 +98,13 @@ fun LeaguesScreen(
             isLoadingStandings = true
             standingsError = null
             try {
-
                 val phaseToFetch = if (mode == LeagueSortMode.MONTHLY) monthPhase.phaseId else 1
                 val result = fetchLeagueStandingsByPhase(leagueId, phaseToFetch)
                 rawStandings = result
                 isLoadingStandings = false
-            } catch (e: Throwable) {
+            } catch (e: CancellationException) {
+                throw e // Best Practice: حماية الـ Coroutines
+            } catch (e: Exception) {
                 e.printStackTrace()
                 isLoadingStandings = false
                 standingsError = "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName})."
@@ -243,7 +244,6 @@ fun LeaguesScreen(
                                 if (sortMode != mode) {
                                     val prevMode = sortMode
                                     sortMode = mode
-                                    // إذا انتقل من أو إلى الوضع الشهري نحتاج جلب بيانات الـ Phase من السيرفر
                                     if (mode == LeagueSortMode.MONTHLY || prevMode == LeagueSortMode.MONTHLY) {
                                         loadLeagueData(currentLeague.id, mode, selectedMonth)
                                     }
@@ -268,7 +268,7 @@ fun LeaguesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(fplMonthsList) { monthItem ->
+                    items(fplMonthsList, key = { it.phaseId }) { monthItem ->
                         val isMonthSelected = selectedMonth.phaseId == monthItem.phaseId
                         FilterChip(
                             selected = isMonthSelected,
@@ -320,7 +320,8 @@ fun LeaguesScreen(
                     contentPadding = PaddingValues(bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    itemsIndexed(displayedStandings) { index, entry ->
+                    // Best Practice: استخدام key لتحسين أداء التمرير وإعادة الرسم
+                    itemsIndexed(items = displayedStandings, key = { _, entry -> entry.id }) { index, entry ->
                         val isCurrentUser = entry.entryId == managerInfo.id && entry.entryId > 0
                         StandingRowItem(
                             entry = entry,
@@ -416,7 +417,7 @@ fun LeaguesScreen(
                     }
                 }
             } else {
-                itemsIndexed(managerInfo.classicLeagues) { _, league ->
+                itemsIndexed(items = managerInfo.classicLeagues, key = { _, league -> league.id }) { _, league ->
                     LeagueCardItem(
                         league = league,
                         onClick = {
@@ -643,7 +644,6 @@ fun StandingRowItem(
     }
 }
 
-// دالة جلب الترتيب مع دعم معامل ?phase= للترتيب الشهري والعام
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int

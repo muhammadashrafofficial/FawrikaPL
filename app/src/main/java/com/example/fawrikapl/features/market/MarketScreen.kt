@@ -35,7 +35,6 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 
-
 @Composable
 fun MarketScreen(
     players: List<PlayerDto>,
@@ -76,7 +75,7 @@ fun MarketScreen(
 
         val positions = listOf(0 to "All", 1 to "GK", 2 to "DEF", 3 to "MID", 4 to "FWD")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(positions) { (posId, posTitle) ->
+            items(items = positions, key = { it.first }) { (posId, posTitle) ->
                 FilterChip(
                     selected = selectedPos == posId,
                     onClick = { selectedPos = posId },
@@ -96,7 +95,8 @@ fun MarketScreen(
             contentPadding = PaddingValues(bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(filteredPlayers) { player ->
+            // Best Practice: إضافة الـ key لتحسين أداء البحث بشكل جذري
+            items(items = filteredPlayers, key = { it.id }) { player ->
                 PlayerListItem(
                     player = player,
                     teamName = teamsMap[player.teamId]?.shortName ?: "",
@@ -108,5 +108,3 @@ fun MarketScreen(
         }
     }
 }
-
-

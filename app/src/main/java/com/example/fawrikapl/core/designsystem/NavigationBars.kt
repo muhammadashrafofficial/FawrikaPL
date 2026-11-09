@@ -1,6 +1,5 @@
 package com.example.fawrikapl.core.designsystem
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,13 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,13 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
-import com.example.fawrikapl.ui.theme.FplSurface
 
 enum class NavTab(val title: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
@@ -49,7 +46,6 @@ enum class NavTab(val title: String, val icon: ImageVector) {
     LEAGUES("Leagues", Icons.Default.EmojiEvents),
     LOGIN("Account", Icons.Default.Person)
 }
-
 
 @Composable
 fun FplTopAppBar(currentGwName: String) {
@@ -118,7 +114,6 @@ fun FloatingTranslucentBottomBar(
         color = FplPurple,
         tonalElevation = 12.dp,
         shadowElevation = 16.dp,
-
     ) {
         Row(
             modifier = Modifier
@@ -129,14 +124,14 @@ fun FloatingTranslucentBottomBar(
         ) {
             NavTab.entries.forEach { tab ->
                 val isSelected = currentTab == tab
-
                 val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
 
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isSelected) FplGreen.copy(alpha = 0.11f) else Color.Transparent)
-                        .clickable { onTabSelected(tab) }
+                        // Best Practice: إضافة Role.Tab لتحسين الـ Accessibility
+                        .clickable(role = Role.Tab) { onTabSelected(tab) }
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center

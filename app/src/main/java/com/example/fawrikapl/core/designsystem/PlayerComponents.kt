@@ -43,7 +43,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-
 @Composable
 fun PlayerListItem(
     player: PlayerDto,
@@ -90,7 +89,8 @@ fun PlayerListItem(
                         fontSize = 16.sp
                     )
                     Text(
-                        text = "$teamName • ownership ${player.ownership}%",
+                        // تم إصلاح خطأ التنسيق هنا
+                        text = "$teamName • ${player.ownership}%",
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 12.sp
                     )
@@ -100,7 +100,7 @@ fun PlayerListItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${player.totalPoints} point",
+                        text = "${player.totalPoints} pts",
                         color = FplGreen,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
@@ -125,7 +125,6 @@ fun PlayerListItem(
     }
 }
 
-
 @Composable
 fun PlayerDetailDialog(
     player: PlayerDto,
@@ -145,6 +144,7 @@ fun PlayerDetailDialog(
             ) {
                 Column {
                     Text(text = player.name, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    // تم إصلاح خطأ التنسيق والمسافة هنا
                     Text(text = "$teamName • ${player.positionName}", color = FplGreen, fontSize = 13.sp)
                 }
                 IconButton(onClick = onToggleFavorite) {
@@ -185,7 +185,6 @@ fun PlayerDetailDialog(
     )
 }
 
-
 @Composable
 fun StatColumn(label: String, value: String, highlight: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -200,7 +199,6 @@ fun StatColumn(label: String, value: String, highlight: Boolean = false) {
     }
 }
 
-
 @Composable
 fun ErrorView(message: String, onRetry: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -211,7 +209,7 @@ fun ErrorView(message: String, onRetry: () -> Unit) {
                 onClick = onRetry,
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
-                Text("try again", color = FplPurple, fontWeight = FontWeight.Bold)
+                Text("Try Again", color = FplPurple, fontWeight = FontWeight.Bold)
             }
         }
     }

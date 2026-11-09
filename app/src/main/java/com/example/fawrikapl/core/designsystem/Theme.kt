@@ -1,53 +1,36 @@
 package com.example.fawrikapl.core.designsystem
 
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.example.fawrikapl.ui.theme.Pink40
-import com.example.fawrikapl.ui.theme.Pink80
-import com.example.fawrikapl.ui.theme.Purple40
-import com.example.fawrikapl.ui.theme.Purple80
-import com.example.fawrikapl.ui.theme.PurpleGrey40
-import com.example.fawrikapl.ui.theme.PurpleGrey80
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.Typography
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
+// Best Practice: ربط ألوان مشروعك الفعلية بثيم الـ Material الأساسي
+private val FplDarkColorScheme = darkColorScheme(
+    primary = FplGreen,
+    secondary = FplPink,
+    tertiary = FplGreen,
+    background = FplPurple,
+    surface = FplSurface,
+    onPrimary = FplPurple,
     onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    onBackground = Color.White,
+    onSurface = Color.White
 )
-
-val FplSilver = Color(0xFFB0BEC5) // فضي للاعب الذي لم يلعب بعد
-val FplOrange = Color(0xFFFF9800) // برتقالي للاعب الذي يلعب حالياً
 
 @Composable
 fun FawrikaPLTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -55,9 +38,7 @@ fun FawrikaPLTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        else -> FplDarkColorScheme
     }
 
     MaterialTheme(

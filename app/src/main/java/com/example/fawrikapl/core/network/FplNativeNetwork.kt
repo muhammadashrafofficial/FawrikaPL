@@ -1,22 +1,26 @@
 package com.example.fawrikapl.core.network
 
+import android.util.Log
 import com.example.fawrikapl.core.model.GameweekDto
-import com.example.fawrikapl.core.model.LeagueStandingEntryDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
 object FplNativeNetwork {
+
+    private const val TAG = "FplNativeNetwork"
+
+    // 1. تحسين قراءة الـ Network مع منع تسريب الذاكرة (Memory Leaks)
     private fun getJsonString(urlString: String): String {
         val url = URL(urlString)
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -26,19 +30,14 @@ object FplNativeNetwork {
             setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
             setRequestProperty("Accept", "application/json")
         }
-        try {
+
+        return try {
             val code = conn.responseCode
             if (code !in 200..299) {
                 throw Exception("HTTP Error: $code")
             }
-            BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
-                val sb = StringBuilder()
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    sb.append(line)
-                }
-                return sb.toString()
-            }
+            // استخدام use و bufferedReader().useText للحماية وسرعة الأداء
+            conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
         }
@@ -49,7 +48,7 @@ object FplNativeNetwork {
             val statusMap = mutableMapOf<Int, MatchStatus>()
             try {
                 val raw = getJsonString("https://fantasy.premierleague.com/api/fixtures/?event=$eventId")
-                val arr = org.json.JSONArray(raw)
+                val arr = JSONArray(raw)
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val teamH = obj.optInt("team_h", 0)
@@ -71,8 +70,10 @@ object FplNativeNetwork {
                         }
                     }
                 }
-            } catch (_: Throwable) {
-                // في حال عدم توفر بيانات المباريات
+            } catch (e: CancellationException) {
+                throw e // 2. مهم جداً لعدم كسر الـ Coroutines
+            } catch (e: Exception) {
+                Log.e(TAG, "Error fetching match statuses", e)
             }
             statusMap
         }
@@ -83,8 +84,7 @@ object FplNativeNetwork {
             val root = JSONObject(raw)
 
             val teamsMap = mutableMapOf<Int, TeamDto>()
-            val teamsArr = root.optJSONArray("teams")
-            if (teamsArr != null) {
+            root.optJSONArray("teams")?.let { teamsArr ->
                 for (i in 0 until teamsArr.length()) {
                     val obj = teamsArr.optJSONObject(i) ?: continue
                     val id = obj.optInt("id", 0)
@@ -97,8 +97,7 @@ object FplNativeNetwork {
             }
 
             val eventsList = mutableListOf<GameweekDto>()
-            val eventsArr = root.optJSONArray("events")
-            if (eventsArr != null) {
+            root.optJSONArray("events")?.let { eventsArr ->
                 for (i in 0 until eventsArr.length()) {
                     val obj = eventsArr.optJSONObject(i) ?: continue
                     eventsList.add(
@@ -113,13 +112,13 @@ object FplNativeNetwork {
                     )
                 }
             }
+
             val currentGw = eventsList.find { it.isCurrent }
                 ?: eventsList.find { it.isPrevious }
                 ?: eventsList.firstOrNull()
 
             val playersList = mutableListOf<PlayerDto>()
-            val elementsArr = root.optJSONArray("elements")
-            if (elementsArr != null) {
+            root.optJSONArray("elements")?.let { elementsArr ->
                 for (i in 0 until elementsArr.length()) {
                     val obj = elementsArr.optJSONObject(i) ?: continue
                     playersList.add(
@@ -133,7 +132,6 @@ object FplNativeNetwork {
                             gwPoints = obj.optInt("event_points", 0),
                             ownership = obj.optString("selected_by_percent", "0.0"),
                             form = obj.optString("form", "0.0"),
-
                             costChangeEvent = obj.optInt("cost_change_event", 0),
                             costChangeStart = obj.optInt("cost_change_start", 0),
                             transfersInEvent = obj.optInt("transfers_in_event", 0),
@@ -156,8 +154,7 @@ object FplNativeNetwork {
             val leaguesList = mutableListOf<LeagueSummaryDto>()
             val leaguesObj = mgrObj.optJSONObject("leagues")
 
-            val classicArr = leaguesObj?.optJSONArray("classic")
-            if (classicArr != null) {
+            leaguesObj?.optJSONArray("classic")?.let { classicArr ->
                 for (i in 0 until classicArr.length()) {
                     val lObj = classicArr.optJSONObject(i) ?: continue
                     val id = lObj.optInt("id", 0)
@@ -193,8 +190,7 @@ object FplNativeNetwork {
             try {
                 val rawPicks = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
                 val picksObj = JSONObject(rawPicks)
-                val picksArr = picksObj.optJSONArray("picks")
-                if (picksArr != null) {
+                picksObj.optJSONArray("picks")?.let { picksArr ->
                     for (i in 0 until picksArr.length()) {
                         val p = picksArr.optJSONObject(i) ?: continue
                         picksList.add(
@@ -206,10 +202,12 @@ object FplNativeNetwork {
                         )
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (e: CancellationException) {
+                throw e // حماية Coroutine
+            } catch (e: Exception) {
+                Log.e(TAG, "Error fetching manager picks", e)
             }
 
             Pair(manager, picksList)
         }
 }
-

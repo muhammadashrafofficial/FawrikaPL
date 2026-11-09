@@ -16,3 +16,70 @@ data class FixtureDto(
     val finished: Boolean,
     @SerializedName("finished_provisional") val finishedProvisional: Boolean
 )
+
+data class ManagerEntryResponse(
+    val id: Int,
+    @SerializedName("player_first_name") val firstName: String?,
+    @SerializedName("player_last_name") val lastName: String?,
+    @SerializedName("name") val teamName: String?,
+    @SerializedName("summary_overall_points") val overallPoints: Int = 0,
+    @SerializedName("summary_overall_rank") val overallRank: Int = 0,
+    @SerializedName("summary_event_points") val eventPoints: Int = 0,
+    @SerializedName("current_event") val currentEvent: Int = 1, // <-- إضافي
+    val leagues: ManagerLeaguesWrapper?
+)
+data class ManagerLeaguesWrapper(
+    val classic: List<ClassicLeagueRawDto>?
+)
+
+data class ClassicLeagueRawDto(
+    val id: Int,
+    val name: String?,
+    @SerializedName("entry_rank") val entryRank: Int = 0,
+    @SerializedName("entry_last_rank") val entryLastRank: Int = 0
+)
+
+// --- 2. نماذج تشكيلة الجولة والخواص (Picks Endpoint) ---
+data class ManagerPicksResponse(
+    @SerializedName("active_chip") val activeChip: String?, // مثل: bboost, 3xc, freehit, wildcard
+    val picks: List<PickRawDto>?,
+    @SerializedName("entry_history") val entryHistory: EntryHistoryRawDto?
+)
+
+data class PickRawDto(
+    val element: Int,
+    val position: Int,
+    val multiplier: Int,
+    @SerializedName("is_captain") val isCaptain: Boolean,
+    @SerializedName("is_vice_captain") val isViceCaptain: Boolean = false
+)
+
+data class EntryHistoryRawDto(
+    val points: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("overall_rank") val overallRank: Int = 0,
+    @SerializedName("event_transfers_cost") val transfersCost: Int = 0
+)
+
+// --- 3. نماذج ترتيب الدوري (League Standings Endpoint) ---
+data class LeagueStandingsResponse(
+    val standings: StandingsPageWrapper?,
+    @SerializedName("new_entries") val newEntries: StandingsPageWrapper?
+)
+
+data class StandingsPageWrapper(
+    val results: List<StandingResultRawDto>?
+)
+
+data class StandingResultRawDto(
+    val id: Long = 0,
+    val entry: Long = 0,
+    @SerializedName("player_name") val playerName: String?,
+    @SerializedName("player_first_name") val playerFirstName: String?,
+    @SerializedName("player_last_name") val playerLastName: String?,
+    @SerializedName("entry_name") val teamName: String?,
+    val rank: Int = 0,
+    @SerializedName("last_rank") val lastRank: Int = 0,
+    @SerializedName("event_total") val eventPoints: Int = 0,
+    val total: Int = 0
+)

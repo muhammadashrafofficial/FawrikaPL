@@ -14,13 +14,12 @@ data class SquadFormationData(
     val showGwPoints: Boolean = false
 )
 
-// Best Practice: دالة عامة لبناء أي تشكيلة مثالية (سواء فريق أسبوع أو فريق أحلام) بكفاءة عالية
 private fun buildOptimalLineup(
     players: List<PlayerDto>,
     selector: (PlayerDto) -> Int,
     showGwPoints: Boolean
 ): SquadFormationData {
-    // تجميع اللاعبين حسب المركز بعد ترتيبهم
+
     val byPosition = players
         .sortedByDescending(selector)
         .groupBy { it.position }

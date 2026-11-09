@@ -94,6 +94,7 @@ fun FplMainScreen() {
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
+    val repository = remember { com.example.fawrikapl.core.database.FplRepository(context) }
     // --- Application Global State ---
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -128,36 +129,56 @@ fun FplMainScreen() {
     // --- Functions ---
     fun loadInitialData() {
         scope.launch {
-            isLoading = true
             errorMessage = null
+
+            // خطوة أ: فحص الذاكرة المحلية أولاً لفتح التطبيق فوراً!
+            val cachedData = try {
+                repository.getCachedBootstrap()
+            } catch (_: Exception) {
+                null
+            }
+
+            if (cachedData != null) {
+                players = cachedData.first
+                teamsMap = cachedData.second
+                currentGw = cachedData.third
+                isLoading = false // إخفاء شاشة التحميل فوراً لأن البيانات جاهزة!
+            } else {
+                isLoading = true // إظهار التحميل فقط لو كانت أول مرة يفتح فيها التطبيق
+            }
+
+            // خطوة ب: تحديث البيانات من السيرفر في الخلفية
             try {
-                val (loadedPlayers, loadedTeams, loadedGw) = FplNativeNetwork.fetchBootstrap()
-                players = loadedPlayers
-                teamsMap = loadedTeams
-                currentGw = loadedGw
-                teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(loadedGw?.id ?: 1)
+                val (freshPlayers, freshTeams, freshGw) = repository.refreshBootstrapFromNetwork()
+                players = freshPlayers
+                teamsMap = freshTeams
+                currentGw = freshGw
+                isLoading = false
+
+                teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(freshGw?.id ?: 1)
 
                 val storedId = savedManagerId
                 if (storedId != null) {
                     try {
-                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, loadedGw?.id ?: 1)
+                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, freshGw?.id ?: 1)
                         managerInfo = mgr
                         managerPicks = picks
                         if (picks.isNotEmpty()) {
                             selectedSquadMode = SquadDisplayMode.MY_TEAM
                         }
-                    } catch (e: CancellationException) {
+                    } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
-                    } catch (_: Exception) {
-                    }
+                    } catch (_: Exception) {}
                 }
-                isLoading = false
-            } catch (e: CancellationException) {
-                throw e // Best Practice: Rethrow cancellation
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 isLoading = false
-                errorMessage = "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
+                // لا نظهر شاشة الخطأ إلا إذا لم يكن لدينا أي بيانات محفوظة محلياً
+                if (players.isEmpty()) {
+                    errorMessage = "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
+                }
             }
         }
     }

@@ -341,7 +341,7 @@ fun ManagerAccountScreen(
                             fontSize = 22.sp
                         )
                         Text(
-                            text = "Manager: ${manager.firstName} ${manager.lastName}",
+                            text = "Manager: ${manager.playerName}",
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 14.sp
                         )

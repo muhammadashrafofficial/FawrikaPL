@@ -1,9 +1,10 @@
 package com.example.fawrikapl.core.model
 
+
 import com.google.gson.annotations.SerializedName
 
 data class PlayerDto(
-    val id: Int,
+     val id: Int,
     @SerializedName("web_name") val name: String,
     @SerializedName("team") val teamId: Int,
     @SerializedName("element_type") val position: Int,

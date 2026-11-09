@@ -90,69 +90,45 @@ object FplNativeNetwork {
 
             Triple(sortedPlayers, teamsMap, currentGw)
         }
-    suspend fun fetchManagerAndPicks(managerId: Int, fallbackGw: Int): Pair<ManagerDto, List<PickDto>> =
+
+    suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
-            val rawManager = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")
-            val mgrObj = JSONObject(rawManager)
-            val currentEvent = mgrObj.optInt("current_event", fallbackGw).let { if (it <= 0) fallbackGw else it }
-
-            val leaguesList = mutableListOf<LeagueSummaryDto>()
-            val leaguesObj = mgrObj.optJSONObject("leagues")
-
-            leaguesObj?.optJSONArray("classic")?.let { classicArr ->
-                for (i in 0 until classicArr.length()) {
-                    val lObj = classicArr.optJSONObject(i) ?: continue
-                    val id = lObj.optInt("id", 0)
-                    val name = lObj.optString("name", "")
-                    val leagueType = lObj.optString("league_type", "x")
-
-                    if (id > 0 && name.isNotEmpty() && leagueType != "s" || id <= 314) {
-                        leaguesList.add(
-                            LeagueSummaryDto(
-                                id = id,
-                                name = name,
-                                entryRank = lObj.optInt("entry_rank", 0),
-                                entryLastRank = lObj.optInt("entry_last_rank", 0)
-                            )
-                        )
-                    }
-                }
+            val entryRes = RetrofitClient.api.getManagerEntry(managerId)
+            val picksRes = try {
+                RetrofitClient.api.getManagerPicks(managerId, eventId)
+            } catch (_: Exception) {
+                null
             }
 
-            val manager = ManagerDto(
-                id = mgrObj.optInt("id", managerId),
-                firstName = mgrObj.optString("player_first_name", ""),
-                lastName = mgrObj.optString("player_last_name", ""),
-                teamName = mgrObj.optString("name", "My Team"),
-                overallPoints = mgrObj.optInt("summary_overall_points", 0),
-                overallRank = mgrObj.optInt("summary_overall_rank", 0),
-                eventPoints = mgrObj.optInt("summary_event_points", 0),
-                currentEvent = currentEvent,
-                classicLeagues = leaguesList
+            val classicLeagues = entryRes.leagues?.classic?.map {
+                LeagueSummaryDto(
+                    id = it.id,
+                    name = it.name ?: "League",
+                    entryRank = it.entryRank,
+                    entryLastRank = it.entryLastRank
+                )
+            } ?: emptyList()
+
+            val managerDto = ManagerDto(
+                id = entryRes.id,
+                playerName = "${entryRes.firstName.orEmpty()} ${entryRes.lastName.orEmpty()}".trim(),
+                teamName = entryRes.teamName ?: "FPL Team",
+                overallPoints = picksRes?.entryHistory?.totalPoints?.takeIf { it > 0 } ?: entryRes.overallPoints,
+                overallRank = picksRes?.entryHistory?.overallRank?.takeIf { it > 0 } ?: entryRes.overallRank,
+                eventPoints = picksRes?.entryHistory?.points ?: entryRes.eventPoints, // تم التصحيح لتطابق ManagerDto
+                currentEvent = eventId, // تم إضافة رقم الجولة الحالية
+                classicLeagues = classicLeagues,
+                activeChip = picksRes?.activeChip
             )
 
-            val picksList = mutableListOf<PickDto>()
-            try {
-                val rawPicks = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/event/$currentEvent/picks/")
-                val picksObj = JSONObject(rawPicks)
-                picksObj.optJSONArray("picks")?.let { picksArr ->
-                    for (i in 0 until picksArr.length()) {
-                        val p = picksArr.optJSONObject(i) ?: continue
-                        picksList.add(
-                            PickDto(
-                                playerId = p.optInt("element", 0),
-                                pitchPosition = p.optInt("position", 1),
-                                isCaptain = p.optBoolean("is_captain", false)
-                            )
-                        )
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e // حماية Coroutine
-            } catch (e: Exception) {
-                Log.e(TAG, "Error fetching manager picks", e)
-            }
-
-            Pair(manager, picksList)
-        }
-}
+            val picksList = picksRes?.picks?.map {
+                PickDto(
+                    playerId = it.element,       // ربط element بـ playerId
+                    pitchPosition = it.position, // ربط position بـ pitchPosition
+                    multiplier = it.multiplier,
+                    isCaptain = it.isCaptain,
+                    isViceCaptain = it.isViceCaptain
+                )
+            } ?: emptyList()
+            Pair(managerDto, picksList)
+        }}

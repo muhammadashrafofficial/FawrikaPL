@@ -1,8 +1,10 @@
 package com.example.fawrikapl.features.leagues
 
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +17,7 @@ import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.features.home.BenchRowView
 import com.example.fawrikapl.features.home.FootballPitchView
 import com.example.fawrikapl.features.home.buildSquadForMode
+import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplSurface
 import kotlinx.coroutines.CancellationException
@@ -95,6 +98,7 @@ fun ManagerSquadBottomSheet(
                         squad = squadData,
                         teamsMap = teamsMap,
                         teamStatuses = teamStatuses,
+                        viceCaptainId = managerPicks.find { it.isViceCaptain }?.playerId,
                         onPlayerClick = onPlayerClick
                     )
                 }
@@ -113,6 +117,33 @@ fun ManagerSquadBottomSheet(
                     }
                 }
             }
+        }
+    }
+
+    managerInfo?.activeChip?.let { chip ->
+        val chipDisplayName = when (chip.lowercase()) {
+            "3xc" -> "Triple Captain 3x"
+            "bboost" -> "Bench Boost"
+            "freehit" -> "Free Hit"
+            "wildcard" -> "Wildcard"
+            else -> chip.uppercase()
+        }
+
+        // شريط صغير يوضح الخاصية المفعلة للجولة
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .background(FplCyan.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Active Chip: $chipDisplayName",
+                color = FplCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
         }
     }
 }

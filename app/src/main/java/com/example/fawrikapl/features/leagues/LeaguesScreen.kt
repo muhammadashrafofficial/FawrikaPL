@@ -650,64 +650,32 @@ fun StandingRowItem(
     }
 }
 
-// تم حل مشكلة اختفاء الفرق بإضافة page_standings=1
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
-        val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=1&phase=$phaseId")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 15000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-            setRequestProperty("Accept", "application/json")
+        val response = com.example.fawrikapl.core.network.RetrofitClient.api.getLeagueStandings(
+            leagueId = leagueId,
+            page = 1,
+            phase = phaseId
+        )
+
+        val results = response.standings?.results?.takeIf { it.isNotEmpty() }
+            ?: response.newEntries?.results
+            ?: emptyList()
+
+        results.mapIndexed { i, item ->
+            val combinedName = "${item.playerFirstName.orEmpty()} ${item.playerLastName.orEmpty()}".trim()
+            LeagueStandingEntryDto(
+                id = if (item.id > 0) item.id.toInt() else i,
+                entryId = item.entry.toInt(),
+                playerName = item.playerName?.ifEmpty { combinedName } ?: combinedName,
+                teamName = item.teamName ?: "Team",
+                rank = if (item.rank > 0) item.rank else i + 1,
+                lastRank = item.lastRank,
+                eventPoints = item.eventPoints,
+                totalPoints = item.total
+            )
         }
-
-        val raw = try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                throw Exception("HTTP $code")
-            }
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-
-        val root = JSONObject(raw)
-        val standingsList = mutableListOf<LeagueStandingEntryDto>()
-
-        val standingsObj = root.optJSONObject("standings")
-        var resultsArr = standingsObj?.optJSONArray("results")
-        if (resultsArr == null || resultsArr.length() == 0) {
-            resultsArr = root.optJSONObject("new_entries")?.optJSONArray("results")
-        }
-
-        if (resultsArr != null) {
-            for (i in 0 until resultsArr.length()) {
-                val obj = resultsArr.optJSONObject(i) ?: continue
-                val safeId = obj.optLong("id", i.toLong()).toInt()
-                val safeEntryId = obj.optLong("entry", 0L).toInt()
-
-                val pFirst = obj.optString("player_first_name", "")
-                val pLast = obj.optString("player_last_name", "")
-                val combinedName = "$pFirst $pLast".trim()
-                val playerName = obj.optString("player_name", "").ifEmpty { combinedName }
-
-                standingsList.add(
-                    LeagueStandingEntryDto(
-                        id = safeId,
-                        entryId = safeEntryId,
-                        playerName = playerName,
-                        teamName = obj.optString("entry_name", "Team"),
-                        rank = obj.optInt("rank", i + 1),
-                        lastRank = obj.optInt("last_rank", 0),
-                        eventPoints = obj.optInt("event_total", 0),
-                        totalPoints = obj.optInt("total", 0)
-                    )
-                )
-            }
-        }
-        standingsList
     }

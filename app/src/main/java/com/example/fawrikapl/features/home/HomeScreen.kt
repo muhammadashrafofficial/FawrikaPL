@@ -131,6 +131,7 @@ fun HomeScreen(
                 squad = squadData,
                 teamsMap = teamsMap,
                 teamStatuses = teamStatuses,
+                viceCaptainId = managerPicks.find { it.isViceCaptain }?.playerId,
                 onPlayerClick = onPlayerClick
             )
         }

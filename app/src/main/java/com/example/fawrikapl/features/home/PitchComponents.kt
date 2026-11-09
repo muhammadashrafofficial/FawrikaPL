@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +51,7 @@ fun FootballPitchView(
     squad: SquadFormationData,
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
+    viceCaptainId: Int?,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Box(
@@ -85,10 +87,10 @@ fun FootballPitchView(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            PitchRow(squad.gkp, teamsMap, teamStatuses, squad.captainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.def, teamsMap, teamStatuses, squad.captainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.mid, teamsMap, teamStatuses, squad.captainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.fwd, teamsMap, teamStatuses, squad.captainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.gkp, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.def, teamsMap, teamStatuses, squad.captainId, viceCaptainId,squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.mid, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.fwd, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
         }
     }
 }
@@ -100,6 +102,7 @@ fun BenchRowView(
     teamStatuses: Map<Int, MatchStatus>,
     showGwPoints: Boolean,
     benchTitle: String = "Your Bench",
+    viceCaptainId: Int? = null, // <-- أضفنا معرف الكابتن المساعد هنا
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Card(
@@ -109,7 +112,7 @@ fun BenchRowView(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = benchTitle, // <-- 2. استخدمنا المتغير هنا بدلاً من النص الثابت
+                text = benchTitle,
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -126,6 +129,7 @@ fun BenchRowView(
                             teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
                             matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                             isCaptain = false,
+                            isViceCaptain = player.id == viceCaptainId, // <-- تمرير حالة الكابتن المساعد
                             showGwPoints = showGwPoints,
                             onClick = { onPlayerClick(player) }
                         )
@@ -142,6 +146,7 @@ fun PitchRow(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     captainId: Int?,
+    viceCaptainId: Int?, // <-- أضفنا معرف الكابتن المساعد هنا
     showGwPoints: Boolean,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
@@ -150,13 +155,13 @@ fun PitchRow(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         players.forEach { player ->
-            // Best Practice: إضافة key
             key(player.id) {
                 PitchPlayerNode(
                     player = player,
                     teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
                     matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                     isCaptain = player.id == captainId,
+                    isViceCaptain = player.id == viceCaptainId, // <-- تمرير حالة الكابتن المساعد
                     showGwPoints = showGwPoints,
                     onClick = { onPlayerClick(player) }
                 )
@@ -171,6 +176,7 @@ fun PitchPlayerNode(
     teamShort: String,
     matchStatus: MatchStatus,
     isCaptain: Boolean,
+    isViceCaptain: Boolean,
     showGwPoints: Boolean,
     onClick: () -> Unit
 ) {
@@ -210,19 +216,27 @@ fun PitchPlayerNode(
                     fontSize = 10.sp
                 )
             }
-            if (isCaptain) {
+
+            // شارة الكابتن (C) أو الكابتن المساعد (V) بشكل احترافي وواضح
+            val badgeText = when {
+                isCaptain -> "C"
+                isViceCaptain -> "V"
+                else -> null
+            }
+
+            badgeText?.let { badge ->
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.Black)
-                        .border(2.dp, Color.White, RoundedCornerShape(24.dp)),
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(if (badge == "C") Color.Yellow else Color.LightGray)
+                        .border(1.5.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "C",
-                        color = Color.White,
-                        fontSize = 16.sp,
+                        text = badge,
+                        color = Color.Black,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }

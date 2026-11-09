@@ -2,15 +2,33 @@ package com.example.fawrikapl.core.network
 
 import com.example.fawrikapl.core.model.BootstrapResponse
 import com.example.fawrikapl.core.model.FixtureDto
+import com.example.fawrikapl.core.model.LeagueStandingsResponse
+import com.example.fawrikapl.core.model.ManagerEntryResponse
+import com.example.fawrikapl.core.model.ManagerPicksResponse
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface FplApi {
-    // 1. جلب كل بيانات اللعبة الأساسية
     @GET("api/bootstrap-static/")
     suspend fun getBootstrap(): BootstrapResponse
 
-    // 2. جلب حالة مباريات الجولة
     @GET("api/fixtures/")
     suspend fun getFixtures(@Query("event") eventId: Int): List<FixtureDto>
+
+    @GET("api/entry/{managerId}/")
+    suspend fun getManagerEntry(@Path("managerId") managerId: Int): ManagerEntryResponse
+
+    @GET("api/entry/{managerId}/event/{eventId}/picks/")
+    suspend fun getManagerPicks(
+        @Path("managerId") managerId: Int,
+        @Path("eventId") eventId: Int
+    ): ManagerPicksResponse
+
+    @GET("api/leagues-classic/{leagueId}/standings/")
+    suspend fun getLeagueStandings(
+        @Path("leagueId") leagueId: Int,
+        @Query("page_standings") page: Int = 1,
+        @Query("phase") phase: Int = 1
+    ): LeagueStandingsResponse
 }

@@ -1,6 +1,5 @@
 package com.example.fawrikapl.features.home
 
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +43,6 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
-import kotlin.collections.isNotEmpty
-
 
 @Composable
 fun HomeScreen(
@@ -130,7 +127,6 @@ fun HomeScreen(
                 modifier = Modifier.padding(bottom = 10.dp)
             )
 
-            // <-- 2. تمرير المتغير إلى الملعب هنا
             FootballPitchView(
                 squad = squadData,
                 teamsMap = teamsMap,
@@ -142,7 +138,6 @@ fun HomeScreen(
         if (squadData.bench.isNotEmpty()) {
             item {
                 Spacer(modifier = Modifier.height(14.dp))
-                // <-- 3. تمرير المتغير إلى دكة البدلاء هنا
                 BenchRowView(
                     benchPlayers = squadData.bench,
                     teamsMap = teamsMap,
@@ -186,7 +181,6 @@ fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
     }
 }
 
-
 @Composable
 fun SquadModeSelector(
     selectedMode: SquadDisplayMode,
@@ -221,4 +215,3 @@ fun SquadModeSelector(
         }
     }
 }
-

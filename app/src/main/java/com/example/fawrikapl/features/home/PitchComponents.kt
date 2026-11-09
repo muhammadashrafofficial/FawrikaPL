@@ -15,40 +15,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PaintingStyle.Companion.Stroke
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.fawrikapl.core.designsystem.FplOrange
-import com.example.fawrikapl.core.designsystem.FplSilver
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
-import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
-
 
 @Composable
 fun FootballPitchView(
@@ -69,10 +64,19 @@ fun FootballPitchView(
             val strokeColor = Color.White.copy(alpha = 0.25f)
             val strokeWidth = 3f
 
+            // خط المنتصف
             drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
+            // دائرة المنتصف
             drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
-            drawRect(strokeColor, Offset(size.width * 0.22f, 0f), Size(size.width * 0.56f, 140f), style = Stroke(strokeWidth))
-            drawRect(strokeColor, Offset(size.width * 0.22f, size.height - 140f), Size(size.width * 0.56f, 140f), style = Stroke(strokeWidth))
+
+            // تم إصلاح حسابات منطقة الجزاء
+            val rectWidth = size.width * 0.56f
+            val rectX = (size.width - rectWidth) / 2f // توسيط المربع
+
+            // منطقة الجزاء العلوية
+            drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+            // منطقة الجزاء السفلية
+            drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
         }
 
         Column(
@@ -115,14 +119,17 @@ fun BenchRowView(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 benchPlayers.forEach { player ->
-                    PitchPlayerNode(
-                        player = player,
-                        teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
-                        matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
-                        isCaptain = false,
-                        showGwPoints = showGwPoints,
-                        onClick = { onPlayerClick(player) }
-                    )
+                    // Best Practice: إضافة key لمنع إعادة الرسم غير الضرورية
+                    key(player.id) {
+                        PitchPlayerNode(
+                            player = player,
+                            teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
+                            matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
+                            isCaptain = false,
+                            showGwPoints = showGwPoints,
+                            onClick = { onPlayerClick(player) }
+                        )
+                    }
                 }
             }
         }
@@ -143,14 +150,17 @@ fun PitchRow(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         players.forEach { player ->
-            PitchPlayerNode(
-                player = player,
-                teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
-                matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
-                isCaptain = player.id == captainId,
-                showGwPoints = showGwPoints,
-                onClick = { onPlayerClick(player) }
-            )
+            // Best Practice: إضافة key
+            key(player.id) {
+                PitchPlayerNode(
+                    player = player,
+                    teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
+                    matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
+                    isCaptain = player.id == captainId,
+                    showGwPoints = showGwPoints,
+                    onClick = { onPlayerClick(player) }
+                )
+            }
         }
     }
 }
@@ -165,7 +175,6 @@ fun PitchPlayerNode(
     onClick: () -> Unit
 ) {
     val displayedPoints = if (showGwPoints) player.gwPoints else player.totalPoints
-
 
     val statusColor = when (matchStatus) {
         MatchStatus.UPCOMING -> FplSilver

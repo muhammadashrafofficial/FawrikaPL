@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -45,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +58,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-
 @Composable
 fun ManagerAccountScreen(
     savedManagerId: Int?,
@@ -66,12 +67,15 @@ fun ManagerAccountScreen(
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
     onGoToMyTeamPitch: () -> Unit,
-    onGoToFavorites: () -> Unit // <-- أضف هذا المعامل الجديد للتحويل للمفضلة
+    onGoToFavorites: () -> Unit
 ) {
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
         mutableStateOf(savedManagerId?.toString() ?: "")
     }
+
+    // Add FocusManager to handle keyboard dismissal
+    val focusManager = LocalFocusManager.current
 
     LazyColumn(
         modifier = Modifier
@@ -80,7 +84,7 @@ fun ManagerAccountScreen(
         contentPadding = PaddingValues(bottom = 110.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. بطاقة إدارة كود الفريق (كما هي)
+        // 1. Manager ID Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -119,7 +123,7 @@ fun ManagerAccountScreen(
 
                     if (!isEditingCode && savedManagerId != null) {
                         Text(
-                            text = "auto save for code ",
+                            text = "Auto save for code",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -169,7 +173,7 @@ fun ManagerAccountScreen(
                         }
                     } else {
                         Text(
-                            text = "auto save id",
+                            text = "Auto save ID",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -177,9 +181,26 @@ fun ManagerAccountScreen(
 
                         OutlinedTextField(
                             value = managerIdInput,
-                            onValueChange = { managerIdInput = it },
-                            label = { Text("Write id here (ex: 123456)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            onValueChange = { newValue ->
+                                // Filter out non-numeric characters immediately
+                                if (newValue.all { it.isDigit() }) {
+                                    managerIdInput = newValue
+                                }
+                            },
+                            label = { Text("Write ID here (ex: 123456)") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done // Add Done action
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    if (managerIdInput.isNotBlank()) {
+                                        onLoadManager(managerIdInput)
+                                        isEditingCode = false
+                                    }
+                                }
+                            ),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -199,9 +220,14 @@ fun ManagerAccountScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    onLoadManager(managerIdInput)
-                                    isEditingCode = false
+                                    focusManager.clearFocus()
+                                    if (managerIdInput.isNotBlank()) {
+                                        onLoadManager(managerIdInput)
+                                        isEditingCode = false
+                                    }
                                 },
+                                // Disable button if input is empty
+                                enabled = managerIdInput.isNotBlank(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(50.dp),
@@ -212,7 +238,7 @@ fun ManagerAccountScreen(
                                     CircularProgressIndicator(color = FplPurple, modifier = Modifier.size(24.dp))
                                 } else {
                                     Text(
-                                        text = "Save id and display team",
+                                        text = "Save ID and display team",
                                         color = FplPurple,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
@@ -225,6 +251,7 @@ fun ManagerAccountScreen(
                                     onClick = {
                                         managerIdInput = savedManagerId.toString()
                                         isEditingCode = false
+                                        focusManager.clearFocus()
                                     },
                                     modifier = Modifier.height(50.dp),
                                     shape = RoundedCornerShape(14.dp),
@@ -237,14 +264,20 @@ fun ManagerAccountScreen(
 
                         managerError?.let { err ->
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text(text = err, color = FplPink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = err,
+                                color = FplPink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 2. بطاقة الوصول السريع إلى اللاعبين المفضلين (الإضافة الجديدة داخل حسابي)
+        // 2. Favorites Card
         item {
             Card(
                 modifier = Modifier
@@ -291,7 +324,7 @@ fun ManagerAccountScreen(
             }
         }
 
-        // 3. بطاقة إحصائيات المدرب (إذا وجد)
+        // 3. Manager Stats Card
         managerInfo?.let { manager ->
             item {
                 Card(

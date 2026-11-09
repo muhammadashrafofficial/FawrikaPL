@@ -14,7 +14,6 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.Typography
 
-// Best Practice: ربط ألوان مشروعك الفعلية بثيم الـ Material الأساسي
 private val FplDarkColorScheme = darkColorScheme(
     primary = FplGreen,
     secondary = FplPink,

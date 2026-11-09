@@ -14,15 +14,33 @@ data class SquadFormationData(
     val showGwPoints: Boolean = false
 )
 
+// Best Practice: دالة عامة لبناء أي تشكيلة مثالية (سواء فريق أسبوع أو فريق أحلام) بكفاءة عالية
+private fun buildOptimalLineup(
+    players: List<PlayerDto>,
+    selector: (PlayerDto) -> Int,
+    showGwPoints: Boolean
+): SquadFormationData {
+    // تجميع اللاعبين حسب المركز بعد ترتيبهم
+    val byPosition = players
+        .sortedByDescending(selector)
+        .groupBy { it.position }
 
-private fun buildDreamTeam(players: List<PlayerDto>): SquadFormationData {
-    val byTotal = players.sortedByDescending { it.totalPoints }
+    // أخذ أفضل اللاعبين لكل مركز
+    val gkp = byPosition[1]?.take(1).orEmpty()
+    val def = byPosition[2]?.take(4).orEmpty()
+    val mid = byPosition[3]?.take(4).orEmpty()
+    val fwd = byPosition[4]?.take(2).orEmpty()
+
+    val starters = gkp + def + mid + fwd
+    val captainId = starters.maxByOrNull(selector)?.id
+
     return SquadFormationData(
-        gkp = byTotal.filter { it.position == 1 }.take(1),
-        def = byTotal.filter { it.position == 2 }.take(4),
-        mid = byTotal.filter { it.position == 3 }.take(4),
-        fwd = byTotal.filter { it.position == 4 }.take(2),
-        showGwPoints = false
+        gkp = gkp,
+        def = def,
+        mid = mid,
+        fwd = fwd,
+        captainId = captainId,
+        showGwPoints = showGwPoints
     )
 }
 
@@ -55,19 +73,14 @@ fun buildSquadForMode(
                     showGwPoints = true
                 )
             } else {
-                buildDreamTeam(players)
+                buildOptimalLineup(players, { it.totalPoints }, false)
             }
         }
         SquadDisplayMode.TEAM_OF_THE_WEEK -> {
-            val byGw = players.sortedByDescending { it.gwPoints }
-            SquadFormationData(
-                gkp = byGw.filter { it.position == 1 }.take(1),
-                def = byGw.filter { it.position == 2 }.take(4),
-                mid = byGw.filter { it.position == 3 }.take(4),
-                fwd = byGw.filter { it.position == 4 }.take(2),
-                showGwPoints = true
-            )
+            buildOptimalLineup(players, { it.gwPoints }, true)
         }
-        SquadDisplayMode.DREAM_TEAM -> buildDreamTeam(players)
+        SquadDisplayMode.DREAM_TEAM -> {
+            buildOptimalLineup(players, { it.totalPoints }, false)
+        }
     }
 }

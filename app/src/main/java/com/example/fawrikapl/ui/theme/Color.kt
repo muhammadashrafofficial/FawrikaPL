@@ -21,3 +21,7 @@ val FplGreen = Color(0xFF00FF87)
 val FplCyan = Color(0xFF04F5FF)
 
 val FplPink = Color(0xFFE90052)
+
+val FplSilver = Color(0xFFB0BEC5)
+
+val FplOrange = Color(0xFFFF9800)

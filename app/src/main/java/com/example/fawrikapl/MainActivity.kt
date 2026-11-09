@@ -18,13 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -59,6 +57,8 @@ import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.favorites.FavoritesScreen
 import com.example.fawrikapl.features.home.HomeScreen
+import com.example.fawrikapl.features.leagues.LeaguesScreen
+import com.example.fawrikapl.features.leagues.ManagerSquadBottomSheet
 import com.example.fawrikapl.features.market.MarketScreen
 import com.example.fawrikapl.features.pricetracker.PriceTrackerScreen
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -66,7 +66,7 @@ import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
-import com.example.fpl.features.leagues.LeaguesScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -88,31 +88,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-
-
-
 @Composable
 fun FplMainScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
+    // --- Application Global State ---
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var players by remember { mutableStateOf<List<PlayerDto>>(emptyList()) }
     var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
+
+    // --- Navigation & UI State ---
+    var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var showFavoritesScreen by remember { mutableStateOf(false) }
+    var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
+    var selectedExternalManagerId by remember { mutableStateOf<Int?>(null) }
 
-
-
+    // --- User (Manager) State ---
     var favoriteIds by remember {
         val savedFavStrings = prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet()
         val initialFavs = savedFavStrings.mapNotNull { it.toIntOrNull() }.toSet()
         mutableStateOf(initialFavs)
     }
-
     var savedManagerId by remember {
         mutableStateOf(prefs.getInt("saved_manager_id", -1).takeIf { it > 0 })
     }
@@ -124,9 +125,7 @@ fun FplMainScreen() {
     var isManagerLoading by remember { mutableStateOf(false) }
     var managerError by remember { mutableStateOf<String?>(null) }
 
-    var currentTab by remember { mutableStateOf(NavTab.HOME) }
-    var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
-
+    // --- Functions ---
     fun loadInitialData() {
         scope.launch {
             isLoading = true
@@ -136,7 +135,6 @@ fun FplMainScreen() {
                 players = loadedPlayers
                 teamsMap = loadedTeams
                 currentGw = loadedGw
-
                 teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(loadedGw?.id ?: 1)
 
                 val storedId = savedManagerId
@@ -148,13 +146,15 @@ fun FplMainScreen() {
                         if (picks.isNotEmpty()) {
                             selectedSquadMode = SquadDisplayMode.MY_TEAM
                         }
-                    } catch (_: Throwable) {
-
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
                     }
                 }
-
                 isLoading = false
-            } catch (e: Throwable) {
+            } catch (e: CancellationException) {
+                throw e // Best Practice: Rethrow cancellation
+            } catch (e: Exception) {
                 e.printStackTrace()
                 isLoading = false
                 errorMessage = "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
@@ -176,7 +176,6 @@ fun FplMainScreen() {
 
                 prefs.edit().putInt("saved_manager_id", id).apply()
                 savedManagerId = id
-
                 managerInfo = mgr
                 managerPicks = picks
                 isManagerLoading = false
@@ -186,7 +185,9 @@ fun FplMainScreen() {
                 if (navigateHomeOnSuccess) {
                     currentTab = NavTab.HOME
                 }
-            } catch (e: Throwable) {
+            } catch (e: CancellationException) {
+                throw e // Best Practice
+            } catch (e: Exception) {
                 e.printStackTrace()
                 isManagerLoading = false
                 managerError = "No team with this code was found ($id)"
@@ -214,6 +215,7 @@ fun FplMainScreen() {
         loadInitialData()
     }
 
+    // --- Main UI Content ---
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -255,13 +257,17 @@ fun FplMainScreen() {
                             teamsMap = teamsMap,
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
-                        NavTab.LEAGUES -> LeaguesScreen(
-                            managerInfo = managerInfo,
-                            onGoToAccount = { currentTab = NavTab.LOGIN }
-                        )
+                        NavTab.LEAGUES -> {
+                            LeaguesScreen(
+                                managerInfo = managerInfo,
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onManagerClick = { entryId ->
+                                    selectedExternalManagerId = entryId
+                                }
+                            )
+                        }
                         NavTab.LOGIN -> {
                             if (showFavoritesScreen) {
-
                                 BackHandler(enabled = showFavoritesScreen) {
                                     showFavoritesScreen = false
                                     currentTab = NavTab.HOME
@@ -273,8 +279,8 @@ fun FplMainScreen() {
                                     ) {
                                         IconButton(
                                             onClick = {
-                                                showFavoritesScreen = false // إغلاق شاشة المفضلة
-                                                currentTab = NavTab.HOME    // العودة مباشرة للصفحة الرئيسية
+                                                showFavoritesScreen = false
+                                                currentTab = NavTab.HOME
                                             },
                                             modifier = Modifier.clip(CircleShape).background(FplSurface)
                                         ) {
@@ -304,7 +310,7 @@ fun FplMainScreen() {
                                         selectedSquadMode = SquadDisplayMode.MY_TEAM
                                         currentTab = NavTab.HOME
                                     },
-                                    onGoToFavorites = { showFavoritesScreen = true } // الانتقال للمفضلة عند الضغط من حسابي
+                                    onGoToFavorites = { showFavoritesScreen = true }
                                 )
                             }
                         }
@@ -317,12 +323,14 @@ fun FplMainScreen() {
             currentTab = currentTab,
             onTabSelected = { tab ->
                 currentTab = tab
-                showFavoritesScreen = false // إغلاق شاشة المفضلة الفرعية عند الانتقال لأي تبويب آخر
+                showFavoritesScreen = false
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         )
+
+        // --- Dialogs & Bottom Sheets ---
 
         selectedPlayerForSheet?.let { player ->
             PlayerDetailDialog(
@@ -331,6 +339,20 @@ fun FplMainScreen() {
                 isFavorite = favoriteIds.contains(player.id),
                 onToggleFavorite = { toggleFav(player.id) },
                 onDismiss = { selectedPlayerForSheet = null }
+            )
+        }
+
+        selectedExternalManagerId?.let { targetManagerId ->
+            ManagerSquadBottomSheet(
+                managerId = targetManagerId,
+                currentGw = currentGw,
+                players = players,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                onDismiss = { selectedExternalManagerId = null },
+                onPlayerClick = { player ->
+                    selectedPlayerForSheet = player
+                }
             )
         }
     }

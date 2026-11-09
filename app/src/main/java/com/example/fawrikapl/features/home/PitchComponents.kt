@@ -99,6 +99,7 @@ fun BenchRowView(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     showGwPoints: Boolean,
+    benchTitle: String = "Your Bench",
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Card(
@@ -108,7 +109,7 @@ fun BenchRowView(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "Your Bench",
+                text = benchTitle, // <-- 2. استخدمنا المتغير هنا بدلاً من النص الثابت
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -119,7 +120,6 @@ fun BenchRowView(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 benchPlayers.forEach { player ->
-                    // Best Practice: إضافة key لمنع إعادة الرسم غير الضرورية
                     key(player.id) {
                         PitchPlayerNode(
                             player = player,

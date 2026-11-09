@@ -82,7 +82,8 @@ fun getCurrentDefaultMonthPhase(): FplMonthPhase {
 @Composable
 fun LeaguesScreen(
     managerInfo: ManagerDto?,
-    onGoToAccount: () -> Unit
+    onGoToAccount: () -> Unit,
+    onManagerClick: (Int) -> Unit // <-- تم إضافة دالة الضغط هنا
 ) {
     val scope = rememberCoroutineScope()
     var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
@@ -103,7 +104,7 @@ fun LeaguesScreen(
                 rawStandings = result
                 isLoadingStandings = false
             } catch (e: CancellationException) {
-                throw e // Best Practice: حماية الـ Coroutines
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 isLoadingStandings = false
@@ -115,13 +116,15 @@ fun LeaguesScreen(
     val displayedStandings = remember(rawStandings, sortMode) {
         if (sortMode == LeagueSortMode.WEEKLY) {
             rawStandings
-                .sortedByDescending { it.eventPoints }
+                .sortedWith(
+                    compareByDescending<LeagueStandingEntryDto> { it.eventPoints }
+                        .thenByDescending { it.totalPoints }
+                )
                 .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
         } else {
             rawStandings
         }
     }
-
     if (managerInfo == null) {
         Box(
             modifier = Modifier
@@ -320,15 +323,16 @@ fun LeaguesScreen(
                     contentPadding = PaddingValues(bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Best Practice: استخدام key لتحسين أداء التمرير وإعادة الرسم
-                    itemsIndexed(items = displayedStandings, key = { _, entry -> entry.id }) { index, entry ->
+                    // المفتاح السحري لحل مشكلة اختفاء القائمة هو استخدام entryId بدلاً من id
+                    itemsIndexed(items = displayedStandings, key = { _, entry -> entry.entryId }) { index, entry ->
                         val isCurrentUser = entry.entryId == managerInfo.id && entry.entryId > 0
                         StandingRowItem(
                             entry = entry,
                             fallbackRank = index + 1,
                             isCurrentUser = isCurrentUser,
                             sortMode = sortMode,
-                            monthName = selectedMonth.nameAr
+                            monthName = selectedMonth.nameAr,
+                            onClick = { onManagerClick(entry.entryId) } // تمرير الضغطة بشكل صحيح
                         )
                     }
                 }
@@ -522,7 +526,8 @@ fun StandingRowItem(
     fallbackRank: Int,
     isCurrentUser: Boolean,
     sortMode: LeagueSortMode,
-    monthName: String
+    monthName: String,
+    onClick: () -> Unit // <-- تم تمرير دالة الضغط للكارد
 ) {
     val displayRank = if (entry.rank > 0) entry.rank else fallbackRank
     val rankDiff = if (sortMode != LeagueSortMode.WEEKLY && entry.lastRank > 0 && displayRank > 0) {
@@ -539,6 +544,7 @@ fun StandingRowItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() } // <-- تفعيل الضغط لفتح تشكيلة الخصم
             .then(
                 if (isCurrentUser) Modifier.border(1.5.dp, FplGreen, RoundedCornerShape(14.dp))
                 else Modifier
@@ -644,12 +650,13 @@ fun StandingRowItem(
     }
 }
 
+// تم حل مشكلة اختفاء الفرق بإضافة page_standings=1
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
-        val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?phase=$phaseId")
+        val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=1&phase=$phaseId")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000

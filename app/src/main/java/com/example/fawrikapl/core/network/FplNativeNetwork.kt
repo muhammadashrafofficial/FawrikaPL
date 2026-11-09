@@ -47,104 +47,49 @@ object FplNativeNetwork {
         withContext(Dispatchers.IO) {
             val statusMap = mutableMapOf<Int, MatchStatus>()
             try {
-                val raw = getJsonString("https://fantasy.premierleague.com/api/fixtures/?event=$eventId")
-                val arr = JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val teamH = obj.optInt("team_h", 0)
-                    val teamA = obj.optInt("team_a", 0)
-                    val started = obj.optBoolean("started", false)
-                    val finished = obj.optBoolean("finished", false) || obj.optBoolean("finished_provisional", false)
+                // سطر واحد فقط لجلب البيانات من السيرفر وتحويلها لمصفوفة من FixtureDto!!
+                val fixtures = RetrofitClient.api.getFixtures(eventId)
 
+                fixtures.forEach { fixture ->
+                    val isFinished = fixture.finished || fixture.finishedProvisional
                     val currentStatus = when {
-                        started && !finished -> MatchStatus.LIVE
-                        finished -> MatchStatus.FINISHED
+                        fixture.started && !isFinished -> MatchStatus.LIVE
+                        isFinished -> MatchStatus.FINISHED
                         else -> MatchStatus.UPCOMING
                     }
 
-                    // تحديث حالة الفريق (مع إعطاء الأولوية لـ LIVE في حال وجود مباراتين بالجولة DGW)
-                    listOf(teamH, teamA).forEach { teamId ->
-                        val existing = statusMap[teamId]
-                        if (existing != MatchStatus.LIVE) {
+                    listOf(fixture.teamH, fixture.teamA).forEach { teamId ->
+                        if (statusMap[teamId] != MatchStatus.LIVE) {
                             statusMap[teamId] = currentStatus
                         }
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e // 2. مهم جداً لعدم كسر الـ Coroutines
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Error fetching match statuses", e)
+                android.util.Log.e("Network", "Error fetching match statuses", e)
             }
             statusMap
         }
 
     suspend fun fetchBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
         withContext(Dispatchers.IO) {
-            val raw = getJsonString("https://fantasy.premierleague.com/api/bootstrap-static/")
-            val root = JSONObject(raw)
+            // سطر واحد يجلب اللاعبين والفرق والجولات ويحولهم لكائنات جاهزة!!
+            val response = RetrofitClient.api.getBootstrap()
 
-            val teamsMap = mutableMapOf<Int, TeamDto>()
-            root.optJSONArray("teams")?.let { teamsArr ->
-                for (i in 0 until teamsArr.length()) {
-                    val obj = teamsArr.optJSONObject(i) ?: continue
-                    val id = obj.optInt("id", 0)
-                    teamsMap[id] = TeamDto(
-                        id = id,
-                        name = obj.optString("name", ""),
-                        shortName = obj.optString("short_name", "")
-                    )
-                }
-            }
+            // تحويل مصفوفة الفرق إلى Map للبحث السريع
+            val teamsMap = response.teams.associateBy { it.id }
 
-            val eventsList = mutableListOf<GameweekDto>()
-            root.optJSONArray("events")?.let { eventsArr ->
-                for (i in 0 until eventsArr.length()) {
-                    val obj = eventsArr.optJSONObject(i) ?: continue
-                    eventsList.add(
-                        GameweekDto(
-                            id = obj.optInt("id", 1),
-                            name = obj.optString("name", "Gameweek"),
-                            isCurrent = obj.optBoolean("is_current", false),
-                            isPrevious = obj.optBoolean("is_previous", false),
-                            averageScore = obj.optInt("average_entry_score", 0),
-                            highestScore = obj.optInt("highest_score", 0)
-                        )
-                    )
-                }
-            }
+            // استخراج الجولة الحالية
+            val currentGw = response.events.find { it.isCurrent }
+                ?: response.events.find { it.isPrevious }
+                ?: response.events.firstOrNull()
 
-            val currentGw = eventsList.find { it.isCurrent }
-                ?: eventsList.find { it.isPrevious }
-                ?: eventsList.firstOrNull()
+            // ترتيب اللاعبين
+            val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
 
-            val playersList = mutableListOf<PlayerDto>()
-            root.optJSONArray("elements")?.let { elementsArr ->
-                for (i in 0 until elementsArr.length()) {
-                    val obj = elementsArr.optJSONObject(i) ?: continue
-                    playersList.add(
-                        PlayerDto(
-                            id = obj.optInt("id", 0),
-                            name = obj.optString("web_name", "Unknown"),
-                            teamId = obj.optInt("team", 0),
-                            position = obj.optInt("element_type", 1),
-                            rawCost = obj.optInt("now_cost", 0),
-                            totalPoints = obj.optInt("total_points", 0),
-                            gwPoints = obj.optInt("event_points", 0),
-                            ownership = obj.optString("selected_by_percent", "0.0"),
-                            form = obj.optString("form", "0.0"),
-                            costChangeEvent = obj.optInt("cost_change_event", 0),
-                            costChangeStart = obj.optInt("cost_change_start", 0),
-                            transfersInEvent = obj.optInt("transfers_in_event", 0),
-                            transfersOutEvent = obj.optInt("transfers_out_event", 0)
-                        )
-                    )
-                }
-            }
-
-            playersList.sortByDescending { it.totalPoints }
-            Triple(playersList, teamsMap, currentGw)
+            Triple(sortedPlayers, teamsMap, currentGw)
         }
-
     suspend fun fetchManagerAndPicks(managerId: Int, fallbackGw: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
             val rawManager = getJsonString("https://fantasy.premierleague.com/api/entry/$managerId/")

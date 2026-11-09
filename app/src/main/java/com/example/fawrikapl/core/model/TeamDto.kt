@@ -1,7 +1,8 @@
 package com.example.fawrikapl.core.model
+import com.google.gson.annotations.SerializedName
 
 data class TeamDto(
     val id: Int,
     val name: String,
-    val shortName: String
+    @SerializedName("short_name") val shortName: String
 )

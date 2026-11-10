@@ -128,6 +128,17 @@ object FplNativeNetwork {
             }
     }
 
+    suspend fun fetchPlayerRecentHistory(playerId: Int): List<com.example.fawrikapl.core.model.PlayerHistoryRawDto> =
+        withContext(Dispatchers.IO) {
+            try {
+                val res = RetrofitClient.api.getPlayerSummary(playerId)
+                // نأخذ آخر 5 جولات لعبها مرتبة من الأحدث للأقدم
+                res.history?.takeLast(5)?.reversed() ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
             val entryRes = RetrofitClient.api.getManagerEntry(managerId)

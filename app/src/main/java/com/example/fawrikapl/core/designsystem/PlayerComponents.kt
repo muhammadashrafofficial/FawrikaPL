@@ -28,6 +28,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,11 +131,23 @@ fun PlayerListItem(
 fun PlayerDetailDialog(
     player: PlayerDto,
     teamName: String,
+    teamsMap: Map<Int, com.example.fawrikapl.core.model.TeamDto> = emptyMap(),
     isFavorite: Boolean,
-    upcomingFixtures: List<UpcomingFixtureUi> = emptyList(), // <-- تم إضافته بقيمة افتراضية حتى لا يكسر أي استدعاء قديم
+    upcomingFixtures: List<UpcomingFixtureUi> = emptyList(),
     onToggleFavorite: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var recentHistory by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.fawrikapl.core.model.PlayerHistoryRawDto>>(emptyList())
+    }
+    var isLoadingHistory by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+
+    androidx.compose.runtime.LaunchedEffect(player.id) {
+        isLoadingHistory = true
+        recentHistory = com.example.fawrikapl.core.network.FplNativeNetwork.fetchPlayerRecentHistory(player.id)
+        isLoadingHistory = false
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FplSurface,
@@ -143,7 +157,7 @@ fun PlayerDetailDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(text = player.name, color = Color.White, fontWeight = FontWeight.ExtraBold)
                     Text(text = "$teamName • ${player.positionName}", color = FplGreen, fontSize = 13.sp)
                 }
@@ -157,29 +171,101 @@ fun PlayerDetailDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 1. شريط تنبيه الإصابة أو الإيقاف (إن وجد)
+                if (player.news.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFFF1751).copy(alpha = 0.2f))
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = "⚠️ ${player.news}",
+                            color = Color(0xFFFFB703),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
+                // 2. الإحصائيات الأساسية
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
                     StatColumn(label = "Price", value = "£${player.price}m")
-                    StatColumn(label = "Total points", value = "${player.totalPoints}", highlight = true)
-                    StatColumn(label = "GW points", value = "${player.gwPoints}")
+                    StatColumn(label = "Total Pts", value = "${player.totalPoints}", highlight = true)
+                    StatColumn(label = "GW Pts", value = "${player.gwPoints}")
                 }
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-                Text(
-                    text = "Ownership: ${player.ownership}% • Form: ${player.form}",
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
 
-                // عرض شريط صعوبة المباريات الـ 5 القادمة إذا كانت متوفرة
+                // 3. إحصائيات الأداء (أهداف، أسيست، بونص، ملكية)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FplPurple.copy(alpha = 0.5f))
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    MiniStatItem("Goals", "${player.goalsScored}")
+                    MiniStatItem("Assists", "${player.assists}")
+                    MiniStatItem("Bonus", "${player.bonus}")
+                    MiniStatItem("Form", player.form)
+                    MiniStatItem("Selected", "${player.ownership}%")
+                }
+
+                // 4. المباريات الـ 5 القادمة (FDR)
                 if (upcomingFixtures.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     FdrFixturesRow(fixtures = upcomingFixtures)
+                }
+
+                // 5. سجل آخر الجولات السابقة (Recent History)
+                if (!isLoadingHistory && recentHistory.isNotEmpty()) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    Text(
+                        text = "Recent Gameweeks",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        recentHistory.take(4).forEach { match ->
+                            val oppShort = teamsMap[match.opponentTeam]?.shortName ?: "OPP"
+                            val venue = if (match.wasHome) "H" else "A"
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "GW${match.round} vs $oppShort ($venue)",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${match.minutes}' | G:${match.goalsScored} A:${match.assists}",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 11.sp
+                                )
+                                Text(
+                                    text = "${match.totalPoints} pts",
+                                    color = FplGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -189,6 +275,14 @@ fun PlayerDetailDialog(
             }
         }
     )
+}
+
+@Composable
+fun MiniStatItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
+        Text(text = value, color = FplCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    }
 }
 
 @Composable

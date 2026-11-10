@@ -95,3 +95,21 @@ data class StandingResultRawDto(
     @SerializedName("event_total") val eventPoints: Int = 0,
     val total: Int = 0
 )
+
+// أضف هذه الكلاسات في نهاية ملف NetworkResponses.kt
+data class ElementSummaryResponse(
+    val history: List<PlayerHistoryRawDto>?
+)
+
+data class PlayerHistoryRawDto(
+    val round: Int = 0, // رقم الجولة
+    @SerializedName("opponent_team") val opponentTeam: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("was_home") val wasHome: Boolean = true,
+    @SerializedName("team_h_score") val teamHScore: Int? = null,
+    @SerializedName("team_a_score") val teamAScore: Int? = null,
+    val minutes: Int = 0,
+    @SerializedName("goals_scored") val goalsScored: Int = 0,
+    val assists: Int = 0,
+    val bonus: Int = 0
+)

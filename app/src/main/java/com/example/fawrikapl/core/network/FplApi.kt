@@ -13,6 +13,9 @@ interface FplApi {
     @GET("api/bootstrap-static/")
     suspend fun getBootstrap(): BootstrapResponse
 
+    @GET("api/element-summary/{playerId}/")
+    suspend fun getPlayerSummary(@Path("playerId") playerId: Int): com.example.fawrikapl.core.model.ElementSummaryResponse
+
     @GET("api/fixtures/")
     suspend fun getFixtures(@Query("event") eventId: Int? = null): List<FixtureDto>
 

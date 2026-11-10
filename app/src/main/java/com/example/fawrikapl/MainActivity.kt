@@ -367,6 +367,7 @@ fun FplMainScreen() {
             PlayerDetailDialog(
                 player = player,
                 teamName = teamsMap[player.teamId]?.name ?: "",
+                teamsMap = teamsMap,
                 isFavorite = favoriteIds.contains(player.id),
                 upcomingFixtures = teamUpcoming, // <-- تمرير المباريات الـ 5 القادمة هنا
                 onToggleFavorite = { toggleFav(player.id) },

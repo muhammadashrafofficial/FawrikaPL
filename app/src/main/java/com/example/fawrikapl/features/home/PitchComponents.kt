@@ -227,10 +227,10 @@ fun PitchPlayerNode(
             badgeText?.let { badge ->
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
-                        .background(if (badge == "C") Color.Yellow else Color.LightGray)
-                        .border(1.5.dp, Color.Black, CircleShape),
+                        .background(if (badge == "C") FplGreen else Color.White)
+                        .border(2.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

@@ -17,7 +17,7 @@ class FplRepository(context: Context) {
     private val cacheFile = File(context.filesDir, "fpl_bootstrap_cache.json")
 
     suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) { // <-- ضروري جداً لتجنب اللاج
             try {
                 if (!cacheFile.exists()) return@withContext null
 
@@ -42,10 +42,9 @@ class FplRepository(context: Context) {
         }
 
     suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) { // <-- الخيط الخلفي للشبكة والكتابة
             val response = RetrofitClient.api.getBootstrap()
 
-            // حفظ النسخة الجديدة في ذاكرة الهاتف الداخلية للمرات القادمة
             try {
                 val jsonString = gson.toJson(response)
                 cacheFile.writeText(jsonString)

@@ -14,10 +14,10 @@ interface FplApi {
     suspend fun getBootstrap(): BootstrapResponse
 
     @GET("api/fixtures/")
-    suspend fun getFixtures(@Query("event") eventId: Int): List<FixtureDto>
+    suspend fun getFixtures(@Query("event") eventId: Int? = null): List<FixtureDto>
 
     @GET("api/entry/{managerId}/")
-    suspend fun getManagerEntry(@Path("managerId") managerId: Int): ManagerEntryResponse
+    suspend fun getManagerEntry(@Path("managerId") managerId: Int? = null): ManagerEntryResponse
 
     @GET("api/entry/{managerId}/event/{eventId}/picks/")
     suspend fun getManagerPicks(

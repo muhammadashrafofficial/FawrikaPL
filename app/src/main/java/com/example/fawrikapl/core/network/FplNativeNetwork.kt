@@ -1,6 +1,7 @@
 package com.example.fawrikapl.core.network
 
 import android.util.Log
+import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
@@ -8,6 +9,7 @@ import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,7 +55,7 @@ object FplNativeNetwork {
                 fixtures.forEach { fixture ->
                     val isFinished = fixture.finished || fixture.finishedProvisional
                     val currentStatus = when {
-                        fixture.started && !isFinished -> MatchStatus.LIVE
+                        fixture.started == true && !isFinished -> MatchStatus.LIVE // <-- استخدام == true لأن started من نوع Boolean?
                         isFinished -> MatchStatus.FINISHED
                         else -> MatchStatus.UPCOMING
                     }
@@ -90,6 +92,41 @@ object FplNativeNetwork {
 
             Triple(sortedPlayers, teamsMap, currentGw)
         }
+
+    suspend fun fetchAllUpcomingFixtures(): List<FixtureDto> =
+        withContext(Dispatchers.IO) {
+            try {
+                // جلب كل المباريات التي لم تنتهِ بعد ولها جولة محددة
+                RetrofitClient.api.getFixtures(null).filter { !it.finished && it.event != null }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    fun getNextFixturesForTeam(
+        teamId: Int,
+        allFixtures: List<FixtureDto>,
+        teamsMap: Map<Int, TeamDto>,
+        limit: Int = 5
+    ): List<UpcomingFixtureUi> {
+        return allFixtures
+            .filter { it.teamH == teamId || it.teamA == teamId }
+            .sortedBy { it.event ?: 99 }
+            .take(limit)
+            .map { fix ->
+                val isHome = fix.teamH == teamId
+                val opponentId = if (isHome) fix.teamA else fix.teamH
+                val difficulty = if (isHome) fix.teamHDifficulty else fix.teamADifficulty
+                val opponentShort = teamsMap[opponentId]?.shortName ?: "PL"
+
+                UpcomingFixtureUi(
+                    event = fix.event ?: 0,
+                    opponentShortName = opponentShort,
+                    isHome = isHome,
+                    difficulty = difficulty
+                )
+            }
+    }
 
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
@@ -132,3 +169,4 @@ object FplNativeNetwork {
             } ?: emptyList()
             Pair(managerDto, picksList)
         }}
+

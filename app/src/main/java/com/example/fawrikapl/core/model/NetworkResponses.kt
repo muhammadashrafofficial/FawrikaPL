@@ -10,11 +10,23 @@ data class BootstrapResponse(
 
 
 data class FixtureDto(
+    val id: Int,
+    val event: Int?,
+    val finished: Boolean = false,
+    @SerializedName("finished_provisional") val finishedProvisional: Boolean = false, // <-- أضف هذا السطر
+    val started: Boolean? = false,
     @SerializedName("team_h") val teamH: Int,
     @SerializedName("team_a") val teamA: Int,
-    val started: Boolean,
-    val finished: Boolean,
-    @SerializedName("finished_provisional") val finishedProvisional: Boolean
+    @SerializedName("team_h_difficulty") val teamHDifficulty: Int = 3,
+    @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3
+)
+
+// نموذج مبسط لعرض المباراة القادمة في واجهة اللاعب
+data class UpcomingFixtureUi(
+    val event: Int,
+    val opponentShortName: String,
+    val isHome: Boolean,
+    val difficulty: Int // من 1 (سهل جداً) إلى 5 (صعب جداً)
 )
 
 data class ManagerEntryResponse(

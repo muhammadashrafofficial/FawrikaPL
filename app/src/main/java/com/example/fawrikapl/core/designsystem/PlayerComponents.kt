@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
@@ -89,7 +90,6 @@ fun PlayerListItem(
                         fontSize = 16.sp
                     )
                     Text(
-                        // تم إصلاح خطأ التنسيق هنا
                         text = "$teamName • ${player.ownership}%",
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 12.sp
@@ -130,6 +130,7 @@ fun PlayerDetailDialog(
     player: PlayerDto,
     teamName: String,
     isFavorite: Boolean,
+    upcomingFixtures: List<UpcomingFixtureUi> = emptyList(), // <-- تم إضافته بقيمة افتراضية حتى لا يكسر أي استدعاء قديم
     onToggleFavorite: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -144,7 +145,6 @@ fun PlayerDetailDialog(
             ) {
                 Column {
                     Text(text = player.name, color = Color.White, fontWeight = FontWeight.ExtraBold)
-                    // تم إصلاح خطأ التنسيق والمسافة هنا
                     Text(text = "$teamName • ${player.positionName}", color = FplGreen, fontSize = 13.sp)
                 }
                 IconButton(onClick = onToggleFavorite) {
@@ -175,6 +175,12 @@ fun PlayerDetailDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // عرض شريط صعوبة المباريات الـ 5 القادمة إذا كانت متوفرة
+                if (upcomingFixtures.isNotEmpty()) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    FdrFixturesRow(fixtures = upcomingFixtures)
+                }
             }
         },
         confirmButton = {
@@ -210,6 +216,66 @@ fun ErrorView(message: String, onRetry: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
                 Text("Try Again", color = FplPurple, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
+    if (fixtures.isEmpty()) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Text(
+            text = "Upcoming Fixtures (FDR)",
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            fixtures.forEach { fix ->
+                val bgColor = when (fix.difficulty) {
+                    1 -> Color(0xFF375523) // أخضر داكن
+                    2 -> Color(0xFF01FC7A) // أخضر فاتح (سهل)
+                    3 -> Color(0xFFE7E7E7) // رمادي (متوسط)
+                    4 -> Color(0xFFFF1751) // أحمر (صعب)
+                    5 -> Color(0xFF80072D) // عنابي داكن (صعب جداً)
+                    else -> Color.Gray
+                }
+
+                val textColor = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else Color.White
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(bgColor)
+                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "GW${fix.event}",
+                        color = textColor.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${fix.opponentShortName} (${if (fix.isHome) "H" else "A"})",
+                        color = textColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

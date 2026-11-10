@@ -103,6 +103,8 @@ fun FplMainScreen() {
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
 
+    var allUpcomingFixtures by remember { mutableStateOf<List<com.example.fawrikapl.core.model.FixtureDto>>(emptyList()) }
+
     // --- Navigation & UI State ---
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var showFavoritesScreen by remember { mutableStateOf(false) }
@@ -156,6 +158,8 @@ fun FplMainScreen() {
                 isLoading = false
 
                 teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(freshGw?.id ?: 1)
+
+                allUpcomingFixtures = FplNativeNetwork.fetchAllUpcomingFixtures()
 
                 val storedId = savedManagerId
                 if (storedId != null) {
@@ -353,16 +357,22 @@ fun FplMainScreen() {
 
         // --- Dialogs & Bottom Sheets ---
 
+// --- Dialogs & Bottom Sheets ---
+
         selectedPlayerForSheet?.let { player ->
+            val teamUpcoming = remember(player.teamId, allUpcomingFixtures, teamsMap) {
+                FplNativeNetwork.getNextFixturesForTeam(player.teamId, allUpcomingFixtures, teamsMap)
+            }
+
             PlayerDetailDialog(
                 player = player,
                 teamName = teamsMap[player.teamId]?.name ?: "",
                 isFavorite = favoriteIds.contains(player.id),
+                upcomingFixtures = teamUpcoming, // <-- تمرير المباريات الـ 5 القادمة هنا
                 onToggleFavorite = { toggleFav(player.id) },
                 onDismiss = { selectedPlayerForSheet = null }
             )
         }
-
         selectedExternalManagerId?.let { targetManagerId ->
             ManagerSquadBottomSheet(
                 managerId = targetManagerId,

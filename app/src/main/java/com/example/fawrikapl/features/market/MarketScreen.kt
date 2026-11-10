@@ -39,8 +39,6 @@ import com.example.fawrikapl.ui.theme.FplPurple
 fun MarketScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
-    favoriteIds: Set<Int>,
-    onToggleFav: (Int) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -100,8 +98,6 @@ fun MarketScreen(
                 PlayerListItem(
                     player = player,
                     teamName = teamsMap[player.teamId]?.shortName ?: "",
-                    isFavorite = favoriteIds.contains(player.id),
-                    onToggleFav = { onToggleFav(player.id) },
                     onClick = { onPlayerClick(player) }
                 )
             }

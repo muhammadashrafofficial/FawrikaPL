@@ -72,8 +72,6 @@ fun FavoritesScreen(
                 PlayerListItem(
                     player = player,
                     teamName = teamsMap[player.teamId]?.shortName ?: "",
-                    isFavorite = true,
-                    onToggleFav = { onToggleFav(player.id) },
                     onClick = { onPlayerClick(player) }
                 )
             }

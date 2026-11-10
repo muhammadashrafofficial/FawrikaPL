@@ -50,8 +50,6 @@ import com.example.fawrikapl.ui.theme.FplSurface
 fun PlayerListItem(
     player: PlayerDto,
     teamName: String,
-    isFavorite: Boolean,
-    onToggleFav: () -> Unit,
     onClick: () -> Unit
 ) {
     Card(
@@ -112,14 +110,6 @@ fun PlayerListItem(
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                IconButton(onClick = onToggleFav) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFavorite) FplPink else Color.White.copy(alpha = 0.5f)
                     )
                 }
             }

@@ -9,21 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,13 +23,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
@@ -56,12 +41,11 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
-import com.example.fawrikapl.features.favorites.FavoritesScreen
 import com.example.fawrikapl.features.home.HomeScreen
+import com.example.fawrikapl.features.hub.HubScreen
 import com.example.fawrikapl.features.leagues.LeaguesScreen
 import com.example.fawrikapl.features.leagues.ManagerSquadBottomSheet
 import com.example.fawrikapl.features.market.MarketScreen
-import com.example.fawrikapl.features.pricetracker.PriceTrackerScreen
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -69,6 +53,7 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,7 +89,14 @@ fun FplMainScreen() {
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
 
-    var allUpcomingFixtures by remember { mutableStateOf<List<com.example.fawrikapl.core.model.FixtureDto>>(emptyList()) }
+    var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
+    var selectedPlayer by remember { mutableStateOf<PlayerDto?>(null) }
+
+    var allUpcomingFixtures by remember {
+        mutableStateOf<List<com.example.fawrikapl.core.model.FixtureDto>>(
+            emptyList()
+        )
+    }
 
     // --- Navigation & UI State ---
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
@@ -132,21 +124,26 @@ fun FplMainScreen() {
 
     var playerBoards by remember {
         val json = prefs.getString("saved_player_boards", null)
-        val initialBoards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = if (json != null) {
-            try {
-                val type = object : com.google.gson.reflect.TypeToken<List<com.example.fawrikapl.core.model.PlayerBoardDto>>() {}.type
-                gson.fromJson(json, type)
-            } catch (_: Exception) {
-                emptyList()
+        val initialBoards: List<com.example.fawrikapl.core.model.PlayerBoardDto> =
+            if (json != null) {
+                try {
+                    val type = object :
+                        com.google.gson.reflect.TypeToken<List<com.example.fawrikapl.core.model.PlayerBoardDto>>() {}.type
+                    gson.fromJson(json, type)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                // مجموعات افتراضية جاهزة عند فتح التطبيق لأول مرة
+                listOf(
+                    com.example.fawrikapl.core.model.PlayerBoardDto("captains", "Captain Picks"),
+                    com.example.fawrikapl.core.model.PlayerBoardDto(
+                        "differentials",
+                        "Differentials"
+                    ),
+                    com.example.fawrikapl.core.model.PlayerBoardDto("watchlist", "GW Targets")
+                )
             }
-        } else {
-            // مجموعات افتراضية جاهزة عند فتح التطبيق لأول مرة
-            listOf(
-                com.example.fawrikapl.core.model.PlayerBoardDto("captains", "Captain Picks"),
-                com.example.fawrikapl.core.model.PlayerBoardDto("differentials", "Differentials"),
-                com.example.fawrikapl.core.model.PlayerBoardDto("watchlist", "GW Targets")
-            )
-        }
         mutableStateOf(initialBoards)
     }
 
@@ -217,7 +214,10 @@ fun FplMainScreen() {
                 val storedId = savedManagerId
                 if (storedId != null) {
                     try {
-                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, freshGw?.id ?: 1)
+                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(
+                            storedId,
+                            freshGw?.id ?: 1
+                        )
                         managerInfo = mgr
                         managerPicks = picks
                         if (picks.isNotEmpty()) {
@@ -225,7 +225,8 @@ fun FplMainScreen() {
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -234,7 +235,8 @@ fun FplMainScreen() {
                 isLoading = false
                 // لا نظهر شاشة الخطأ إلا إذا لم يكن لدينا أي بيانات محفوظة محلياً
                 if (players.isEmpty()) {
-                    errorMessage = "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
+                    errorMessage =
+                        "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
                 }
             }
         }
@@ -310,6 +312,11 @@ fun FplMainScreen() {
                 ErrorView(message = errorMessage!!, onRetry = { loadInitialData() })
             } else {
                 Box(modifier = Modifier.weight(1f)) {
+
+                    BackHandler(enabled = currentTab == NavTab.MARKET) {
+                        currentTab = NavTab.HOME
+                    }
+
                     when (currentTab) {
                         NavTab.HOME -> HomeScreen(
                             players = players,
@@ -318,26 +325,25 @@ fun FplMainScreen() {
                             currentGw = currentGw,
                             managerInfo = managerInfo,
                             managerPicks = managerPicks,
-                            activeMode = selectedSquadMode,
-                            onSelectMode = { selectedSquadMode = it },
+                            activeMode = activeMode,
+                            onSelectMode = { activeMode = it },
                             onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onPlayerClick = { selectedPlayerForSheet = it },
-                        )
-                        NavTab.MARKET -> MarketScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            favoriteIds = favoriteIds,
-                            onToggleFav = { toggleFav(it) },
+                            onSearchClick = { currentTab = NavTab.MARKET },
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
-                        NavTab.PRICES -> PriceTrackerScreen(
+
+                        NavTab.HUB -> HubScreen(
                             players = players,
                             teamsMap = teamsMap,
+                            managerInfo = managerInfo,
+                            onGoToAccount = { currentTab = NavTab.LOGIN },
+                            onLeagueClick = { leagueId ->
+
+                            },
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
 
                         NavTab.BOARDS -> {
-                            // إنشاء مجموعة افتراضية من قائمة المفضلة الحالية
                             val favoritesBoard = com.example.fawrikapl.core.model.PlayerBoardDto(
                                 id = "board_favorites",
                                 name = "Favorite Players \u2764\uFE0F", // إضافة قلب بجانب الاسم لتمييزها
@@ -367,29 +373,50 @@ fun FplMainScreen() {
                                 onPlayerClick = { selectedPlayerForSheet = it }
                             )
                         }
-                        NavTab.LEAGUES -> {
-                            LeaguesScreen(
-                                managerInfo = managerInfo,
-                                onGoToAccount = { currentTab = NavTab.LOGIN },
-                                onManagerClick = { entryId ->
-                                    selectedExternalManagerId = entryId
-                                }
+
+                        NavTab.MARKET -> {
+                            MarketScreen(
+                                players = players,
+                                teamsMap = teamsMap,
+                                onPlayerClick = { selectedPlayer = it }
                             )
                         }
+
                         NavTab.LOGIN -> {
                             ManagerAccountScreen(
                                 savedManagerId = savedManagerId,
                                 managerInfo = managerInfo,
                                 isManagerLoading = isManagerLoading,
                                 managerError = managerError,
-                                onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
+                                onLoadManager = { code ->
+                                    loadManager(
+                                        code,
+                                        navigateHomeOnSuccess = true
+                                    )
+                                },
                                 onClearManager = { clearSavedManager() },
                                 onGoToMyTeamPitch = {
                                     selectedSquadMode = SquadDisplayMode.MY_TEAM
                                     currentTab = NavTab.HOME
                                 },
                             )
-                        }                    }
+                    }
+                    else ->
+                    HomeScreen(
+                        players = players,
+                        teamsMap = teamsMap,
+                        teamStatuses = teamStatuses,
+                        currentGw = currentGw,
+                        managerInfo = managerInfo,
+                        managerPicks = managerPicks,
+                        activeMode = activeMode,
+                        onSelectMode = { activeMode = it },
+                        onGoToAccount = { currentTab = NavTab.LOGIN },
+                        onSearchClick = { currentTab = NavTab.MARKET },
+                        onPlayerClick = { selectedPlayer = it }
+                    )
+
+                }
                 }
             }
         }
@@ -410,7 +437,11 @@ fun FplMainScreen() {
 
         selectedPlayerForSheet?.let { player ->
             val teamUpcoming = remember(player.teamId, allUpcomingFixtures, teamsMap) {
-                FplNativeNetwork.getNextFixturesForTeam(player.teamId, allUpcomingFixtures, teamsMap)
+                FplNativeNetwork.getNextFixturesForTeam(
+                    player.teamId,
+                    allUpcomingFixtures,
+                    teamsMap
+                )
             }
 
             PlayerDetailDialog(

@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -40,14 +42,16 @@ import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 
-enum class NavTab(val title: String, val icon: ImageVector) {
+enum class NavTab(
+    val title: String,
+    val icon: ImageVector,
+    val showInBottomBar: Boolean = true
+) {
     HOME("Home", Icons.Default.Home),
-    MARKET("Players", Icons.Default.Search),
-    PRICES("Prices", Icons.Default.MonetizationOn),
-
+    HUB("Hub", Icons.Default.BarChart),
     BOARDS("Boards", Icons.Default.Folder),
-    LEAGUES("Leagues", Icons.Default.EmojiEvents),
-    LOGIN("Account", Icons.Default.Person)
+    LOGIN("Account", Icons.Default.Person),
+    MARKET("Players", Icons.Default.Search, showInBottomBar = false),
 }
 
 @Composable
@@ -125,7 +129,7 @@ fun FloatingTranslucentBottomBar(
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavTab.entries.forEach { tab ->
+            NavTab.entries.filter { it.showInBottomBar }.forEach { tab ->
                 val isSelected = currentTab == tab
                 val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
 

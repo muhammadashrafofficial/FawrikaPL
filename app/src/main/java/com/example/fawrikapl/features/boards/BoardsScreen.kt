@@ -524,8 +524,6 @@ private fun BoardDetailView(
                     PlayerListItem(
                         player = player,
                         teamName = teamsMap[player.teamId]?.name ?: "PL",
-                        isFavorite = favoriteIds.contains(player.id),
-                        onToggleFav = { onToggleFav(player.id) },
                         onClick = { onPlayerClick(player) }
                     )
                 }

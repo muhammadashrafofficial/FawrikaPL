@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -119,9 +120,11 @@ fun BenchRowView(
             ) {
                 benchPlayers.forEach { player ->
                     key(player.id) {
+                        val team = teamsMap[player.teamId]
                         PitchPlayerNode(
                             player = player,
-                            teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
+                            teamShort = team?.shortName ?: "PL",
+                            teamCode = team?.code,
                             matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                             isCaptain = false,
                             isViceCaptain = player.id == viceCaptainId,
@@ -151,9 +154,11 @@ fun PitchRow(
     ) {
         players.forEach { player ->
             key(player.id) {
+                val team = teamsMap[player.teamId]
                 PitchPlayerNode(
                     player = player,
-                    teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
+                    teamShort = team?.shortName ?: "PL",
+                    teamCode = team?.code,
                     matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                     isCaptain = player.id == captainId,
                     isViceCaptain = player.id == viceCaptainId,
@@ -169,6 +174,7 @@ fun PitchRow(
 fun PitchPlayerNode(
     player: PlayerDto,
     teamShort: String,
+    teamCode: Int? = null,
     matchStatus: MatchStatus,
     isCaptain: Boolean,
     isViceCaptain: Boolean,
@@ -192,25 +198,19 @@ fun PitchPlayerNode(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(64.dp)
+            .width(66.dp)
             .clickable { onClick() }
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            Box(
+            // عرض صورة التيشيرت بدلاً من المربع
+            TeamKitIcon(
+                teamCode = teamCode,
+                teamShort = teamShort,
+                isGoalkeeper = player.position == 1,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (player.position == 1) Color(0xFFFFB703) else FplPurple)
-                    .border(2.5.dp, statusColor, RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = teamShort,
-                    color = if (player.position == 1) Color.Black else Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                )
-            }
+                    .size(48.dp)
+                    .padding(2.dp)
+            )
 
             val badgeText = when {
                 isCaptain -> "C"
@@ -221,22 +221,22 @@ fun PitchPlayerNode(
             badgeText?.let { badge ->
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
                         .background(if (badge == "C") FplGreen else Color.White)
-                        .border(2.dp, Color.Black, CircleShape),
+                        .border(1.5.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = badge,
                         color = Color.Black,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Surface(
             color = FplDarkBg.copy(alpha = 0.85f),
             shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.PlayerListItem
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -316,30 +317,21 @@ private fun MiniPlayerSlot(
         contentAlignment = Alignment.Center
     ) {
         if (player != null) {
-            val teamShort = teamsMap[player.teamId]?.shortName ?: "PL"
-            val badgeBg = if (player.position == 1) Color(0xFFFFB703) else FplPurple
-            val badgeTextCol = if (player.position == 1) Color.Black else FplCyan
+            val team = teamsMap[player.teamId]
+            val teamShort = team?.shortName ?: "PL"
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(badgeBg)
-                        .border(1.dp, FplGreen.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = teamShort,
-                        color = badgeTextCol,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
+                // عرض صورة تيشيرت النادي بدلاً من المربع الملون
+                TeamKitIcon(
+                    teamCode = team?.code,
+                    teamShort = teamShort,
+                    isGoalkeeper = player.position == 1,
+                    modifier = Modifier.size(38.dp)
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = player.name,
@@ -362,7 +354,6 @@ private fun MiniPlayerSlot(
         }
     }
 }
-
 @Composable
 private fun NewBoardDashedCard(onClick: () -> Unit) {
     Column(
@@ -586,7 +577,7 @@ private fun AddPlayersToBoardDialog(
                             Column {
                                 Text(player.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(
-                                    "${teamsMap[player.teamId]?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
+                                    text = "${teamsMap[player.teamId]?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
                                     color = Color.White.copy(alpha = 0.6f),
                                     fontSize = 11.sp
                                 )

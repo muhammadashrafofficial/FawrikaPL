@@ -29,15 +29,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -46,6 +49,57 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
+@Composable
+fun TeamKitIcon(
+    teamCode: Int?,
+    teamShort: String,
+    isGoalkeeper: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val kitUrl = remember(teamCode, isGoalkeeper) {
+        if (teamCode != null && teamCode > 0) {
+            val gkSuffix = if (isGoalkeeper) "_1" else ""
+            "https://fantasy.premierleague.com/dist/img/shirts/standard/shirt_${teamCode}${gkSuffix}-110.png"
+        } else null
+    }
+
+    if (kitUrl != null) {
+        SubcomposeAsyncImage(
+            model = kitUrl,
+            contentDescription = "$teamShort Kit",
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+            loading = {
+                FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
+            },
+            error = {
+                FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
+            }
+        )
+    } else {
+        Box(modifier = modifier) {
+            FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
+        }
+    }
+}
+
+@Composable
+private fun FallbackKitBox(teamShort: String, isGoalkeeper: Boolean) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isGoalkeeper) Color(0xFFFFB703) else FplPurple),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = teamShort,
+            color = if (isGoalkeeper) Color.Black else Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp
+        )
+    }
+}
 @Composable
 fun PlayerListItem(
     player: PlayerDto,
@@ -149,16 +203,38 @@ fun PlayerDetailDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = player.name, color = Color.White, fontWeight = FontWeight.ExtraBold)
-                    Text(text = "$teamName • ${player.positionName}", color = FplGreen, fontSize = 13.sp)
-                }
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = null,
-                        tint = if (isFavorite) FplPink else Color.White
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    // صورة تيشيرت النادي بجانب اسم اللاعب
+                    TeamKitIcon(
+                        teamCode = player.teamCode,
+                        teamShort = teamName.take(3).uppercase(),
+                        isGoalkeeper = player.position == 1,
+                        modifier = Modifier.size(48.dp)
                     )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = player.name,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "$teamName • ${player.positionName}",
+                            color = FplGreen,
+                            fontSize = 13.sp
+                        )
+                    }
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = null,
+                            tint = if (isFavorite) FplPink else Color.White
+                        )
+                    }
                 }
             }
         },

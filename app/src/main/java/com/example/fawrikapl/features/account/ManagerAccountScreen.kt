@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.StatColumn
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
@@ -67,7 +68,6 @@ fun ManagerAccountScreen(
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
     onGoToMyTeamPitch: () -> Unit,
-    onGoToFavorites: () -> Unit
 ) {
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
@@ -239,7 +239,7 @@ fun ManagerAccountScreen(
                                 } else {
                                     Text(
                                         text = "Save ID and display team",
-                                        color = FplPurple,
+                                        color = FplCyan,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
                                     )
@@ -277,52 +277,6 @@ fun ManagerAccountScreen(
             }
         }
 
-        // 2. Favorites Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onGoToFavorites() },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = FplSurface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, FplPink.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(FplPink.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Favorite, contentDescription = null, tint = FplPink)
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = "Fav player",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Price changes",
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
-                }
-            }
-        }
 
         // 3. Manager Stats Card
         managerInfo?.let { manager ->

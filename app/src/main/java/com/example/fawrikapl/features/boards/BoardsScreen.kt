@@ -478,16 +478,19 @@ private fun BoardDetailView(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Add Players", tint = FplPurple)
                 }
-                IconButton(
-                    onClick = onDeleteBoard,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(FplSurface)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete Board", tint = FplPink)
+
+                // إخفاء زر الحذف إذا كانت هذه هي مجموعة المفضلة الأساسية
+                if (board.id != "board_favorites") {
+                    IconButton(
+                        onClick = onDeleteBoard,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FplSurface)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete Board", tint = FplPink)
+                    }
                 }
-            }
-        }
+            }        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

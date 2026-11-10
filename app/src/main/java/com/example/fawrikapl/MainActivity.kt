@@ -108,7 +108,6 @@ fun FplMainScreen() {
 
     // --- Navigation & UI State ---
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
-    var showFavoritesScreen by remember { mutableStateOf(false) }
     var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
     var selectedExternalManagerId by remember { mutableStateOf<Int?>(null) }
 
@@ -337,18 +336,37 @@ fun FplMainScreen() {
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
 
-                        NavTab.BOARDS -> BoardsScreen(
-                            boards = playerBoards,
-                            players = players,
-                            teamsMap = teamsMap,
-                            favoriteIds = favoriteIds,
-                            onToggleFav = { toggleFav(it) },
-                            onCreateBoard = { createBoard(it) },
-                            onDeleteBoard = { deleteBoard(it) },
-                            onTogglePlayerInBoard = { boardId, playerId -> togglePlayerInBoard(boardId, playerId) },
-                            onPlayerClick = { selectedPlayerForSheet = it }
-                        )
+                        NavTab.BOARDS -> {
+                            // إنشاء مجموعة افتراضية من قائمة المفضلة الحالية
+                            val favoritesBoard = com.example.fawrikapl.core.model.PlayerBoardDto(
+                                id = "board_favorites",
+                                name = "Favorite Players \u2764\uFE0F", // إضافة قلب بجانب الاسم لتمييزها
+                                playerIds = favoriteIds.toList()
+                            )
+                            val combinedBoards = listOf(favoritesBoard) + playerBoards
 
+                            BoardsScreen(
+                                boards = combinedBoards,
+                                players = players,
+                                teamsMap = teamsMap,
+                                favoriteIds = favoriteIds,
+                                onToggleFav = { toggleFav(it) },
+                                onCreateBoard = { createBoard(it) },
+                                onDeleteBoard = { boardId ->
+                                    if (boardId != "board_favorites") {
+                                        deleteBoard(boardId)
+                                    }
+                                },
+                                onTogglePlayerInBoard = { boardId, playerId ->
+                                    if (boardId == "board_favorites") {
+                                        toggleFav(playerId) // التعديل في هذه المجموعة يعكس فوراً على المفضلة العامة
+                                    } else {
+                                        togglePlayerInBoard(boardId, playerId)
+                                    }
+                                },
+                                onPlayerClick = { selectedPlayerForSheet = it }
+                            )
+                        }
                         NavTab.LEAGUES -> {
                             LeaguesScreen(
                                 managerInfo = managerInfo,
@@ -359,54 +377,19 @@ fun FplMainScreen() {
                             )
                         }
                         NavTab.LOGIN -> {
-                            if (showFavoritesScreen) {
-                                BackHandler(enabled = showFavoritesScreen) {
-                                    showFavoritesScreen = false
+                            ManagerAccountScreen(
+                                savedManagerId = savedManagerId,
+                                managerInfo = managerInfo,
+                                isManagerLoading = isManagerLoading,
+                                managerError = managerError,
+                                onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
+                                onClearManager = { clearSavedManager() },
+                                onGoToMyTeamPitch = {
+                                    selectedSquadMode = SquadDisplayMode.MY_TEAM
                                     currentTab = NavTab.HOME
-                                }
-                                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        IconButton(
-                                            onClick = {
-                                                showFavoritesScreen = false
-                                                currentTab = NavTab.HOME
-                                            },
-                                            modifier = Modifier.clip(CircleShape).background(FplSurface)
-                                        ) {
-                                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = FplGreen)
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Text("Fav Players", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    FavoritesScreen(
-                                        players = players,
-                                        teamsMap = teamsMap,
-                                        favoriteIds = favoriteIds,
-                                        onToggleFav = { toggleFav(it) },
-                                        onPlayerClick = { selectedPlayerForSheet = it }
-                                    )
-                                }
-                            } else {
-                                ManagerAccountScreen(
-                                    savedManagerId = savedManagerId,
-                                    managerInfo = managerInfo,
-                                    isManagerLoading = isManagerLoading,
-                                    managerError = managerError,
-                                    onLoadManager = { code -> loadManager(code, navigateHomeOnSuccess = true) },
-                                    onClearManager = { clearSavedManager() },
-                                    onGoToMyTeamPitch = {
-                                        selectedSquadMode = SquadDisplayMode.MY_TEAM
-                                        currentTab = NavTab.HOME
-                                    },
-                                    onGoToFavorites = { showFavoritesScreen = true }
-                                )
-                            }
-                        }
-                    }
+                                },
+                            )
+                        }                    }
                 }
             }
         }
@@ -415,7 +398,6 @@ fun FplMainScreen() {
             currentTab = currentTab,
             onTabSelected = { tab ->
                 currentTab = tab
-                showFavoritesScreen = false
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)

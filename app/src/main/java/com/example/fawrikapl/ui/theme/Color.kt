@@ -18,7 +18,7 @@ val FplSurface = Color(0xFF25062B)
 
 val FplGreen = Color(0xFF00FF87)
 
-val FplCyan = Color(0xFF04F5FF)
+val FplCyan = Color(0xFF67528C)
 
 val FplPink = Color(0xFFE90052)
 

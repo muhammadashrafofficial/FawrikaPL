@@ -55,6 +55,7 @@ import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.features.account.ManagerAccountScreen
+import com.example.fawrikapl.features.boards.BoardsScreen
 import com.example.fawrikapl.features.favorites.FavoritesScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.leagues.LeaguesScreen
@@ -127,6 +128,59 @@ fun FplMainScreen() {
     }
     var isManagerLoading by remember { mutableStateOf(false) }
     var managerError by remember { mutableStateOf<String?>(null) }
+
+    val gson = remember { com.google.gson.Gson() }
+
+    var playerBoards by remember {
+        val json = prefs.getString("saved_player_boards", null)
+        val initialBoards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = if (json != null) {
+            try {
+                val type = object : com.google.gson.reflect.TypeToken<List<com.example.fawrikapl.core.model.PlayerBoardDto>>() {}.type
+                gson.fromJson(json, type)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            // مجموعات افتراضية جاهزة عند فتح التطبيق لأول مرة
+            listOf(
+                com.example.fawrikapl.core.model.PlayerBoardDto("captains", "Captain Picks"),
+                com.example.fawrikapl.core.model.PlayerBoardDto("differentials", "Differentials"),
+                com.example.fawrikapl.core.model.PlayerBoardDto("watchlist", "GW Targets")
+            )
+        }
+        mutableStateOf(initialBoards)
+    }
+
+    fun saveBoards(updated: List<com.example.fawrikapl.core.model.PlayerBoardDto>) {
+        playerBoards = updated
+        prefs.edit().putString("saved_player_boards", gson.toJson(updated)).apply()
+    }
+
+    fun createBoard(name: String) {
+        val newBoard = com.example.fawrikapl.core.model.PlayerBoardDto(
+            id = System.currentTimeMillis().toString(),
+            name = name
+        )
+        saveBoards(playerBoards + newBoard)
+    }
+
+    fun deleteBoard(boardId: String) {
+        saveBoards(playerBoards.filterNot { it.id == boardId })
+    }
+
+    fun togglePlayerInBoard(boardId: String, playerId: Int) {
+        val updated = playerBoards.map { board ->
+            if (board.id == boardId) {
+                val newIds = if (board.playerIds.contains(playerId)) {
+                    board.playerIds - playerId
+                } else {
+                    board.playerIds + playerId
+                }
+                board.copy(playerIds = newIds)
+            } else board
+        }
+        saveBoards(updated)
+    }
 
     // --- Functions ---
     fun loadInitialData() {
@@ -282,6 +336,19 @@ fun FplMainScreen() {
                             teamsMap = teamsMap,
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )
+
+                        NavTab.BOARDS -> BoardsScreen(
+                            boards = playerBoards,
+                            players = players,
+                            teamsMap = teamsMap,
+                            favoriteIds = favoriteIds,
+                            onToggleFav = { toggleFav(it) },
+                            onCreateBoard = { createBoard(it) },
+                            onDeleteBoard = { deleteBoard(it) },
+                            onTogglePlayerInBoard = { boardId, playerId -> togglePlayerInBoard(boardId, playerId) },
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+
                         NavTab.LEAGUES -> {
                             LeaguesScreen(
                                 managerInfo = managerInfo,

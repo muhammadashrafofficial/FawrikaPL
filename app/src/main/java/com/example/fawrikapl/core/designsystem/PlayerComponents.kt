@@ -134,6 +134,8 @@ fun PlayerDetailDialog(
     teamsMap: Map<Int, com.example.fawrikapl.core.model.TeamDto> = emptyMap(),
     isFavorite: Boolean,
     upcomingFixtures: List<UpcomingFixtureUi> = emptyList(),
+    boards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = emptyList(), // <-- جديد
+    onTogglePlayerInBoard: (String, Int) -> Unit = { _, _ -> }, // <-- جديد
     onToggleFavorite: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -188,6 +190,40 @@ fun PlayerDetailDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
+                    if (boards.isNotEmpty()) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                        Text(
+                            text = "Add to Board:",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            boards.take(3).forEach { board ->
+                                val inBoard = board.playerIds.contains(player.id)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (inBoard) FplGreen else FplPurple)
+                                        .clickable { onTogglePlayerInBoard(board.id, player.id) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (inBoard) "✓ ${board.name}" else "+ ${board.name}",
+                                        color = if (inBoard) FplPurple else Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                 }
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f))

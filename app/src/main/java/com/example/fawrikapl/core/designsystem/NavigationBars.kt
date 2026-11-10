@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Person
@@ -43,6 +44,8 @@ enum class NavTab(val title: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
     MARKET("Players", Icons.Default.Search),
     PRICES("Prices", Icons.Default.MonetizationOn),
+
+    BOARDS("Boards", Icons.Default.Folder),
     LEAGUES("Leagues", Icons.Default.EmojiEvents),
     LOGIN("Account", Icons.Default.Person)
 }
@@ -130,9 +133,8 @@ fun FloatingTranslucentBottomBar(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isSelected) FplGreen.copy(alpha = 0.11f) else Color.Transparent)
-                        // Best Practice: إضافة Role.Tab لتحسين الـ Accessibility
                         .clickable(role = Role.Tab) { onTabSelected(tab) }
-                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.5.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -140,15 +142,7 @@ fun FloatingTranslucentBottomBar(
                         imageVector = tab.icon,
                         contentDescription = tab.title,
                         tint = contentColor,
-                        modifier = Modifier.size(28.dp)
-                    )
-
-                    Text(
-                        text = tab.title,
-                        color = contentColor,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 10.sp,
-                        maxLines = 1
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }

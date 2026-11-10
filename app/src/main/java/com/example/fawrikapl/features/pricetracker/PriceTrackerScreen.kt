@@ -16,16 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +42,7 @@ import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
@@ -57,63 +58,41 @@ fun PriceTrackerScreen(
     teamsMap: Map<Int, TeamDto>,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf(PriceFilterTab.HOT_TRANSFERS) }
-
-    val filteredPlayers = remember(players, selectedTab) {
-        when (selectedTab) {
-            PriceFilterTab.HOT_TRANSFERS -> players
-                .sortedByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
-                .take(60)
-
-            PriceFilterTab.RISERS -> players
-                .filter { it.priceChangeEvent > 0 || (it.transfersInEvent - it.transfersOutEvent) > 15000 }
-                .sortedWith(
-                    compareByDescending<PlayerDto> { it.priceChangeEvent }
-                        .thenByDescending { it.transfersInEvent - it.transfersOutEvent }
-                )
-                .take(60)
-
-            PriceFilterTab.FALLERS -> players
-                .filter { it.priceChangeEvent < 0 || (it.transfersInEvent - it.transfersOutEvent) < -15000 }
-                .sortedWith(
-                    compareBy<PlayerDto> { it.priceChangeEvent }
-                        .thenBy { it.transfersInEvent - it.transfersOutEvent }
-                )
-                .take(60)
-        }
-    }
+    val tabs = remember { PriceFilterTab.entries }
+    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val coroutineScope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        // شريط التبويبات العلوي
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(FplSurface)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            PriceFilterTab.values().forEach { tab ->
-                val isSelected = selectedTab == tab
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = pagerState.currentPage == index
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) FplGreen else Color.Transparent)
-                        .clickable { selectedTab = tab }
-                        .padding(vertical = 10.dp),
+                        .clickable {
+                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = tab.label,
-                        color = if (isSelected) FplPurple else Color.White.copy(alpha = 0.7f),
+                        color = if (isSelected) FplPurple else Color.White,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
                 }
@@ -122,19 +101,49 @@ fun PriceTrackerScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // قائمة اللاعبين
-        LazyColumn(
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp)
-        ) {
-            items(filteredPlayers, key = { it.id }) { player ->
-                val teamShort = teamsMap[player.teamId]?.shortName ?: "PL"
-                PriceTrackerItemCard(
-                    player = player,
-                    teamShort = teamShort,
-                    onClick = { onPlayerClick(player) }
-                )
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            val currentTab = tabs[page]
+            val filteredPlayers = remember(players, currentTab) {
+                when (currentTab) {
+                    PriceFilterTab.HOT_TRANSFERS -> players
+                        .sortedByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
+                        .take(60)
+
+                    PriceFilterTab.RISERS -> players
+                        .filter { it.priceChangeEvent > 0 || (it.transfersInEvent - it.transfersOutEvent) > 15000 }
+                        .sortedWith(
+                            compareByDescending<PlayerDto> { it.priceChangeEvent }
+                                .thenByDescending { it.transfersInEvent - it.transfersOutEvent }
+                        )
+                        .take(60)
+
+                    PriceFilterTab.FALLERS -> players
+                        .filter { it.priceChangeEvent < 0 || (it.transfersInEvent - it.transfersOutEvent) < -15000 }
+                        .sortedWith(
+                            compareBy<PlayerDto> { it.priceChangeEvent }
+                                .thenBy { it.transfersInEvent - it.transfersOutEvent }
+                        )
+                        .take(60)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp)
+            ) {
+                items(filteredPlayers, key = { it.id }) { player ->
+                    val teamShort = teamsMap[player.teamId]?.shortName ?: "PL"
+                    PriceTrackerItemCard(
+                        player = player,
+                        teamShort = teamShort,
+                        onClick = { onPlayerClick(player) }
+                    )
+                }
             }
         }
     }
@@ -165,7 +174,6 @@ private fun PriceTrackerItemCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // معلومات اللاعب والمركز
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
@@ -197,7 +205,6 @@ private fun PriceTrackerItemCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        // نقطة تنبيه صغيرة إذا كان اللاعب مصاباً أو مشكوكاً في مشاركته
                         if (player.status != "a" && player.news.isNotBlank()) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
@@ -225,7 +232,6 @@ private fun PriceTrackerItemCard(
                 }
             }
 
-            // السعر وصافي الانتقالات وتغير السعر في الجولة
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "£${String.format(Locale.US, "%.1f", player.price)}m",

@@ -112,7 +112,7 @@ fun FloatingTranslucentBottomBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(55.dp),
+            .height(65.dp),
         shape = RoundedCornerShape(20.dp),
         color = FplPurple,
         tonalElevation = 12.dp,

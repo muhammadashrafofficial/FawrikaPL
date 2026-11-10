@@ -66,18 +66,13 @@ fun FootballPitchView(
             val strokeColor = Color.White.copy(alpha = 0.25f)
             val strokeWidth = 3f
 
-            // خط المنتصف
             drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
-            // دائرة المنتصف
             drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
 
-            // تم إصلاح حسابات منطقة الجزاء
             val rectWidth = size.width * 0.56f
-            val rectX = (size.width - rectWidth) / 2f // توسيط المربع
+            val rectX = (size.width - rectWidth) / 2f
 
-            // منطقة الجزاء العلوية
             drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
-            // منطقة الجزاء السفلية
             drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
         }
 
@@ -87,10 +82,10 @@ fun FootballPitchView(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            PitchRow(squad.gkp, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.def, teamsMap, teamStatuses, squad.captainId, viceCaptainId,squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.mid, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.fwd, teamsMap, teamStatuses, squad.captainId,viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.gkp, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.def, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.mid, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchRow(squad.fwd, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
         }
     }
 }
@@ -102,7 +97,7 @@ fun BenchRowView(
     teamStatuses: Map<Int, MatchStatus>,
     showGwPoints: Boolean,
     benchTitle: String = "Your Bench",
-    viceCaptainId: Int? = null, // <-- أضفنا معرف الكابتن المساعد هنا
+    viceCaptainId: Int? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Card(
@@ -129,7 +124,7 @@ fun BenchRowView(
                             teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
                             matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                             isCaptain = false,
-                            isViceCaptain = player.id == viceCaptainId, // <-- تمرير حالة الكابتن المساعد
+                            isViceCaptain = player.id == viceCaptainId,
                             showGwPoints = showGwPoints,
                             onClick = { onPlayerClick(player) }
                         )
@@ -146,7 +141,7 @@ fun PitchRow(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     captainId: Int?,
-    viceCaptainId: Int?, // <-- أضفنا معرف الكابتن المساعد هنا
+    viceCaptainId: Int?,
     showGwPoints: Boolean,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
@@ -161,7 +156,7 @@ fun PitchRow(
                     teamShort = teamsMap[player.teamId]?.shortName ?: "PL",
                     matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
                     isCaptain = player.id == captainId,
-                    isViceCaptain = player.id == viceCaptainId, // <-- تمرير حالة الكابتن المساعد
+                    isViceCaptain = player.id == viceCaptainId,
                     showGwPoints = showGwPoints,
                     onClick = { onPlayerClick(player) }
                 )
@@ -217,7 +212,6 @@ fun PitchPlayerNode(
                 )
             }
 
-            // شارة الكابتن (C) أو الكابتن المساعد (V) بشكل احترافي وواضح
             val badgeText = when {
                 isCaptain -> "C"
                 isViceCaptain -> "V"

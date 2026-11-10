@@ -185,7 +185,7 @@ fun BoardsScreen(
                 OutlinedTextField(
                     value = newBoardName,
                     onValueChange = { newBoardName = it },
-                    placeholder = { Text("e.g., Captain Picks, Differential, GW Targets", color = Color.White.copy(alpha = 0.4f)) },
+                    placeholder = { Text("Name of board", color = Color.White.copy(alpha = 0.4f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,

@@ -11,6 +11,7 @@ data class SquadFormationData(
     val fwd: List<PlayerDto>,
     val bench: List<PlayerDto> = emptyList(),
     val captainId: Int? = null,
+    val viceCaptainId: Int? = null,
     val showGwPoints: Boolean = false
 )
 
@@ -19,12 +20,10 @@ private fun buildOptimalLineup(
     selector: (PlayerDto) -> Int,
     showGwPoints: Boolean
 ): SquadFormationData {
-
     val byPosition = players
         .sortedByDescending(selector)
         .groupBy { it.position }
 
-    // أخذ أفضل اللاعبين لكل مركز
     val gkp = byPosition[1]?.take(1).orEmpty()
     val def = byPosition[2]?.take(4).orEmpty()
     val mid = byPosition[3]?.take(4).orEmpty()
@@ -32,6 +31,7 @@ private fun buildOptimalLineup(
 
     val starters = gkp + def + mid + fwd
     val captainId = starters.maxByOrNull(selector)?.id
+    val viceCaptainId = starters.filter { it.id != captainId }.maxByOrNull(selector)?.id
 
     return SquadFormationData(
         gkp = gkp,
@@ -39,6 +39,7 @@ private fun buildOptimalLineup(
         mid = mid,
         fwd = fwd,
         captainId = captainId,
+        viceCaptainId = viceCaptainId,
         showGwPoints = showGwPoints
     )
 }
@@ -61,6 +62,7 @@ fun buildSquadForMode(
                 val starterPlayers = starters.mapNotNull { playersById[it.playerId] }
                 val benchPlayers = benchPicks.mapNotNull { playersById[it.playerId] }
                 val captainId = managerPicks.find { it.isCaptain }?.playerId
+                val viceCaptainId = managerPicks.find { it.isViceCaptain }?.playerId
 
                 SquadFormationData(
                     gkp = starterPlayers.filter { it.position == 1 },
@@ -69,6 +71,7 @@ fun buildSquadForMode(
                     fwd = starterPlayers.filter { it.position == 4 },
                     bench = benchPlayers,
                     captainId = captainId,
+                    viceCaptainId = viceCaptainId,
                     showGwPoints = true
                 )
             } else {

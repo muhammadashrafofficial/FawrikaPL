@@ -321,7 +321,7 @@ fun FplMainScreen() {
                             activeMode = selectedSquadMode,
                             onSelectMode = { selectedSquadMode = it },
                             onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onPlayerClick = { selectedPlayerForSheet = it }
+                            onPlayerClick = { selectedPlayerForSheet = it },
                         )
                         NavTab.MARKET -> MarketScreen(
                             players = players,

@@ -50,6 +50,8 @@ enum class NavTab(
     HOME("Home", Icons.Default.Home),
     HUB("Hub", Icons.Default.BarChart),
     BOARDS("Boards", Icons.Default.Folder),
+
+    PITCH("Ard El Mal3ab", Icons.Default.SportsSoccer),
     LOGIN("Account", Icons.Default.Person),
     MARKET("Players", Icons.Default.Search, showInBottomBar = false),
 }

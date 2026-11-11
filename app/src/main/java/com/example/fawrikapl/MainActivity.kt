@@ -41,6 +41,7 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
+import com.example.fawrikapl.features.draft.PitchDraftScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.hub.HubScreen
 import com.example.fawrikapl.features.leagues.LeaguesScreen
@@ -88,6 +89,9 @@ fun FplMainScreen() {
     var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
+
+    var isPitchExitLocked by remember { mutableStateOf(false) }
+    var pitchLockMessage by remember { mutableStateOf<String?>(null) }
 
     var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
     var selectedPlayer by remember { mutableStateOf<PlayerDto?>(null) }
@@ -374,6 +378,17 @@ fun FplMainScreen() {
                             )
                         }
 
+                        NavTab.PITCH -> PitchDraftScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            currentGwId = currentGw?.id ?: 1,
+                            onLockNavigationChange = { locked, message ->
+                                isPitchExitLocked = locked
+                                pitchLockMessage = message
+                            },
+                            onPlayerDetailsClick = { selectedPlayer = it }
+                        )
+
                         NavTab.MARKET -> {
                             MarketScreen(
                                 players = players,
@@ -423,8 +438,16 @@ fun FplMainScreen() {
 
         FloatingTranslucentBottomBar(
             currentTab = currentTab,
-            onTabSelected = { tab ->
-                currentTab = tab
+            onTabSelected = { targetTab ->
+                if (currentTab == NavTab.PITCH && targetTab != NavTab.PITCH && isPitchExitLocked) {
+                    android.widget.Toast.makeText(
+                        context,
+                        pitchLockMessage ?: "يرجى إكمال التشكيلة وتحديد الكابتن والنائب ثم الضغط على Save Team أولاً!",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    currentTab = targetTab
+                }
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)

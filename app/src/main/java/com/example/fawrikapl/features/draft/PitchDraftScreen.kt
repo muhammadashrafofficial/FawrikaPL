@@ -1299,7 +1299,7 @@ private fun DraftPitchNode(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(3.dp)
-                            .size(17.dp)
+                            .size(16.dp)
                             .clip(CircleShape)
                             .background(if (badge == "C") FplGreen else FplCyan)
                             .border(1.dp, FplPurple, CircleShape),
@@ -1327,13 +1327,13 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White)
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                        .background(FplSurface)
+                        .padding(horizontal = 3.dp, vertical = 0.5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = player.name,
-                        color = Color(0xFF25082B),
+                        color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -1352,8 +1352,8 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isCaptain) Color(0xFFE3FBF2) else Color(0xFFF5F1F8))
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                        .background(if (isCaptain) Color.Green else FplGreen)
+                        .padding(horizontal = 2.dp, vertical = 0.5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

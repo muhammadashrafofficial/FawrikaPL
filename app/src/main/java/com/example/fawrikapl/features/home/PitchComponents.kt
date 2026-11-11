@@ -20,10 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,19 +41,29 @@ import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
-import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
-import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPurple
-import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
+
+// حساب الخصم القادم مع (H) أو (A) لاستعراض الجولات الـ 3 القادمة
+fun getUpcomingOpponentText(
+    teamId: Int,
+    targetGwId: Int,
+    fixturesByGw: Map<Int, Map<Int, String>>
+): String {
+    val gwFixtures = fixturesByGw[targetGwId] ?: return "..."
+    return gwFixtures[teamId] ?: "BGW" // BGW إذا لم يكن للفريق مباراة في هذه الجولة
+}
 
 @Composable
 fun FootballPitchView(
-    squad: SquadFormationData,
+    squad: BuiltSquad,
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     viceCaptainId: Int?,
+    currentGwId: Int = 1,
+    futureGwOffset: Int = 0,
+    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Box(
@@ -86,10 +94,48 @@ fun FootballPitchView(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            PitchRow(squad.gkp, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.def, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.mid, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
-            PitchRow(squad.fwd, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, onPlayerClick)
+            PitchLine(squad.goalkeepers, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
+            PitchLine(squad.defenders, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
+            PitchLine(squad.midfielders, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
+            PitchLine(squad.forwards, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
+        }
+    }
+}
+
+@Composable
+private fun PitchLine(
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    captainId: Int?,
+    viceCaptainId: Int?,
+    showGwPoints: Boolean,
+    currentGwId: Int = 1,
+    futureGwOffset: Int = 0,
+    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        players.forEach { player ->
+            val team = teamsMap[player.teamId]
+            val fixtureText = if (futureGwOffset > 0) {
+                getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
+            } else null
+
+            PitchPlayerNode(
+                player = player,
+                teamShort = team?.shortName ?: "PL",
+                teamCode = team?.code,
+                matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
+                isCaptain = player.id == captainId,
+                isViceCaptain = player.id == viceCaptainId,
+                showGwPoints = showGwPoints,
+                fixtureLabel = fixtureText,
+                onClick = { onPlayerClick(player) }
+            )
         }
     }
 }
@@ -100,8 +146,11 @@ fun BenchRowView(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     showGwPoints: Boolean,
-    benchTitle: String = "Your Bench",
     viceCaptainId: Int? = null,
+    benchTitle: String = "Bench",
+    currentGwId: Int = 1,
+    futureGwOffset: Int = 0,
+    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     Card(
@@ -122,62 +171,27 @@ fun BenchRowView(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 benchPlayers.forEach { player ->
-                    key(player.id) {
-                        val team = teamsMap[player.teamId]
-                        PitchPlayerNode(
-                            player = player,
-                            teamShort = team?.shortName ?: "PL",
-                            teamCode = team?.code,
-                            matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
-                            isCaptain = false,
-                            isViceCaptain = player.id == viceCaptainId,
-                            showGwPoints = showGwPoints,
-                            onClick = { onPlayerClick(player) }
-                        )
-                    }
+                    val team = teamsMap[player.teamId]
+                    val fixtureText = if (futureGwOffset > 0) {
+                        getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
+                    } else null
+
+                    PitchPlayerNode(
+                        player = player,
+                        teamShort = team?.shortName ?: "PL",
+                        teamCode = team?.code,
+                        matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
+                        isCaptain = false,
+                        isViceCaptain = player.id == viceCaptainId,
+                        showGwPoints = showGwPoints,
+                        fixtureLabel = fixtureText,
+                        onClick = { onPlayerClick(player) }
+                    )
                 }
             }
         }
     }
-}
-
-@Composable
-fun PitchRow(
-    players: List<PlayerDto>,
-    teamsMap: Map<Int, TeamDto>,
-    teamStatuses: Map<Int, MatchStatus>,
-    captainId: Int?,
-    viceCaptainId: Int?,
-    showGwPoints: Boolean,
-    onPlayerClick: (PlayerDto) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        players.forEach { player ->
-            key(player.id) {
-                val team = teamsMap[player.teamId]
-                PitchPlayerNode(
-                    player = player,
-                    teamShort = team?.shortName ?: "PL",
-                    teamCode = team?.code,
-                    matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
-                    isCaptain = player.id == captainId,
-                    isViceCaptain = player.id == viceCaptainId,
-                    showGwPoints = showGwPoints,
-                    onClick = { onPlayerClick(player) }
-                )
-            }
-        }
-    }
-}
-
-// تأكد من وجود هذين الـ Imports في أعلى الملف:
-// import androidx.compose.foundation.layout.offset
-// import androidx.compose.ui.draw.clipToBounds
-
-@Composable
+}@Composable
 fun PitchPlayerNode(
     player: PlayerDto,
     teamShort: String,
@@ -186,17 +200,21 @@ fun PitchPlayerNode(
     isCaptain: Boolean,
     isViceCaptain: Boolean,
     showGwPoints: Boolean,
+    fixtureLabel: String? = null,
     onClick: () -> Unit
 ) {
-    val displayedPoints = if (showGwPoints) player.gwPoints else player.totalPoints
+    val rawPoints = if (showGwPoints) player.gwPoints else player.totalPoints
+    val displayedPoints = if (showGwPoints && isCaptain) rawPoints * 2 else rawPoints
 
     val bottomBadgeText = when {
+        fixtureLabel != null -> fixtureLabel
         showGwPoints && matchStatus == MatchStatus.UPCOMING -> "will play"
         showGwPoints && matchStatus == MatchStatus.LIVE -> "$displayedPoints pts •"
         else -> "$displayedPoints pts"
     }
 
     val bottomBgColor = when {
+        fixtureLabel != null -> Color(0xFFF5F1F8)
         showGwPoints && matchStatus == MatchStatus.LIVE -> Color(0xFFFFF3CD)
         else -> Color(0xFFF5F1F8)
     }
@@ -207,7 +225,6 @@ fun PitchPlayerNode(
             .width(70.dp)
             .clickable { onClick() }
     ) {
-        // 1. المربع العلوي المقصوص خلف التيشيرت
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -254,25 +271,23 @@ fun PitchPlayerNode(
             }
         }
 
-        // 2. الكارت الأبيض المزدوج يركب فوق قصّة التيشيرت
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset(y = (-2).dp)
-
                 .clip(RoundedCornerShape(6.dp))
                 .border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                    .background(FplSurface)
+                    .padding(horizontal = 3.dp, vertical = 0.5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = player.name,
-                    color = Color(0xFF25082B),
+                    color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -292,14 +307,14 @@ fun PitchPlayerNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bottomBgColor)
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = 0.5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = bottomBadgeText,
                     color = Color(0xFF25082B),
                     fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
             }

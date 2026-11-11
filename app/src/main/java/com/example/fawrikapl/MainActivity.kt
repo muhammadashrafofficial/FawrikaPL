@@ -394,7 +394,7 @@ fun FplMainScreen() {
                             MarketScreen(
                                 players = players,
                                 teamsMap = teamsMap,
-                                onPlayerClick = { selectedPlayer = it }
+                                onPlayerClick = { selectedPlayerForSheet = it}
                             )
                         }
 
@@ -478,6 +478,7 @@ fun FplMainScreen() {
                 onDismiss = { selectedPlayerForSheet = null }
             )
         }
+
         selectedExternalManagerId?.let { targetManagerId ->
             ManagerSquadBottomSheet(
                 managerId = targetManagerId,

@@ -181,3 +181,55 @@ object FplNativeNetwork {
             Pair(managerDto, picksList)
         }}
 
+@Volatile
+private var cachedFixturesByGw: Map<Int, Map<Int, String>>? = null
+
+suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
+    withContext(Dispatchers.IO) {
+        cachedFixturesByGw?.let { if (it.isNotEmpty()) return@withContext it }
+
+        try {
+            val url = java.net.URL("https://fantasy.premierleague.com/api/fixtures/")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+
+            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+            val jsonArray = org.json.JSONArray(jsonText)
+
+            // Map<GwId, MutableMap<TeamId, MutableList<String>>> (لدعم الـ Double Gameweek أيضاً)
+            val tempMap = mutableMapOf<Int, MutableMap<Int, MutableList<String>>>()
+
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                if (obj.isNull("event")) continue // مباراة مؤجلة لم يحدد لها جولة بعد
+
+                val gw = obj.getInt("event")
+                val teamH = obj.getInt("team_h")
+                val teamA = obj.getInt("team_a")
+
+                val shortH = teamsMap[teamH]?.shortName ?: "PL"
+                val shortA = teamsMap[teamA]?.shortName ?: "PL"
+
+                val gwMap = tempMap.getOrPut(gw) { mutableMapOf() }
+
+                // الفريق صاحب الأرض (Home) سيلاعب الفريق الضيف (H)
+                gwMap.getOrPut(teamH) { mutableListOf() }.add("$shortA (H)")
+                // الفريق الضيف (Away) سيلاعب صاحب الأرض (A)
+                gwMap.getOrPut(teamA) { mutableListOf() }.add("$shortH (A)")
+            }
+
+            val finalMap = tempMap.mapValues { (_, teamMap) ->
+                teamMap.mapValues { (_, matches) -> matches.joinToString(", ") }
+            }
+
+            cachedFixturesByGw = finalMap
+            finalMap
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptyMap()
+        }
+    }

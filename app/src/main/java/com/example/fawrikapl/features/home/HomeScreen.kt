@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
@@ -35,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
@@ -56,13 +61,17 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.FplNativeNetwork
+import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.Pink40
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -98,6 +107,19 @@ fun HomeScreen(
     )
     val coroutineScope = rememberCoroutineScope()
 
+    var futureGwOffset by remember { mutableIntStateOf(0) }
+    val baseGwId = currentGw?.id ?: 1
+
+    var fixturesByGw by remember {
+        mutableStateOf(emptyMap<Int, Map<Int, String>>())
+    }
+
+    LaunchedEffect(teamsMap) {
+        if (teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
+            fixturesByGw = fetchAllSeasonFixtures(teamsMap)
+        }
+    }
+
     LaunchedEffect(pagerState.currentPage) {
         val swipedMode = modes[pagerState.currentPage]
         if (swipedMode != activeMode) {
@@ -119,7 +141,6 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .padding(bottom = 100.dp)
     ) {
-        // 1. الهيدر العلوي مع زر البحث
         if (managerInfo != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -138,18 +159,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "GW${currentGw?.id ?: 1}: ${managerInfo.eventPoints} pts",
-                            color = FplCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "•",
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            text = "OR: ${String.format(Locale.US, "%,d", managerInfo.overallRank)}",
+                            text = "Overall Rank: ${String.format(Locale.US, "%,d", managerInfo.overallRank)}",
                             color = FplGreen,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -173,20 +183,20 @@ fun HomeScreen(
                 }
             }
         } else {
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(FplSurface)
                         .padding(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             text = "Enter your team ID to view your squad",
                             color = Color.White,
@@ -197,7 +207,7 @@ fun HomeScreen(
                             onClick = onGoToAccount,
                             colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
                         ) {
-                            Text("Login / Add Team ID", color = FplPurple, fontWeight = FontWeight.Bold)
+                            Text("Add Team ID", color = FplPurple, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -223,20 +233,20 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 2. العداد التنازلي البارز لموعد إغلاق الجولة القادمة (Deadline Countdown)
         val upcomingGw = nextGw ?: currentGw
-
         DeadlineCountdownBanner(
-            gwId = if (nextGw != null) nextGw.id else (currentGw?.id ?: 1) + 1,
+            gwId = if (nextGw != null) nextGw.id else baseGwId + 1,
             deadlineIso = upcomingGw?.deadlineTime.orEmpty()
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 3. بانر النقاط
         GameweekBanner(gw = currentGw, manager = managerInfo)
 
-        // 5. تبويبات التشكيلة
+        Spacer(modifier = Modifier.height(12.dp))
+
+
+        // التبويبات الثلاثة
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -248,30 +258,83 @@ fun HomeScreen(
             SquadModeTab(
                 title = "My Team",
                 isSelected = pagerState.currentPage == 0,
-                onClick = {
-                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
-                },
+                onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
                 modifier = Modifier.weight(1f)
             )
             SquadModeTab(
                 title = "GW Team",
                 isSelected = pagerState.currentPage == 1,
-                onClick = {
-                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                },
+                onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } },
                 modifier = Modifier.weight(1f)
             )
             SquadModeTab(
                 title = "Dream Team",
                 isSelected = pagerState.currentPage == 2,
-                onClick = {
-                    coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                },
+                onClick = { coroutineScope.launch { pagerState.animateScrollToPage(2) } },
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        // شريط الأسهم تحت التبويبات الثلاثة لاستعراض الجولات الـ 3 القادمة (H/A)
+        if (pagerState.currentPage == 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FplSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (futureGwOffset > 0) FplCyan.copy(alpha = 0.6f) else Color.White.copy(
+                            alpha = 0.1f
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { if (futureGwOffset > 0) futureGwOffset-- },
+                    enabled = futureGwOffset > 0,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Previous GW",
+                        tint = if (futureGwOffset > 0) FplGreen else Color.White.copy(alpha = 0.25f)
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (futureGwOffset == 0) {
+                            "Gameweek $baseGwId (Current Points)"
+                        } else {
+                            "Gameweek ${baseGwId + futureGwOffset} (Upcoming +$futureGwOffset)"
+                        },
+                        color = if (futureGwOffset == 0) Color.White else FplSilver,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                IconButton(
+                    onClick = { if (futureGwOffset < 3) futureGwOffset++ },
+                    enabled = futureGwOffset < 3,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Next GW",
+                        tint = if (futureGwOffset < 3) FplGreen else Color.White.copy(alpha = 0.25f)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         HorizontalPager(
             state = pagerState,
@@ -282,6 +345,7 @@ fun HomeScreen(
             val squad = remember(pageMode, players, managerPicks) {
                 buildSquadForMode(players, managerPicks, pageMode)
             }
+            val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 FootballPitchView(
@@ -289,6 +353,9 @@ fun HomeScreen(
                     teamsMap = teamsMap,
                     teamStatuses = teamStatuses,
                     viceCaptainId = squad.viceCaptainId,
+                    currentGwId = baseGwId,
+                    futureGwOffset = effectiveOffset,
+                    fixturesByGw = fixturesByGw,
                     onPlayerClick = onPlayerClick
                 )
 
@@ -301,15 +368,15 @@ fun HomeScreen(
                         teamStatuses = teamStatuses,
                         showGwPoints = squad.showGwPoints,
                         viceCaptainId = squad.viceCaptainId,
+                        currentGwId = baseGwId,
+                        futureGwOffset = effectiveOffset,
+                        fixturesByGw = fixturesByGw,
                         onPlayerClick = onPlayerClick
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 4. رادار أفضل 3 خيارات للكابتن في الجولة القادمة
         if (players.isNotEmpty()) {
             CaptainRadarCard(
                 players = players,
@@ -442,6 +509,7 @@ private fun TimeUnitPill(
     }
 }
 
+
 private fun parseIsoDeadlineMillis(iso: String): Long {
     if (iso.isBlank()) return 0L
     return try {
@@ -460,11 +528,10 @@ fun CaptainRadarCard(
     teamsMap: Map<Int, TeamDto>,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    // حساب أفضل 3 كباتن للجولة بناءً على الفورمة + المساهمات الهجومية + النقاط
     val topCaptains = remember(players) {
         players
             .asSequence()
-            .filter { it.news.isBlank() } // استبعاد المصابين أو الموقوفين
+            .filter { it.news.isBlank() }
             .sortedByDescending { player ->
                 val formVal = player.form.toDoubleOrNull() ?: 0.0
                 (formVal * 12.0) + (player.totalPoints * 0.45) + ((player.goalsScored + player.assists) * 3.0)
@@ -502,7 +569,7 @@ fun CaptainRadarCard(
                     )
                 }
                 Text(
-                    text = "Based on Form &Pts",
+                    text = "Based on Form & Pts",
                     color = FplCyan,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
@@ -583,6 +650,7 @@ fun CaptainRadarCard(
     }
 }
 
+
 @Composable
 fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
     Card(
@@ -596,7 +664,7 @@ fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            FplPink.copy(alpha = 0.85f),
+                            Pink40.copy(alpha = 0.85f),
                             FplPurple
                         )
                     )
@@ -667,6 +735,8 @@ private fun StatColumn(
         )
     }
 }
+
+
 
 @Composable
 fun SquadModeTab(

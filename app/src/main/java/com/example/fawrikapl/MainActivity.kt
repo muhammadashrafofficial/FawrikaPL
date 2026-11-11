@@ -386,9 +386,10 @@ fun FplMainScreen() {
                                 isPitchExitLocked = locked
                                 pitchLockMessage = message
                             },
-                            onPlayerDetailsClick = { selectedPlayer = it }
+                            onPlayerDetailsClick = { clickedPlayer ->
+                                selectedPlayer = clickedPlayer // <-- يفتح PlayerDetailDialog مع الـ FDR
+                            }
                         )
-
                         NavTab.MARKET -> {
                             MarketScreen(
                                 players = players,

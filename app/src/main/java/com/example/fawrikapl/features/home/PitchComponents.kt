@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -40,6 +42,7 @@ import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
@@ -170,6 +173,10 @@ fun PitchRow(
     }
 }
 
+// تأكد من وجود هذين الـ Imports في أعلى الملف:
+// import androidx.compose.foundation.layout.offset
+// import androidx.compose.ui.draw.clipToBounds
+
 @Composable
 fun PitchPlayerNode(
     player: PlayerDto,
@@ -183,33 +190,41 @@ fun PitchPlayerNode(
 ) {
     val displayedPoints = if (showGwPoints) player.gwPoints else player.totalPoints
 
-    val statusColor = when (matchStatus) {
-        MatchStatus.UPCOMING -> FplSilver
-        MatchStatus.LIVE -> FplOrange
-        MatchStatus.FINISHED -> FplGreen
-    }
-
     val bottomBadgeText = when {
         showGwPoints && matchStatus == MatchStatus.UPCOMING -> "will play"
         showGwPoints && matchStatus == MatchStatus.LIVE -> "$displayedPoints pts •"
         else -> "$displayedPoints pts"
     }
 
+    val bottomBgColor = when {
+        showGwPoints && matchStatus == MatchStatus.LIVE -> Color(0xFFFFF3CD)
+        else -> Color(0xFFF5F1F8)
+    }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(66.dp)
+            .width(70.dp)
             .clickable { onClick() }
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            // عرض صورة التيشيرت بدلاً من المربع
+        // 1. المربع العلوي المقصوص خلف التيشيرت
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .height(48.dp)
+                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .background(Color.Black.copy(alpha = 0.22f))
+                .clipToBounds()
+        ) {
             TeamKitIcon(
                 teamCode = teamCode,
                 teamShort = teamShort,
                 isGoalkeeper = player.position == 1,
                 modifier = Modifier
-                    .size(48.dp)
-                    .padding(2.dp)
+                    .size(56.dp)
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 11.dp)
             )
 
             val badgeText = when {
@@ -221,54 +236,73 @@ fun PitchPlayerNode(
             badgeText?.let { badge ->
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                        .size(17.dp)
                         .clip(CircleShape)
-                        .background(if (badge == "C") FplGreen else Color.White)
-                        .border(1.5.dp, Color.Black, CircleShape),
+                        .background(if (badge == "C") FplGreen else FplCyan)
+                        .border(1.dp, FplPurple, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = badge,
-                        color = Color.Black,
-                        fontSize = 10.sp,
+                        color = FplPurple,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        Surface(
-            color = FplDarkBg.copy(alpha = 0.85f),
-            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-        ) {
-            Text(
-                text = player.name,
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-            )
-        }
 
-        Surface(
-            color = statusColor,
-            shape = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
+        // 2. الكارت الأبيض المزدوج يركب فوق قصّة التيشيرت
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = (-2).dp)
+
+                .clip(RoundedCornerShape(6.dp))
+                .border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
         ) {
-            Text(
-                text = bottomBadgeText,
-                color = FplPurple,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 1.dp)
+                    .background(Color.White)
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = player.name,
+                    color = Color(0xFF25082B),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.6.dp)
+                    .background(Color(0xFFE2DCE7))
             )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bottomBgColor)
+                    .padding(vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = bottomBadgeText,
+                    color = Color(0xFF25082B),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

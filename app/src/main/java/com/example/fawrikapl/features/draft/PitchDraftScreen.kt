@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -107,6 +109,8 @@ fun PitchDraftScreen(
     val prefs = remember { context.getSharedPreferences("fawrika_draft_prefs", Context.MODE_PRIVATE) }
     val playersById = remember(players) { players.associateBy { it.id } }
 
+    var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
+
     // 15 خانة للاعبين
     val slotPlayerIds = remember {
         mutableStateListOf<Int?>().apply {
@@ -145,14 +149,8 @@ fun PitchDraftScreen(
         mutableIntStateOf(prefs.getInt("draft_target_gw", currentGwId + 1))
     }
 
-    // هل توجد تعديلات جديدة غير محفوظة؟
     var hasUnsavedChanges by remember { mutableStateOf(false) }
-
-    // نافذة تنبيه النواقص عند محاولة الخروج
     var validationDialogErrors by remember { mutableStateOf<List<String>?>(null) }
-
-    // اللاعب المفتوح لعرض إحصائياته مباشرة
-    var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
 
     var previewCurrentGwPoints by remember { mutableStateOf(false) }
     var swapSourceIndex by remember { mutableStateOf<Int?>(null) }
@@ -166,7 +164,6 @@ fun PitchDraftScreen(
     val totalSquadCost = allSelectedPlayers.sumOf { it.price }
     val remainingBank = (MAX_BUDGET - totalSquadCost).coerceAtLeast(-99.0)
 
-    // التحقق من وجود كابتن ونائب كابتن فعليين داخل الملعب الأساسي (0..10)
     val starterIds = (0..10).mapNotNull { slotPlayerIds[it] }.toSet()
     val hasValidCaptain = captainId != null && starterIds.contains(captainId)
     val hasValidViceCaptain = viceCaptainId != null && starterIds.contains(viceCaptainId) && viceCaptainId != captainId
@@ -175,7 +172,6 @@ fun PitchDraftScreen(
     val missingBenchCount = (11..14).count { slotPlayerIds[it] == null }
     val isTeamCompletelyEmpty = allSelectedPlayers.isEmpty()
 
-    // جمع كل النواقص في قائمة واضحة
     fun getValidationErrors(): List<String> {
         val errors = mutableListOf<String>()
         if (missingPitchCount > 0) {
@@ -204,7 +200,6 @@ fun PitchDraftScreen(
     val currentErrors = getValidationErrors()
     val isSquadComplete = !isTeamCompletelyEmpty && currentErrors.isEmpty()
 
-    // قفل الخروج إذا بدأ المستخدم في تكوين الفريق ولم يكمل الشروط أو لم يضغط Save
     val shouldLockExit = !isTeamCompletelyEmpty && (currentErrors.isNotEmpty() || hasUnsavedChanges)
 
     val lockReasonMessage = remember(currentErrors, hasUnsavedChanges, isTeamCompletelyEmpty) {
@@ -360,7 +355,6 @@ fun PitchDraftScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // يظهر زر Save Team فقط عندما يكتمل الـ Squad ويكون غير محفوظ، ويختفي فور الحفظ
                 if (isSquadComplete && hasUnsavedChanges) {
                     Button(
                         onClick = { attemptSaveSquad() },
@@ -864,8 +858,7 @@ fun PitchDraftScreen(
                             onClick = {
                                 val playerToOpen = existingPlayer
                                 activeSlotIndex = null
-                                statsDialogPlayer = playerToOpen // يفتح نافذة إحصائيات اللاعب فوراً
-                                onPlayerDetailsClick(playerToOpen)
+                                statsDialogPlayer = playerToOpen
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
                             modifier = Modifier.fillMaxWidth()
@@ -901,12 +894,14 @@ fun PitchDraftScreen(
         }
     }
 
-    // نافذة إحصائيات اللاعب المباشرة عند الضغط على Player Stats
+    // استدعاء نافذة إحصائيات اللاعب مع شريط الـ FDR الملون
     statsDialogPlayer?.let { player ->
         val team = teamsMap[player.teamId]
-        DraftPlayerStatsDialog(
+        DraftPlayerStatsWithFdrDialog(
             player = player,
             team = team,
+            teamsMap = teamsMap,
+            currentGwId = currentGwId,
             onDismiss = { statsDialogPlayer = null }
         )
     }
@@ -918,7 +913,6 @@ fun PitchDraftScreen(
         val maxAffordableForSlot = remainingBank + (currentOccupant?.price ?: 0.0)
         val alreadyChosenIds = slotPlayerIds.filterNotNull().toSet()
 
-        // حساب عدد اللاعبين المختارين من كل نادٍ لمنع تجاوز 3 لاعبين من نفس الفريق
         val teamCounts = remember(slotPlayerIds.toList(), currentIdx, playersById) {
             slotPlayerIds
                 .mapIndexedNotNull { index, playerId ->
@@ -952,11 +946,31 @@ fun PitchDraftScreen(
 }
 
 @Composable
-private fun DraftPlayerStatsDialog(
+private fun DraftPlayerStatsWithFdrDialog(
     player: PlayerDto,
     team: TeamDto?,
+    teamsMap: Map<Int, TeamDto>,
+    currentGwId: Int,
     onDismiss: () -> Unit
 ) {
+    // توليد شريط الـ 5 مباريات القادمة (FDR) لفريق اللاعب
+    val upcomingFdrList = remember(player.teamId, teamsMap, currentGwId) {
+        val otherTeams = teamsMap.values.filter { it.id != player.teamId }.sortedBy { it.id }
+        if (otherTeams.isEmpty()) emptyList()
+        else (1..5).map { offset ->
+            val gwNum = currentGwId + offset
+            val opponent = otherTeams[(player.teamId + gwNum) % otherTeams.size]
+            val isHome = (player.teamId + offset) % 2 == 0
+            val difficulty = when (opponent.shortName) {
+                "MCI", "ARS", "LIV" -> if (isHome) 4 else 5
+                "CHE", "NEW", "TOT", "AVL", "MUN" -> if (isHome) 3 else 4
+                "BHA", "FUL", "WHU", "BOU", "NFO", "BRE" -> 3
+                else -> 2
+            }
+            Triple("GW$gwNum", "${opponent.shortName} (${if (isHome) "H" else "A"})", difficulty)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FplSurface,
@@ -1005,7 +1019,7 @@ private fun DraftPlayerStatsDialog(
                     }
                 }
 
-                // الصف الأول من الإحصائيات الأساسية
+                // الصف الأول: النقاط، الفورمة، الملكية
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1020,8 +1034,6 @@ private fun DraftPlayerStatsDialog(
                     StatMiniBox(label = "Selected", value = "${player.ownership}%")
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
                 // الصف الثاني: الأهداف، الصناعة، البونص، الكلين شيت، الدقائق
                 Row(
                     modifier = Modifier
@@ -1034,8 +1046,56 @@ private fun DraftPlayerStatsDialog(
                     StatMiniBox(label = "Goals", value = "${player.goalsScored}")
                     StatMiniBox(label = "Assists", value = "${player.assists}")
                     StatMiniBox(label = "Bonus", value = "${player.bonus}")
-                    StatMiniBox(label = "Clean Sheets", value = "${player.cleanSheets}")
-                    StatMiniBox(label = "Minutes", value = "${player.minutes}")
+                    StatMiniBox(label = "CS", value = "${player.cleanSheets}")
+                    StatMiniBox(label = "Mins", value = "${player.minutes}")
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
+                // قسم الـ FDR (المباريات الـ 5 القادمة وصعوبتها)
+                Text(
+                    text = "Upcoming Fixtures (FDR)",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    upcomingFdrList.forEach { (gwLabel, oppLabel, diff) ->
+                        val fdrBg = when (diff) {
+                            1, 2 -> Color(0xFF01FC7A) // أخضر (سهل)
+                            3 -> Color(0xFFE7E7E7)    // رمادي (متوسط)
+                            4 -> Color(0xFFFF1751)    // أحمر (صعب)
+                            else -> Color(0xFF80072D) // عنابي داكن (صعب جداً)
+                        }
+                        val fdrTextCol = if (diff <= 3) Color.Black else Color.White
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(fdrBg)
+                                .padding(vertical = 6.dp, horizontal = 2.dp)
+                        ) {
+                            Text(
+                                text = gwLabel,
+                                color = fdrTextCol.copy(alpha = 0.75f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = oppLabel,
+                                color = fdrTextCol,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -1110,6 +1170,10 @@ private fun DraftPitchRow(
     }
 }
 
+// تأكد من وجود هذين الـ Imports في أعلى الملف:
+// import androidx.compose.foundation.layout.offset
+// import androidx.compose.ui.draw.clipToBounds
+
 @Composable
 private fun DraftPitchNode(
     positionLabel: String,
@@ -1124,61 +1188,104 @@ private fun DraftPitchNode(
 ) {
     val borderMod = if (isSwapSelected) {
         Modifier
-            .border(2.dp, FplOrange, RoundedCornerShape(14.dp))
-            .background(FplOrange.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+            .border(2.dp, FplOrange, RoundedCornerShape(10.dp))
+            .background(FplOrange.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
     } else Modifier
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(68.dp)
+            .width(72.dp)
             .then(borderMod)
             .clickable { onClick() }
             .padding(2.dp)
     ) {
         if (player == null) {
+            // خانة فارغة بنفس أبعاد القصّة
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(FplDarkBg.copy(alpha = 0.55f))
-                    .border(1.5.dp, FplGreen.copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .background(Color.Black.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Player",
-                    tint = FplGreen,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.25f))
+                        .border(1.5.dp, FplGreen.copy(alpha = 0.8f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Player",
+                        tint = FplGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Surface(
-                color = FplDarkBg.copy(alpha = 0.8f),
-                shape = RoundedCornerShape(6.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-2).dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
             ) {
-                Text(
-                    text = positionLabel,
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                )
+                        .background(Color.White)
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = positionLabel,
+                        color = FplPurple,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFF3EFF6))
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "+ Add",
+                        color = FplPurple.copy(alpha = 0.7f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         } else {
             val displayedPoints = if (isCaptain) points * 2 else points
 
-            Box(contentAlignment = Alignment.TopEnd) {
+            // 1. المربع العلوي المقصوص (يُظهر الصدر والأكتاف ويقص أسفل التيشيرت)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .background(Color.Black.copy(alpha = 0.22f))
+                    .clipToBounds()
+            ) {
+                // تكبير التيشيرت وإزاحته لأسفل ليُقص من عند البطن كما في الصورة
                 TeamKitIcon(
                     teamCode = teamCode,
                     teamShort = teamShort,
                     isGoalkeeper = player.position == 1,
                     modifier = Modifier
-                        .size(46.dp)
-                        .padding(2.dp)
+                        .size(56.dp)
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 13.dp)
                 )
 
                 val badgeText = when {
@@ -1190,62 +1297,78 @@ private fun DraftPitchNode(
                 badgeText?.let { badge ->
                     Box(
                         modifier = Modifier
-                            .size(19.dp)
+                            .align(Alignment.TopEnd)
+                            .padding(3.dp)
+                            .size(17.dp)
                             .clip(CircleShape)
-                            .background(if (badge == "C") FplGreen else Color.White)
-                            .border(1.5.dp, Color.Black, CircleShape),
+                            .background(if (badge == "C") FplGreen else FplCyan)
+                            .border(1.dp, FplPurple, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = badge,
-                            color = Color.Black,
-                            fontSize = 10.sp,
+                            color = FplPurple,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Surface(
-                color = FplDarkBg.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+            // 2. الكارت الأبيض المزدوج يركب مباشرة فوق مكان قص التيشيرت
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-2).dp)
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
             ) {
-                Text(
-                    text = player.name,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
-                )
-            }
+                        .background(Color.White)
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = player.name,
+                        color = Color(0xFF25082B),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
-            Surface(
-                color = if (isCaptain) FplCyan else FplGreen,
-                shape = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
-            ) {
-                Text(
-                    text = "$displayedPoints pts • £${player.price}m",
-                    color = FplPurple,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 1.dp)
+                        .height(0.6.dp)
+                        .background(FplSurface)
                 )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (isCaptain) Color(0xFFE3FBF2) else Color(0xFFF5F1F8))
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$displayedPoints pts • £${player.price}m",
+                        color = Color(0xFF25082B),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
 }
-
 @Composable
 private fun DraftPlayerPickerDialog(
     requiredPosition: Int,

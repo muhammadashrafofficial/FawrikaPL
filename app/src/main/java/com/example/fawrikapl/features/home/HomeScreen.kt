@@ -22,25 +22,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
@@ -49,12 +57,17 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun HomeScreen(
@@ -62,6 +75,7 @@ fun HomeScreen(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     currentGw: GameweekDto?,
+    nextGw: GameweekDto? = null,
     managerInfo: ManagerDto?,
     managerPicks: List<PickDto>,
     activeMode: SquadDisplayMode,
@@ -105,6 +119,7 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .padding(bottom = 100.dp)
     ) {
+        // 1. الهيدر العلوي مع زر البحث
         if (managerInfo != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -123,6 +138,17 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
+                            text = "GW${currentGw?.id ?: 1}: ${managerInfo.eventPoints} pts",
+                            color = FplCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "•",
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 13.sp
+                        )
+                        Text(
                             text = "OR: ${String.format(Locale.US, "%,d", managerInfo.overallRank)}",
                             color = FplGreen,
                             fontSize = 13.sp,
@@ -130,7 +156,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                // أيقونة البحث في مكان الـ OR القديم
+
                 IconButton(
                     onClick = onSearchClick,
                     modifier = Modifier
@@ -195,12 +221,22 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
+        // 2. العداد التنازلي البارز لموعد إغلاق الجولة القادمة (Deadline Countdown)
+        val upcomingGw = nextGw ?: currentGw
+
+        DeadlineCountdownBanner(
+            gwId = if (nextGw != null) nextGw.id else (currentGw?.id ?: 1) + 1,
+            deadlineIso = upcomingGw?.deadlineTime.orEmpty()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 3. بانر النقاط
         GameweekBanner(gw = currentGw, manager = managerInfo)
 
-        Spacer(modifier = Modifier.height(14.dp))
-
+        // 5. تبويبات التشكيلة
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -267,6 +303,280 @@ fun HomeScreen(
                         viceCaptainId = squad.viceCaptainId,
                         onPlayerClick = onPlayerClick
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 4. رادار أفضل 3 خيارات للكابتن في الجولة القادمة
+        if (players.isNotEmpty()) {
+            CaptainRadarCard(
+                players = players,
+                teamsMap = teamsMap,
+                onPlayerClick = onPlayerClick
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+fun DeadlineCountdownBanner(
+    gwId: Int,
+    deadlineIso: String
+) {
+    val targetMillis = remember(deadlineIso) {
+        parseIsoDeadlineMillis(deadlineIso)
+    }
+
+    var remainingMillis by remember(targetMillis) {
+        mutableLongStateOf((targetMillis - System.currentTimeMillis()).coerceAtLeast(0L))
+    }
+
+    LaunchedEffect(targetMillis) {
+        if (targetMillis > 0L) {
+            while (true) {
+                remainingMillis = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                delay(1_000L)
+            }
+        }
+    }
+
+    val totalSeconds = remainingMillis / 1000
+    val days = totalSeconds / (24 * 3600)
+    val hours = (totalSeconds % (24 * 3600)) / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(FplSurface)
+            .border(1.dp, FplCyan.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(FplCyan.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = "Deadline",
+                    tint = FplCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "GW$gwId Deadline",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (remainingMillis > 0L) "Transfers lock soon" else "Gameweek Locked / Live",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 10.sp
+                )
+            }
+        }
+
+        if (remainingMillis > 0L) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TimeUnitPill(value = String.format(Locale.US, "%02d", days), unit = "D")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", hours), unit = "H")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", minutes), unit = "M")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", seconds), unit = "S", highlight = true)
+            }
+        } else {
+            Surface(
+                color = FplGreen.copy(alpha = 0.2f),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "LIVE NOW",
+                    color = FplGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeUnitPill(
+    value: String,
+    unit: String,
+    highlight: Boolean = false
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (highlight) FplGreen.copy(alpha = 0.2f) else FplDarkBg)
+            .padding(horizontal = 7.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = value,
+            color = if (highlight) FplGreen else Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+            text = unit,
+            color = Color.White.copy(alpha = 0.5f),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+private fun parseIsoDeadlineMillis(iso: String): Long {
+    if (iso.isBlank()) return 0L
+    return try {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        sdf.parse(iso)?.time ?: 0L
+    } catch (_: Exception) {
+        0L
+    }
+}
+
+@Composable
+fun CaptainRadarCard(
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    // حساب أفضل 3 كباتن للجولة بناءً على الفورمة + المساهمات الهجومية + النقاط
+    val topCaptains = remember(players) {
+        players
+            .asSequence()
+            .filter { it.news.isBlank() } // استبعاد المصابين أو الموقوفين
+            .sortedByDescending { player ->
+                val formVal = player.form.toDoubleOrNull() ?: 0.0
+                (formVal * 12.0) + (player.totalPoints * 0.45) + ((player.goalsScored + player.assists) * 3.0)
+            }
+            .take(3)
+            .toList()
+    }
+
+    if (topCaptains.isEmpty()) return
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = FplGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Captain Radar",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    text = "Based on Form &Pts",
+                    color = FplCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                topCaptains.forEachIndexed { index, player ->
+                    val team = teamsMap[player.teamId]
+                    val rankBadgeColor = when (index) {
+                        0 -> FplGreen
+                        1 -> FplCyan
+                        else -> FplOrange
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(FplDarkBg.copy(alpha = 0.7f))
+                            .border(
+                                width = if (index == 0) 1.5.dp else 1.dp,
+                                color = rankBadgeColor.copy(alpha = if (index == 0) 0.8f else 0.3f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onPlayerClick(player) }
+                            .padding(vertical = 10.dp, horizontal = 6.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            TeamKitIcon(
+                                teamCode = team?.code,
+                                teamShort = team?.shortName ?: "PL",
+                                isGoalkeeper = player.position == 1,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(rankBadgeColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    color = FplPurple,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = player.name,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Form: ${player.form} • £${player.price}m",
+                            color = rankBadgeColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

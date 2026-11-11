@@ -512,9 +512,11 @@ private fun BoardDetailView(
                 contentPadding = PaddingValues(bottom = 110.dp)
             ) {
                 items(boardPlayers, key = { it.id }) { player ->
+                    val team = teamsMap[player.teamId]
                     PlayerListItem(
                         player = player,
-                        teamName = teamsMap[player.teamId]?.name ?: "PL",
+                        teamName = team?.name ?: "PL",
+                        teamCode = team?.code, // <-- تمرير كود الفريق لعرض التيشيرت
                         onClick = { onPlayerClick(player) }
                     )
                 }
@@ -564,23 +566,46 @@ private fun AddPlayersToBoardDialog(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(filtered, key = { it.id }) { player ->
                         val isAdded = board.playerIds.contains(player.id)
+                        val team = teamsMap[player.teamId]
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isAdded) FplGreen.copy(alpha = 0.15f) else FplDarkBg.copy(alpha = 0.5f))
+                                .background(
+                                    if (isAdded) FplGreen.copy(alpha = 0.15f)
+                                    else FplDarkBg.copy(alpha = 0.5f)
+                                )
                                 .clickable { onTogglePlayer(player.id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(player.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(
-                                    text = "${teamsMap[player.teamId]?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
-                                    color = Color.White.copy(alpha = 0.6f),
-                                    fontSize = 11.sp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                // صورة تيشيرت النادي بجانب اسم اللاعب
+                                TeamKitIcon(
+                                    teamCode = team?.code,
+                                    teamShort = team?.shortName ?: "PL",
+                                    isGoalkeeper = player.position == 1,
+                                    modifier = Modifier.size(36.dp)
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = player.name,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "${team?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                             Text(
                                 text = if (isAdded) "Added ✓" else "+ Add",

@@ -1,6 +1,7 @@
 package com.example.fawrikapl.core.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -100,10 +102,12 @@ private fun FallbackKitBox(teamShort: String, isGoalkeeper: Boolean) {
         )
     }
 }
+
 @Composable
 fun PlayerListItem(
     player: PlayerDto,
     teamName: String,
+    teamCode: Int? = null, // <-- بارامتر اختياري لكود النادي
     onClick: () -> Unit
 ) {
     Card(
@@ -116,61 +120,79 @@ fun PlayerListItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(FplPurple),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = player.positionName,
-                        color = FplCyan,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                // عرض صورة تيشيرت النادي بدلاً من المربع القديم
+                TeamKitIcon(
+                    teamCode = teamCode ?: player.teamCode.takeIf { it > 0 },
+                    teamShort = teamName.take(3).uppercase(),
+                    isGoalkeeper = player.position == 1,
+                    modifier = Modifier.size(44.dp)
+                )
+
                 Spacer(modifier = Modifier.width(12.dp))
+
                 Column {
                     Text(
                         text = player.name,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "$teamName • ${player.ownership}%",
-                        color = Color.White.copy(alpha = 0.6f),
+                        text = "$teamName • ${player.positionName}",
+                        color = Color.White.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "£${player.price}m",
+                        color = FplCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Form: ${player.form}",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 11.sp
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FplGreen.copy(alpha = 0.15f))
+                        .border(1.dp, FplGreen.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         text = "${player.totalPoints} pts",
                         color = FplGreen,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = "£${player.price}m",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
         }
     }
 }
-
 @Composable
 fun PlayerDetailDialog(
     player: PlayerDto,

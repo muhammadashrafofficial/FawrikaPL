@@ -39,6 +39,8 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
+import com.example.fawrikapl.core.network.FplNotificationHelper
+import com.example.fawrikapl.core.network.evaluateAndSendNotifications
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
 import com.example.fawrikapl.features.draft.PitchDraftScreen
@@ -112,11 +114,97 @@ fun FplMainScreen() {
         val initialFavs = savedFavStrings.mapNotNull { it.toIntOrNull() }.toSet()
         mutableStateOf(initialFavs)
     }
+
+
     var savedManagerId by remember {
         mutableStateOf(prefs.getInt("saved_manager_id", -1).takeIf { it > 0 })
     }
     var managerInfo by remember { mutableStateOf<ManagerDto?>(null) }
     var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
+
+    fun toggleFav(id: Int) {
+        val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
+        favoriteIds = updatedFavs
+        val stringSet = updatedFavs.map { it.toString() }.toSet()
+        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
+    }
+
+    // --- ضع كود الإشعارات هنا بعد تعريف managerInfo و managerPicks ---
+    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    fun ensureNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    var watchedPlayerIds by remember {
+        val saved = prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet()
+        mutableStateOf(saved.mapNotNull { it.toIntOrNull() }.toSet())
+    }
+
+    var myTeamNotificationsEnabled by remember {
+        mutableStateOf(prefs.getBoolean("notify_my_team_enabled", false))
+    }
+
+    fun toggleWatchPlayer(player: PlayerDto) {
+        ensureNotificationPermission()
+        val isAdding = !watchedPlayerIds.contains(player.id)
+        val updated = if (isAdding) watchedPlayerIds + player.id else watchedPlayerIds - player.id
+        watchedPlayerIds = updated
+        prefs.edit().putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()).apply()
+
+        if (isAdding) {
+            com.example.fawrikapl.core.network.evaluateAndSendNotifications(
+                context = context,
+                freshPlayers = players,
+                myTeamIds = emptySet(),
+                watchedIds = setOf(player.id)
+            )
+            com.example.fawrikapl.core.network.FplNotificationHelper.schedulePeriodicChecks(context)
+            val msg = if (player.news.isNotBlank()) {
+                "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
+            } else {
+                "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔"
+            }
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            android.widget.Toast.makeText(context, "تم إيقاف إشعارات ${player.name}", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun toggleMyTeamNotifications() {
+        ensureNotificationPermission()
+        val newState = !myTeamNotificationsEnabled
+        myTeamNotificationsEnabled = newState
+        prefs.edit().putBoolean("notify_my_team_enabled", newState).apply()
+
+        if (newState) {
+            com.example.fawrikapl.core.network.evaluateAndSendNotifications(
+                context = context,
+                freshPlayers = players,
+                myTeamIds = managerPicks.map { it.playerId }.toSet(),
+                watchedIds = watchedPlayerIds
+            )
+            com.example.fawrikapl.core.network.FplNotificationHelper.schedulePeriodicChecks(context)
+            com.example.fawrikapl.core.network.FplNotificationHelper.sendNotification(
+                context,
+                "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "My Team"})",
+                "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!"
+            )
+        } else {
+            android.widget.Toast.makeText(context, "تم إيقاف إشعارات الفريق", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     var selectedSquadMode by remember {
         mutableStateOf(if (savedManagerId != null) SquadDisplayMode.MY_TEAM else SquadDisplayMode.DREAM_TEAM)
     }
@@ -287,12 +375,6 @@ fun FplMainScreen() {
         selectedSquadMode = SquadDisplayMode.DREAM_TEAM
     }
 
-    fun toggleFav(id: Int) {
-        val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
-        favoriteIds = updatedFavs
-        val stringSet = updatedFavs.map { it.toString() }.toSet()
-        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
-    }
 
     LaunchedEffect(Unit) {
         loadInitialData()
@@ -329,6 +411,8 @@ fun FplMainScreen() {
                             managerInfo = managerInfo,
                             managerPicks = managerPicks,
                             activeMode = activeMode,
+                            myTeamNotificationsEnabled = myTeamNotificationsEnabled,
+                            onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
                             onSelectMode = { activeMode = it },
                             onGoToAccount = { currentTab = NavTab.LOGIN },
                             onSearchClick = { currentTab = NavTab.MARKET },
@@ -474,6 +558,8 @@ fun FplMainScreen() {
                 teamName = teamsMap[player.teamId]?.name ?: "",
                 teamsMap = teamsMap,
                 isFavorite = favoriteIds.contains(player.id),
+                isNotificationEnabled = watchedPlayerIds.contains(player.id),
+                onToggleNotification = { toggleWatchPlayer(player) },
                 upcomingFixtures = teamUpcoming, // <-- تمرير المباريات الـ 5 القادمة هنا
                 onToggleFavorite = { toggleFav(player.id) },
                 onDismiss = { selectedPlayerForSheet = null }

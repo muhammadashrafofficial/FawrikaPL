@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -199,10 +201,12 @@ fun PlayerDetailDialog(
     teamName: String,
     teamsMap: Map<Int, com.example.fawrikapl.core.model.TeamDto> = emptyMap(),
     isFavorite: Boolean,
+    isNotificationEnabled: Boolean = false,
     upcomingFixtures: List<UpcomingFixtureUi> = emptyList(),
     boards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = emptyList(), // <-- جديد
     onTogglePlayerInBoard: (String, Int) -> Unit = { _, _ -> }, // <-- جديد
     onToggleFavorite: () -> Unit,
+    onToggleNotification: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var recentHistory by androidx.compose.runtime.remember {
@@ -250,10 +254,23 @@ fun PlayerDetailDialog(
                             fontSize = 13.sp
                         )
                     }
+
+                    IconButton(onClick = onToggleNotification) {
+                        Icon(
+                            imageVector = if (isNotificationEnabled) {
+                                Icons.Filled.NotificationsActive
+                            } else {
+                                Icons.Outlined.NotificationsNone
+                            },
+                            contentDescription = "Player Alerts",
+                            tint = if (isNotificationEnabled) FplCyan else Color.White.copy(alpha = 0.5f)
+                        )
+                    }
+
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = null,
+                            contentDescription = "Favorite",
                             tint = if (isFavorite) FplPink else Color.White
                         )
                     }

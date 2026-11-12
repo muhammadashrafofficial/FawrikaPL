@@ -655,27 +655,50 @@ private suspend fun fetchLeagueStandingsByPhase(
     phaseId: Int
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
-        val response = com.example.fawrikapl.core.network.RetrofitClient.api.getLeagueStandings(
-            leagueId = leagueId,
-            page = 1,
-            phase = phaseId
-        )
+        val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=1&phase=$phaseId")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
 
-        val results = response.standings?.results?.takeIf { it.isNotEmpty() }
-            ?: response.newEntries?.results
-            ?: emptyList()
+        val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+        val root = JSONObject(jsonText)
 
-        results.mapIndexed { i, item ->
-            val combinedName = "${item.playerFirstName.orEmpty()} ${item.playerLastName.orEmpty()}".trim()
-            LeagueStandingEntryDto(
-                id = if (item.id > 0) item.id.toInt() else i,
-                entryId = item.entry.toInt(),
-                playerName = item.playerName?.ifEmpty { combinedName } ?: combinedName,
-                teamName = item.teamName ?: "Team",
-                rank = if (item.rank > 0) item.rank else i + 1,
-                lastRank = item.lastRank,
-                eventPoints = item.eventPoints,
-                totalPoints = item.total
+        val standingsArr = root.optJSONObject("standings")?.optJSONArray("results")
+        val newEntriesArr = root.optJSONObject("new_entries")?.optJSONArray("results")
+
+        val activeArray = if (standingsArr != null && standingsArr.length() > 0) standingsArr else newEntriesArr
+        if (activeArray == null) return@withContext emptyList()
+
+        val list = mutableListOf<LeagueStandingEntryDto>()
+        for (i in 0 until activeArray.length()) {
+            val item = activeArray.getJSONObject(i)
+            val entryId = item.optInt("entry", 0)
+            val id = item.optInt("id", entryId.takeIf { it > 0 } ?: i)
+            val firstName = item.optString("player_first_name", "")
+            val lastName = item.optString("player_last_name", "")
+            val combinedName = "$firstName $lastName".trim()
+            val playerName = item.optString("player_name", "").ifEmpty { combinedName }
+            val teamName = item.optString("entry_name", "Team")
+            val rank = item.optInt("rank", i + 1).let { if (it > 0) it else i + 1 }
+            val lastRank = item.optInt("last_rank", 0)
+            val eventTotal = item.optInt("event_total", 0)
+            val total = item.optInt("total", 0)
+
+            list.add(
+                LeagueStandingEntryDto(
+                    id = id,
+                    entryId = entryId,
+                    playerName = playerName,
+                    teamName = teamName,
+                    rank = rank,
+                    lastRank = lastRank,
+                    eventPoints = eventTotal,
+                    totalPoints = total
+                )
             )
         }
+        list
     }

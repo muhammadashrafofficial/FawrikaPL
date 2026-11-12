@@ -340,8 +340,10 @@ fun FplMainScreen() {
                             teamsMap = teamsMap,
                             managerInfo = managerInfo,
                             onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onLeagueClick = { leagueId ->
-
+                            onLeagueClick = { clickedManagerId ->
+                                if (clickedManagerId > 0) {
+                                    selectedExternalManagerId = clickedManagerId
+                                }
                             },
                             onPlayerClick = { selectedPlayerForSheet = it }
                         )

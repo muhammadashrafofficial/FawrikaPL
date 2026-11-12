@@ -69,9 +69,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
@@ -83,7 +86,9 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.Pink40
 import java.util.Locale
 
 private const val MAX_BUDGET = 100.0
@@ -110,7 +115,6 @@ fun PitchDraftScreen(
     val playersById = remember(players) { players.associateBy { it.id } }
 
     var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
-
     // 15 خانة للاعبين
     val slotPlayerIds = remember {
         mutableStateListOf<Int?>().apply {
@@ -413,10 +417,16 @@ fun PitchDraftScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (currentErrors.isNotEmpty()) FplPink.copy(alpha = 0.15f) else FplCyan.copy(alpha = 0.15f))
+                    .background(
+                        if (currentErrors.isNotEmpty()) FplPink.copy(alpha = 0.15f) else FplCyan.copy(
+                            alpha = 0.15f
+                        )
+                    )
                     .border(
                         1.dp,
-                        if (currentErrors.isNotEmpty()) FplPink.copy(alpha = 0.6f) else FplCyan.copy(alpha = 0.6f),
+                        if (currentErrors.isNotEmpty()) FplPink.copy(alpha = 0.6f) else FplCyan.copy(
+                            alpha = 0.6f
+                        ),
                         RoundedCornerShape(12.dp)
                     )
                     .clickable {
@@ -457,7 +467,7 @@ fun PitchDraftScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.horizontalGradient(
-                            listOf(FplPink.copy(alpha = 0.85f), FplPurple)
+                            listOf(Pink40.copy(alpha = 0.85f), FplPurple)
                         )
                     )
                     .padding(vertical = 14.dp, horizontal = 12.dp),
@@ -945,6 +955,7 @@ fun PitchDraftScreen(
     }
 }
 
+
 @Composable
 private fun DraftPlayerStatsWithFdrDialog(
     player: PlayerDto,
@@ -1146,8 +1157,11 @@ private fun DraftPitchRow(
     onSlotClick: (Int) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         slotIndices.forEach { slotIdx ->
             val player = slotPlayerIds.getOrNull(slotIdx)?.let { playersById[it] }
@@ -1155,24 +1169,27 @@ private fun DraftPitchRow(
             val pos = slotPositions.getOrNull(slotIdx) ?: 1
             val isBench = slotIdx >= 11
 
-            DraftPitchNode(
-                positionLabel = positionLabelOf(pos),
-                player = player,
-                teamShort = team?.shortName ?: "PL",
-                teamCode = team?.code,
-                isCaptain = player != null && player.id == captainId && !isBench,
-                isViceCaptain = player != null && player.id == viceCaptainId && !isBench,
-                isSwapSelected = swapSourceIndex == slotIdx,
-                points = player?.let { getPoints(it) } ?: 0,
-                onClick = { onSlotClick(slotIdx) }
-            )
+            // وضع كل لاعب داخل Box بـ weight(1f) يضمن أن الـ 5 لاعبين يأخذون نفس المساحة بالضبط
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                DraftPitchNode(
+                    positionLabel = positionLabelOf(pos),
+                    player = player,
+                    teamShort = team?.shortName ?: "PL",
+                    teamCode = team?.code,
+                    isCaptain = player != null && player.id == captainId && !isBench,
+                    isViceCaptain = player != null && player.id == viceCaptainId && !isBench,
+                    isSwapSelected = swapSourceIndex == slotIdx,
+                    points = player?.let { getPoints(it) } ?: 0,
+                    isFiveInRow = slotIndices.size >= 5,
+                    onClick = { onSlotClick(slotIdx) }
+                )
+            }
         }
     }
 }
-
-// تأكد من وجود هذين الـ Imports في أعلى الملف:
-// import androidx.compose.foundation.layout.offset
-// import androidx.compose.ui.draw.clipToBounds
 
 @Composable
 private fun DraftPitchNode(
@@ -1184,6 +1201,7 @@ private fun DraftPitchNode(
     isViceCaptain: Boolean,
     isSwapSelected: Boolean,
     points: Int,
+    isFiveInRow: Boolean = false,
     onClick: () -> Unit
 ) {
     val borderMod = if (isSwapSelected) {
@@ -1192,20 +1210,22 @@ private fun DraftPitchNode(
             .background(FplOrange.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
     } else Modifier
 
+    // لو الصف فيه 5 لاعبين يأخذ كل لاعب 62.dp بالتساوي، ولو 4 أو أقل يأخذ 70.dp
+    val cardWidth = if (isFiveInRow) 62.dp else 70.dp
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(72.dp)
+            .width(cardWidth)
             .then(borderMod)
             .clickable { onClick() }
-            .padding(2.dp)
+            .padding(1.dp)
     ) {
         if (player == null) {
-            // خانة فارغة بنفس أبعاد القصّة
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = 3.dp)
                     .height(48.dp)
                     .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                     .background(Color.Black.copy(alpha = 0.22f)),
@@ -1267,23 +1287,22 @@ private fun DraftPitchNode(
         } else {
             val displayedPoints = if (isCaptain) points * 2 else points
 
-            // 1. المربع العلوي المقصوص (يُظهر الصدر والأكتاف ويقص أسفل التيشيرت)
+            // 1. المربع العلوي المقصوص خلف التيشيرت
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = 3.dp)
                     .height(48.dp)
                     .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                     .background(Color.Black.copy(alpha = 0.22f))
                     .clipToBounds()
             ) {
-                // تكبير التيشيرت وإزاحته لأسفل ليُقص من عند البطن كما في الصورة
                 TeamKitIcon(
                     teamCode = teamCode,
                     teamShort = teamShort,
                     isGoalkeeper = player.position == 1,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(54.dp)
                         .align(Alignment.BottomCenter)
                         .offset(y = 13.dp)
                 )
@@ -1299,28 +1318,34 @@ private fun DraftPitchNode(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(3.dp)
-                            .size(16.dp)
+                            .size(17.dp)
                             .clip(CircleShape)
-                            .background(if (badge == "C") FplGreen else FplCyan)
-                            .border(1.dp, FplPurple, CircleShape),
+                            .background( FplSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = badge,
-                            color = FplPurple,
+                            color = Color.White,
                             fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                platformStyle = PlatformTextStyle(
+                                    includeFontPadding = false
+                                )
+                            ),
+                            modifier = Modifier.offset(y = (-0.5).dp) // ضبط بصري دقيق في السنتر
                         )
                     }
                 }
             }
 
-            // 2. الكارت الأبيض المزدوج يركب مباشرة فوق مكان قص التيشيرت
+            // 2. الكارت المزدوج السفلي (تم حذف .size(54.dp) التي كانت تصغر العرض!)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .offset(y = (-2).dp)
-                    .size(54.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
             ) {
@@ -1328,13 +1353,13 @@ private fun DraftPitchNode(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(FplSurface)
-                        .padding(horizontal = 3.dp, vertical = 0.5.dp),
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = player.name,
                         color = Color.White,
-                        fontSize = 10.sp,
+                        fontSize = if (isFiveInRow) 9.sp else 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1352,16 +1377,17 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isCaptain) Color.Green else FplGreen)
-                        .padding(horizontal = 2.dp, vertical = 0.5.dp),
+                        .background(if (isCaptain) Color(0xFFE7D2EE) else Color.White)
+                        .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "$displayedPoints pts • £${player.price}m",
                         color = Color(0xFF25082B),
-                        fontSize = 9.sp,
+                        fontSize = if (isFiveInRow) 8.sp else 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1464,13 +1490,21 @@ private fun DraftPlayerPickerDialog(
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
+
                                         !canAfford -> {
                                             Toast.makeText(
                                                 context,
-                                                "Player price (£${player.price}m) exceeds remaining budget (£${String.format(Locale.US, "%.1f", maxAffordablePrice)}m)!",
+                                                "Player price (£${player.price}m) exceeds remaining budget (£${
+                                                    String.format(
+                                                        Locale.US,
+                                                        "%.1f",
+                                                        maxAffordablePrice
+                                                    )
+                                                }m)!",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
+
                                         else -> onSelectPlayer(player)
                                     }
                                 }

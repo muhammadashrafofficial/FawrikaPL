@@ -31,6 +31,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +47,6 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-// حساب الخصم القادم مع (H) أو (A) لاستعراض الجولات الـ 3 القادمة
 fun getUpcomingOpponentText(
     teamId: Int,
     targetGwId: Int,
@@ -103,44 +104,6 @@ fun FootballPitchView(
 }
 
 @Composable
-private fun PitchLine(
-    players: List<PlayerDto>,
-    teamsMap: Map<Int, TeamDto>,
-    teamStatuses: Map<Int, MatchStatus>,
-    captainId: Int?,
-    viceCaptainId: Int?,
-    showGwPoints: Boolean,
-    currentGwId: Int = 1,
-    futureGwOffset: Int = 0,
-    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
-    onPlayerClick: (PlayerDto) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        players.forEach { player ->
-            val team = teamsMap[player.teamId]
-            val fixtureText = if (futureGwOffset > 0) {
-                getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
-            } else null
-
-            PitchPlayerNode(
-                player = player,
-                teamShort = team?.shortName ?: "PL",
-                teamCode = team?.code,
-                matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
-                isCaptain = player.id == captainId,
-                isViceCaptain = player.id == viceCaptainId,
-                showGwPoints = showGwPoints,
-                fixtureLabel = fixtureText,
-                onClick = { onPlayerClick(player) }
-            )
-        }
-    }
-}
-
-@Composable
 fun BenchRowView(
     benchPlayers: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
@@ -191,7 +154,59 @@ fun BenchRowView(
             }
         }
     }
-}@Composable
+}
+
+@Composable
+private fun PitchLine(
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    captainId: Int?,
+    viceCaptainId: Int?,
+    showGwPoints: Boolean,
+    currentGwId: Int = 1,
+    futureGwOffset: Int = 0,
+    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val isFiveInRow = players.size >= 5
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        players.forEach { player ->
+            val team = teamsMap[player.teamId]
+            val fixtureText = if (futureGwOffset > 0) {
+                getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
+            } else null
+
+            // توزيع المساحة بالتساوي بالمللي بين جميع اللاعبين في الصف (سواء 3 أو 4 أو 5)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                PitchPlayerNode(
+                    player = player,
+                    teamShort = team?.shortName ?: "PL",
+                    teamCode = team?.code,
+                    matchStatus = teamStatuses[player.teamId] ?: MatchStatus.FINISHED,
+                    isCaptain = player.id == captainId,
+                    isViceCaptain = player.id == viceCaptainId,
+                    showGwPoints = showGwPoints,
+                    fixtureLabel = fixtureText,
+                    isFiveInRow = isFiveInRow,
+                    onClick = { onPlayerClick(player) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun PitchPlayerNode(
     player: PlayerDto,
     teamShort: String,
@@ -201,6 +216,7 @@ fun PitchPlayerNode(
     isViceCaptain: Boolean,
     showGwPoints: Boolean,
     fixtureLabel: String? = null,
+    isFiveInRow: Boolean = false,
     onClick: () -> Unit
 ) {
     val rawPoints = if (showGwPoints) player.gwPoints else player.totalPoints
@@ -219,16 +235,21 @@ fun PitchPlayerNode(
         else -> Color(0xFFF5F1F8)
     }
 
+    // عرض موحد مناسب لو الصف فيه 5 لاعبين (62.dp) أو 4 فأقل (70.dp)
+    val cardWidth = if (isFiveInRow) 62.dp else 70.dp
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(70.dp)
+            .width(cardWidth)
             .clickable { onClick() }
+            .padding(1.dp)
     ) {
+        // 1. المربع العلوي المقصوص خلف التيشيرت
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = 3.dp)
                 .height(48.dp)
                 .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                 .background(Color.Black.copy(alpha = 0.22f))
@@ -239,7 +260,7 @@ fun PitchPlayerNode(
                 teamShort = teamShort,
                 isGoalkeeper = player.position == 1,
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(54.dp)
                     .align(Alignment.BottomCenter)
                     .offset(y = 11.dp)
             )
@@ -255,22 +276,31 @@ fun PitchPlayerNode(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(3.dp)
-                        .size(17.dp)
+                        .size(14.dp)
                         .clip(CircleShape)
-                        .background(if (badge == "C") FplGreen else FplCyan)
-                        .border(1.dp, FplPurple, CircleShape),
+                        .background( FplSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = badge,
-                        color = FplPurple,
+                        color = Color.White,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(
+                            platformStyle = PlatformTextStyle(
+                                includeFontPadding = false
+                            )
+                        ),
+                        modifier = Modifier.offset(y = (-0.5).dp) // ضبط بصري دقيق في السنتر
                     )
                 }
             }
+
         }
 
+        // 2. الكارت السفلي المزدوج (الاسم بخلفية FplSurface والنقاط/الخصم بخلفية فاتحة)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -282,13 +312,13 @@ fun PitchPlayerNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(FplSurface)
-                    .padding(horizontal = 3.dp, vertical = 0.5.dp),
+                    .padding(horizontal = 2.dp, vertical = 0.5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = player.name,
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = if (isFiveInRow) 9.sp else 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -307,14 +337,16 @@ fun PitchPlayerNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bottomBgColor)
-                    .padding(vertical = 0.5.dp),
+                    .padding(horizontal = 1.dp, vertical = 0.5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = bottomBadgeText,
                     color = Color(0xFF25082B),
-                    fontSize = 9.5.sp,
+                    fontSize = if (isFiveInRow) 8.5.sp else 9.5.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
                     textAlign = TextAlign.Center
                 )
             }

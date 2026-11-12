@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -159,7 +161,13 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Overall Rank: ${String.format(Locale.US, "%,d", managerInfo.overallRank)}",
+                            text = "Overall Rank: ${
+                                String.format(
+                                    Locale.US,
+                                    "%,d",
+                                    managerInfo.overallRank
+                                )
+                            }",
                             color = FplGreen,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -393,8 +401,22 @@ fun DeadlineCountdownBanner(
     gwId: Int,
     deadlineIso: String
 ) {
-    val targetMillis = remember(deadlineIso) {
-        parseIsoDeadlineMillis(deadlineIso)
+    var resolvedGwId by remember(gwId) { mutableIntStateOf(gwId) }
+    var resolvedIso by remember(deadlineIso) { androidx.compose.runtime.mutableStateOf(deadlineIso) }
+
+    // إذا كان الوقت فارغاً أو قد مضى (لأن nextGw لم تمرر)، نجلب موعد الجولة القادمة تلقائياً من API الفانتازي
+    LaunchedEffect(deadlineIso) {
+        val initialMillis = parseIsoDeadlineMillis(deadlineIso)
+        if (initialMillis <= System.currentTimeMillis()) {
+            fetchNextUpcomingDeadline()?.let { (nextId, nextIso) ->
+                resolvedGwId = nextId
+                resolvedIso = nextIso
+            }
+        }
+    }
+
+    val targetMillis = remember(resolvedIso) {
+        parseIsoDeadlineMillis(resolvedIso)
     }
 
     var remainingMillis by remember(targetMillis) {
@@ -414,7 +436,7 @@ fun DeadlineCountdownBanner(
     val days = totalSeconds / (24 * 3600)
     val hours = (totalSeconds % (24 * 3600)) / 3600
     val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
+
 
     Row(
         modifier = Modifier
@@ -444,7 +466,7 @@ fun DeadlineCountdownBanner(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "GW$gwId Deadline",
+                    text = "GW$resolvedGwId Deadline",
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -459,10 +481,9 @@ fun DeadlineCountdownBanner(
 
         if (remainingMillis > 0L) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TimeUnitPill(value = String.format(Locale.US, "%02d", days), unit = "D")
-                TimeUnitPill(value = String.format(Locale.US, "%02d", hours), unit = "H")
-                TimeUnitPill(value = String.format(Locale.US, "%02d", minutes), unit = "M")
-                TimeUnitPill(value = String.format(Locale.US, "%02d", seconds), unit = "S", highlight = true)
+                TimeUnitPill(value = String.format(Locale.US, "%02d", days), unit = "Day")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", hours), unit = "Hour")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", minutes), unit = "Min")
             }
         } else {
             Surface(
@@ -480,7 +501,6 @@ fun DeadlineCountdownBanner(
         }
     }
 }
-
 @Composable
 private fun TimeUnitPill(
     value: String,
@@ -512,16 +532,53 @@ private fun TimeUnitPill(
 
 private fun parseIsoDeadlineMillis(iso: String): Long {
     if (iso.isBlank()) return 0L
-    return try {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
+    val cleanIso = iso.trim()
+    val formats = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ssX"
+    )
+    for (pattern in formats) {
+        try {
+            val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed = sdf.parse(cleanIso)?.time
+            if (parsed != null && parsed > 0L) return parsed
+        } catch (_: Exception) {
         }
-        sdf.parse(iso)?.time ?: 0L
-    } catch (_: Exception) {
-        0L
     }
+    return 0L
 }
 
+// دالة تجلب تلقائياً أول جولة قادمة لم يبدأ الـ Deadline الخاص بها بعد
+private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val url = java.net.URL("https://fantasy.premierleague.com/api/bootstrap-static/")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+            val events = org.json.JSONObject(jsonText).getJSONArray("events")
+            val now = System.currentTimeMillis()
+
+            for (i in 0 until events.length()) {
+                val ev = events.getJSONObject(i)
+                val deadlineStr = ev.optString("deadline_time", "")
+                val deadlineMillis = parseIsoDeadlineMillis(deadlineStr)
+                if (deadlineMillis > now) {
+                    return@withContext Pair(ev.getInt("id"), deadlineStr)
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 @Composable
 fun CaptainRadarCard(
     players: List<PlayerDto>,
@@ -543,7 +600,8 @@ fun CaptainRadarCard(
     if (topCaptains.isEmpty()) return
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = FplSurface)
     ) {
@@ -613,6 +671,8 @@ fun CaptainRadarCard(
                             )
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
                                     .size(18.dp)
                                     .clip(CircleShape)
                                     .background(rankBadgeColor),
@@ -621,8 +681,14 @@ fun CaptainRadarCard(
                                 Text(
                                     text = "#${index + 1}",
                                     color = FplPurple,
+                                    lineHeight = 9.sp,
                                     fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    style = TextStyle(
+                                        platformStyle = PlatformTextStyle(
+                                            includeFontPadding = false
+                                        )
+                                    ),
                                 )
                             }
                         }
@@ -638,7 +704,7 @@ fun CaptainRadarCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Form: ${player.form} • £${player.price}m",
+                            text = "Form: ${player.form}",
                             color = rankBadgeColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
@@ -735,7 +801,6 @@ private fun StatColumn(
         )
     }
 }
-
 
 
 @Composable

@@ -238,7 +238,7 @@ fun ManagerAccountScreen(
                                     CircularProgressIndicator(color = FplPurple, modifier = Modifier.size(24.dp))
                                 } else {
                                     Text(
-                                        text = "Save ID and display team",
+                                        text = "Save team",
                                         color = FplCyan,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp

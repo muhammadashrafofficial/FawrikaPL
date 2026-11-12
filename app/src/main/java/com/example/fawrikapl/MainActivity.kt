@@ -44,7 +44,6 @@ import com.example.fawrikapl.features.boards.BoardsScreen
 import com.example.fawrikapl.features.draft.PitchDraftScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.hub.HubScreen
-import com.example.fawrikapl.features.leagues.LeaguesScreen
 import com.example.fawrikapl.features.leagues.ManagerSquadBottomSheet
 import com.example.fawrikapl.features.market.MarketScreen
 import com.example.fawrikapl.ui.theme.FplCyan

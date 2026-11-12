@@ -1,5 +1,7 @@
 package com.example.fawrikapl.features.market
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,17 +25,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +49,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +69,11 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun MarketScreen(
@@ -67,20 +83,48 @@ fun MarketScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedPositionFilter by remember { mutableIntStateOf(0) } // 0 = All, 1=GKP, 2=DEF, 3=MID, 4=FWD
+    var selectedTeamFilter by remember { mutableIntStateOf(0) }     // 0 = All Teams, -1 = Sort A-Z by Team, >0 = Specific Team ID
     var showCompareModal by remember { mutableStateOf(false) }
 
-    val filteredPlayers = remember(players, searchQuery, selectedPositionFilter) {
-        players
+    var positionMenuExpanded by remember { mutableStateOf(false) }
+    var teamMenuExpanded by remember { mutableStateOf(false) }
+
+    val positions = remember {
+        listOf(
+            0 to "All Positions",
+            1 to "Goalkeepers",
+            2 to "Defenders",
+            3 to "Midfielders",
+            4 to "Forwards"
+        )
+    }
+
+    val sortedTeams = remember(teamsMap) {
+        teamsMap.values.sortedBy { it.name }
+    }
+
+    val filteredPlayers = remember(players, searchQuery, selectedPositionFilter, selectedTeamFilter, teamsMap) {
+        val baseSequence = players
             .asSequence()
             .filter { if (selectedPositionFilter == 0) true else it.position == selectedPositionFilter }
+            .filter { if (selectedTeamFilter <= 0) true else it.teamId == selectedTeamFilter }
             .filter {
                 if (searchQuery.isBlank()) true
                 else it.name.contains(searchQuery, ignoreCase = true) ||
-                        (teamsMap[it.teamId]?.name?.contains(searchQuery, ignoreCase = true) == true)
+                        (teamsMap[it.teamId]?.name?.contains(searchQuery, ignoreCase = true) == true) ||
+                        (teamsMap[it.teamId]?.shortName?.contains(searchQuery, ignoreCase = true) == true)
             }
-            .sortedByDescending { it.totalPoints }
-            .take(100)
-            .toList()
+
+        val sortedSequence = if (selectedTeamFilter == -1) {
+            baseSequence.sortedWith(
+                compareBy<PlayerDto> { teamsMap[it.teamId]?.name ?: "ZZZ" }
+                    .thenByDescending { it.totalPoints }
+            )
+        } else {
+            baseSequence.sortedByDescending { it.totalPoints }
+        }
+
+        sortedSequence.take(150).toList()
     }
 
     Column(
@@ -94,12 +138,7 @@ fun MarketScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-
-                Column {
+            Column {
                 Text(
                     text = "Players Market",
                     color = Color.White,
@@ -107,33 +146,32 @@ fun MarketScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Search stats or compare\n 2 players head-to-head",
+                    text = "Search stats or compare\n2 players head-to-head",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
             }
 
-                Button(
-                    onClick = { showCompareModal = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CompareArrows,
-                        contentDescription = "Compare",
-                        tint = FplPurple,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "VS Compare",
-                        color = FplPurple,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
-                } }
-
+            Button(
+                onClick = { showCompareModal = true },
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CompareArrows,
+                    contentDescription = "Compare",
+                    tint = FplPurple,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "VS Compare",
+                    color = FplPurple,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -158,29 +196,207 @@ fun MarketScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // فلتر المراكز
-        val positions = listOf(0 to "All", 1 to "GKP", 2 to "DEF", 3 to "MID", 4 to "FWD")
+        // صف الزرين: زر واحد للمراكز (Position) + زر واحد للفرق (Team / Sort by Team)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            positions.forEach { (posId, label) ->
-                val isSelected = selectedPositionFilter == posId
-                Box(
+            // 1. زر اختيار المركز (Position)
+            Box(modifier = Modifier.weight(1f)) {
+                val activePosLabel = when (selectedPositionFilter) {
+                    1 -> "Pos: GKP"
+                    2 -> "Pos: DEF"
+                    3 -> "Pos: MID"
+                    4 -> "Pos: FWD"
+                    else -> "Position: All"
+                }
+                val isPosFiltered = selectedPositionFilter != 0
+
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) FplGreen else FplSurface)
-                        .clickable { selectedPositionFilter = posId }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isPosFiltered) FplGreen else FplSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (isPosFiltered) FplGreen else Color.White.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { positionMenuExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) FplPurple else Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.FilterList,
+                            contentDescription = null,
+                            tint = if (isPosFiltered) FplPurple else FplGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = activePosLabel,
+                            color = if (isPosFiltered) FplPurple else Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        tint = if (isPosFiltered) FplPurple else Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp)
                     )
+                }
+
+                DropdownMenu(
+                    expanded = positionMenuExpanded,
+                    onDismissRequest = { positionMenuExpanded = false },
+                    modifier = Modifier.background(FplSurface)
+                ) {
+                    positions.forEach { (posId, label) ->
+                        val isSelected = selectedPositionFilter == posId
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) FplGreen else Color.White,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            onClick = {
+                                selectedPositionFilter = posId
+                                positionMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 2. زر الفلترة والترتيب حسب الفريق (Sort / Filter by Team) بشعار النادي
+            Box(modifier = Modifier.weight(1f)) {
+                val selectedTeamObj = teamsMap[selectedTeamFilter]
+                val activeTeamLabel = when {
+                    selectedTeamFilter == 0 -> "Team: All"
+                    selectedTeamFilter == -1 -> "Sorted by Team"
+                    else -> "Club: ${selectedTeamObj?.shortName ?: "Team"}"
+                }
+                val isTeamActive = selectedTeamFilter != 0
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isTeamActive) FplCyan else FplSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (isTeamActive) FplCyan else Color.White.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { teamMenuExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectedTeamObj != null) {
+                            TeamBadgeIcon(
+                                teamCode = selectedTeamObj.code,
+                                teamShort = selectedTeamObj.shortName,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = if (isTeamActive) FplPurple else FplCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = activeTeamLabel,
+                            color = if (isTeamActive) FplPurple else Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        tint = if (isTeamActive) FplPurple else Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = teamMenuExpanded,
+                    onDismissRequest = { teamMenuExpanded = false },
+                    modifier = Modifier
+                        .background(FplSurface)
+                        .heightIn(max = 360.dp)
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "All Teams (By Points)",
+                                color = if (selectedTeamFilter == 0) FplGreen else Color.White,
+                                fontWeight = if (selectedTeamFilter == 0) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        },
+                        onClick = {
+                            selectedTeamFilter = 0
+                            teamMenuExpanded = false
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Sort All by Team (A - Z)",
+                                color = if (selectedTeamFilter == -1) FplCyan else Color.White,
+                                fontWeight = if (selectedTeamFilter == -1) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        },
+                        onClick = {
+                            selectedTeamFilter = -1
+                            teamMenuExpanded = false
+                        }
+                    )
+
+                    // قائمة أندية الدوري الإنجليزي مع لوجو النادي الرسمي
+                    sortedTeams.forEach { team ->
+                        val isSelected = selectedTeamFilter == team.id
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                TeamBadgeIcon(
+                                    teamCode = team.code,
+                                    teamShort = team.shortName,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "${team.name}",
+                                    color = if (isSelected) FplGreen else Color.White,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            onClick = {
+                                selectedTeamFilter = team.id
+                                teamMenuExpanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -220,12 +436,10 @@ fun PlayerVsPlayerDialog(
     teamsMap: Map<Int, TeamDto>,
     onDismiss: () -> Unit
 ) {
-    // افتراضياً نختار أعلى لاعبين نقاطاً في اللعبة لتظهر المقارنة جاهزة فوراً
     val sortedTop = remember(allPlayers) { allPlayers.sortedByDescending { it.totalPoints } }
     var playerA by remember { mutableStateOf(sortedTop.getOrNull(0)) }
     var playerB by remember { mutableStateOf(sortedTop.getOrNull(1)) }
 
-    // 0 = لا يوجد اختيار، 1 = نختار اللاعب الأول، 2 = نختار اللاعب الثاني
     var pickingSlot by remember { mutableIntStateOf(0) }
     var pickerQuery by remember { mutableStateOf("") }
 
@@ -328,7 +542,6 @@ fun PlayerVsPlayerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // كروت اللاعبين في الأعلى (اضغط لتغيير أي لاعب)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -533,6 +746,68 @@ private fun ComparisonStatBar(
                     .fillMaxHeight()
                     .weight(1f - ratioA)
                     .background(if (bWins) FplCyan else FplCyan.copy(alpha = 0.35f))
+            )
+        }
+    }
+}
+
+private val badgeBitmapCache = ConcurrentHashMap<Int, ImageBitmap>()
+
+@Composable
+fun TeamBadgeIcon(
+    teamCode: Int?,
+    teamShort: String,
+    modifier: Modifier = Modifier
+) {
+    var imageBitmap by remember(teamCode) {
+        mutableStateOf(teamCode?.let { badgeBitmapCache[it] })
+    }
+
+    LaunchedEffect(teamCode) {
+        if (teamCode != null && imageBitmap == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                try {
+                    val url = URL("https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 7_000
+                        readTimeout = 7_000
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
+                    }
+                    conn.inputStream.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (loaded != null) {
+                badgeBitmapCache[teamCode] = loaded
+                imageBitmap = loaded
+            }
+        }
+    }
+
+    val bmp = imageBitmap
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = teamShort,
+            modifier = modifier,
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .clip(CircleShape)
+                .background(FplDarkBg)
+                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = teamShort.take(3),
+                color = FplCyan,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.ExtraBold
             )
         }
     }

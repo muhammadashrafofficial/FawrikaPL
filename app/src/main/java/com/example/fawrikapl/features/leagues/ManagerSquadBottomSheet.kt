@@ -38,6 +38,15 @@ fun ManagerSquadBottomSheet(
     var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
     var managerInfo by remember { mutableStateOf<ManagerDto?>(null) }
 
+    val squadData = remember(players, managerPicks, teamStatuses) {
+        buildSquadForMode(
+            players = players,
+            managerPicks = managerPicks,
+            mode = SquadDisplayMode.MY_TEAM,
+            teamStatuses = teamStatuses
+        )
+    }
+
     LaunchedEffect(managerId) {
         isLoading = true
         try {
@@ -75,7 +84,8 @@ fun ManagerSquadBottomSheet(
                 buildSquadForMode(
                     players = players,
                     managerPicks = managerPicks,
-                    mode = SquadDisplayMode.MY_TEAM
+                    mode = SquadDisplayMode.MY_TEAM,
+                    teamStatuses = teamStatuses
                 )
             }
 
@@ -98,6 +108,7 @@ fun ManagerSquadBottomSheet(
                         squad = squadData,
                         teamsMap = teamsMap,
                         teamStatuses = teamStatuses,
+                        activeChip = managerInfo?.activeChip,
                         viceCaptainId = managerPicks.find { it.isViceCaptain }?.playerId,
                         onPlayerClick = onPlayerClick
                     )

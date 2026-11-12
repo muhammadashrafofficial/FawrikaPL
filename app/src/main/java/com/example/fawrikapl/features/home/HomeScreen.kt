@@ -92,8 +92,6 @@ fun HomeScreen(
     managerInfo: ManagerDto?,
     managerPicks: List<PickDto>,
     activeMode: SquadDisplayMode,
-    myTeamNotificationsEnabled: Boolean = false,
-    onToggleMyTeamNotifications: () -> Unit = {},
     onSelectMode: (SquadDisplayMode) -> Unit,
     onGoToAccount: () -> Unit,
     onSearchClick: () -> Unit = {},
@@ -254,60 +252,6 @@ fun HomeScreen(
             deadlineIso = upcomingGw?.deadlineTime.orEmpty()
         )
 
-        if (activeMode == SquadDisplayMode.MY_TEAM && managerInfo != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (myTeamNotificationsEnabled) FplGreen.copy(alpha = 0.15f) else FplSurface)
-                    .border(
-                        1.dp,
-                        if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(alpha = 0.15f),
-                        RoundedCornerShape(16.dp)
-                    )
-                    .clickable { onToggleMyTeamNotifications() }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = if (myTeamNotificationsEnabled) {
-                            Icons.Default.NotificationsActive
-                        } else {
-                            Icons.Default.NotificationsNone
-                        },
-                        contentDescription = "My Team Alerts",
-                        tint = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = if (myTeamNotificationsEnabled) "My Team Alerts: ON 🔔" else "Enable My Team Live Alerts",
-                            color = if (myTeamNotificationsEnabled) FplGreen else Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "Goals, assists, bonus points & injury alerts for your squad",
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-
-                androidx.compose.material3.Switch(
-                    checked = myTeamNotificationsEnabled,
-                    onCheckedChange = { onToggleMyTeamNotifications() },
-                    colors = androidx.compose.material3.SwitchDefaults.colors(
-                        checkedThumbColor = FplPurple,
-                        checkedTrackColor = FplGreen
-                    )
-                )
-            }
-        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -417,6 +361,15 @@ fun HomeScreen(
             }
             val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
 
+            val builtSquad = remember(players, managerPicks, activeMode, teamStatuses) {
+                buildSquadForMode(
+                    players = players,
+                    managerPicks = managerPicks,
+                    mode = activeMode,
+                    teamStatuses = teamStatuses
+                )
+            }
+
             Column(modifier = Modifier.fillMaxWidth()) {
                 FootballPitchView(
                     squad = squad,
@@ -425,6 +378,7 @@ fun HomeScreen(
                     viceCaptainId = squad.viceCaptainId,
                     currentGwId = baseGwId,
                     futureGwOffset = effectiveOffset,
+                    activeChip = if (activeMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null,
                     fixturesByGw = fixturesByGw,
                     onPlayerClick = onPlayerClick
                 )

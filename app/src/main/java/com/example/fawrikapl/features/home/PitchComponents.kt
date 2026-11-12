@@ -18,8 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,7 +50,9 @@ import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
@@ -64,9 +73,12 @@ fun FootballPitchView(
     viceCaptainId: Int?,
     currentGwId: Int = 1,
     futureGwOffset: Int = 0,
+    activeChip: String? = null,
     fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
+
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -87,6 +99,15 @@ fun FootballPitchView(
 
             drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
             drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+        }
+
+        if (!activeChip.isNullOrBlank()) {
+            ActiveChipPitchBadge(
+                chipCode = activeChip,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 10.dp)
+            )
         }
 
         Column(
@@ -205,6 +226,60 @@ private fun PitchLine(
         }
     }
 }
+
+
+@Composable
+fun ActiveChipPitchBadge(
+    chipCode: String,
+    modifier: Modifier = Modifier
+) {
+    val (shortText, labelText, badgeColor, iconVec) = when (chipCode.lowercase()) {
+        "3xc" -> Quadruple("3xC", "Triple Cap", FplPink, Icons.Default.Star)
+        "bboost" -> Quadruple("BB", "Bench Boost", FplCyan, Icons.Default.Bolt)
+        "freehit" -> Quadruple("FH", "Free Hit", FplGreen, Icons.Default.FlashOn)
+        "wildcard" -> Quadruple("WC", "Wildcard", Color(0xFFFFD700), Icons.Default.AutoAwesome)
+        else -> Quadruple(chipCode.uppercase(), "Active Chip", FplGreen, Icons.Default.Stars)
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(FplDarkBg.copy(alpha = 0.88f))
+            .border(1.5.dp, badgeColor, RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(badgeColor.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = iconVec,
+                contentDescription = labelText,
+                tint = badgeColor,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = shortText,
+            color = badgeColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 11.sp
+        )
+        Text(
+            text = labelText,
+            color = Color.White.copy(alpha = 0.8f),
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp
+        )
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 fun PitchPlayerNode(

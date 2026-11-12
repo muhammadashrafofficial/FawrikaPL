@@ -1,11 +1,17 @@
 package com.example.fawrikapl
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +32,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.fawrikapl.core.database.FplRepository
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
 import com.example.fawrikapl.core.designsystem.NavTab
 import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
+import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
@@ -53,9 +63,10 @@ import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,7 +93,8 @@ fun FplMainScreen() {
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
-    val repository = remember { com.example.fawrikapl.core.database.FplRepository(context) }
+    val repository = remember { FplRepository(context) }
+
     // --- Application Global State ---
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -95,12 +107,9 @@ fun FplMainScreen() {
     var pitchLockMessage by remember { mutableStateOf<String?>(null) }
 
     var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
-    var selectedPlayer by remember { mutableStateOf<PlayerDto?>(null) }
 
     var allUpcomingFixtures by remember {
-        mutableStateOf<List<com.example.fawrikapl.core.model.FixtureDto>>(
-            emptyList()
-        )
+        mutableStateOf<List<FixtureDto>>(emptyList())
     }
 
     // --- Navigation & UI State ---
@@ -114,137 +123,46 @@ fun FplMainScreen() {
         val initialFavs = savedFavStrings.mapNotNull { it.toIntOrNull() }.toSet()
         mutableStateOf(initialFavs)
     }
-
-
     var savedManagerId by remember {
         mutableStateOf(prefs.getInt("saved_manager_id", -1).takeIf { it > 0 })
     }
     var managerInfo by remember { mutableStateOf<ManagerDto?>(null) }
     var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
-
-    fun toggleFav(id: Int) {
-        val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
-        favoriteIds = updatedFavs
-        val stringSet = updatedFavs.map { it.toString() }.toSet()
-        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
-    }
-
-    // --- ضع كود الإشعارات هنا بعد تعريف managerInfo و managerPicks ---
-    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
-    fun ensureNotificationPermission() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
-
-    var watchedPlayerIds by remember {
-        val saved = prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet()
-        mutableStateOf(saved.mapNotNull { it.toIntOrNull() }.toSet())
-    }
-
-    var myTeamNotificationsEnabled by remember {
-        mutableStateOf(prefs.getBoolean("notify_my_team_enabled", false))
-    }
-
-    fun toggleWatchPlayer(player: PlayerDto) {
-        ensureNotificationPermission()
-        val isAdding = !watchedPlayerIds.contains(player.id)
-        val updated = if (isAdding) watchedPlayerIds + player.id else watchedPlayerIds - player.id
-        watchedPlayerIds = updated
-        prefs.edit().putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()).apply()
-
-        if (isAdding) {
-            com.example.fawrikapl.core.network.evaluateAndSendNotifications(
-                context = context,
-                freshPlayers = players,
-                myTeamIds = emptySet(),
-                watchedIds = setOf(player.id)
-            )
-            com.example.fawrikapl.core.network.FplNotificationHelper.schedulePeriodicChecks(context)
-            val msg = if (player.news.isNotBlank()) {
-                "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
-            } else {
-                "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔"
-            }
-            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-        } else {
-            android.widget.Toast.makeText(context, "تم إيقاف إشعارات ${player.name}", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun toggleMyTeamNotifications() {
-        ensureNotificationPermission()
-        val newState = !myTeamNotificationsEnabled
-        myTeamNotificationsEnabled = newState
-        prefs.edit().putBoolean("notify_my_team_enabled", newState).apply()
-
-        if (newState) {
-            com.example.fawrikapl.core.network.evaluateAndSendNotifications(
-                context = context,
-                freshPlayers = players,
-                myTeamIds = managerPicks.map { it.playerId }.toSet(),
-                watchedIds = watchedPlayerIds
-            )
-            com.example.fawrikapl.core.network.FplNotificationHelper.schedulePeriodicChecks(context)
-            com.example.fawrikapl.core.network.FplNotificationHelper.sendNotification(
-                context,
-                "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "My Team"})",
-                "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!"
-            )
-        } else {
-            android.widget.Toast.makeText(context, "تم إيقاف إشعارات الفريق", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-
     var selectedSquadMode by remember {
         mutableStateOf(if (savedManagerId != null) SquadDisplayMode.MY_TEAM else SquadDisplayMode.DREAM_TEAM)
     }
     var isManagerLoading by remember { mutableStateOf(false) }
     var managerError by remember { mutableStateOf<String?>(null) }
 
-    val gson = remember { com.google.gson.Gson() }
+    val gson = remember { Gson() }
 
     var playerBoards by remember {
         val json = prefs.getString("saved_player_boards", null)
-        val initialBoards: List<com.example.fawrikapl.core.model.PlayerBoardDto> =
+        val initialBoards: List<PlayerBoardDto> =
             if (json != null) {
                 try {
-                    val type = object :
-                        com.google.gson.reflect.TypeToken<List<com.example.fawrikapl.core.model.PlayerBoardDto>>() {}.type
+                    val type = object : TypeToken<List<PlayerBoardDto>>() {}.type
                     gson.fromJson(json, type)
                 } catch (_: Exception) {
                     emptyList()
                 }
             } else {
-                // مجموعات افتراضية جاهزة عند فتح التطبيق لأول مرة
                 listOf(
-                    com.example.fawrikapl.core.model.PlayerBoardDto("captains", "Captain Picks"),
-                    com.example.fawrikapl.core.model.PlayerBoardDto(
-                        "differentials",
-                        "Differentials"
-                    ),
-                    com.example.fawrikapl.core.model.PlayerBoardDto("watchlist", "GW Targets")
+                    PlayerBoardDto("captains", "Captain Picks"),
+                    PlayerBoardDto("differentials", "Differentials"),
+                    PlayerBoardDto("watchlist", "GW Targets")
                 )
             }
         mutableStateOf(initialBoards)
     }
 
-    fun saveBoards(updated: List<com.example.fawrikapl.core.model.PlayerBoardDto>) {
+    fun saveBoards(updated: List<PlayerBoardDto>) {
         playerBoards = updated
         prefs.edit().putString("saved_player_boards", gson.toJson(updated)).apply()
     }
 
     fun createBoard(name: String) {
-        val newBoard = com.example.fawrikapl.core.model.PlayerBoardDto(
+        val newBoard = PlayerBoardDto(
             id = System.currentTimeMillis().toString(),
             name = name
         )
@@ -269,12 +187,95 @@ fun FplMainScreen() {
         saveBoards(updated)
     }
 
-    // --- Functions ---
+    fun toggleFav(id: Int) {
+        val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
+        favoriteIds = updatedFavs
+        val stringSet = updatedFavs.map { it.toString() }.toSet()
+        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
+    }
+
+    // --- Notifications State & Functions ---
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    var watchedPlayerIds by remember {
+        val saved = prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet()
+        mutableStateOf(saved.mapNotNull { it.toIntOrNull() }.toSet())
+    }
+
+    var myTeamNotificationsEnabled by remember {
+        mutableStateOf(prefs.getBoolean("notify_my_team_enabled", false))
+    }
+
+    fun toggleWatchPlayer(player: PlayerDto) {
+        ensureNotificationPermission()
+        val isAdding = !watchedPlayerIds.contains(player.id)
+        val updated = if (isAdding) watchedPlayerIds + player.id else watchedPlayerIds - player.id
+        watchedPlayerIds = updated
+        prefs.edit().putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()).apply()
+
+        if (isAdding) {
+            evaluateAndSendNotifications(
+                context = context,
+                freshPlayers = players,
+                myTeamIds = emptySet(),
+                watchedIds = setOf(player.id)
+            )
+            FplNotificationHelper.schedulePeriodicChecks(context)
+            val msg = if (player.news.isNotBlank()) {
+                "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
+            } else {
+                "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "تم إيقاف إشعارات ${player.name}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun toggleMyTeamNotifications() {
+        ensureNotificationPermission()
+        val newState = !myTeamNotificationsEnabled
+        myTeamNotificationsEnabled = newState
+        prefs.edit().putBoolean("notify_my_team_enabled", newState).apply()
+
+        if (newState) {
+            evaluateAndSendNotifications(
+                context = context,
+                freshPlayers = players,
+                myTeamIds = managerPicks.map { it.playerId }.toSet(),
+                watchedIds = watchedPlayerIds
+            )
+            FplNotificationHelper.schedulePeriodicChecks(context)
+            FplNotificationHelper.sendNotification(
+                context,
+                "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "My Team"})",
+                "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!"
+            )
+        } else {
+            Toast.makeText(context, "تم إيقاف إشعارات الفريق", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // --- Data Loading Functions ---
     fun loadInitialData() {
         scope.launch {
             errorMessage = null
 
-            // خطوة أ: فحص الذاكرة المحلية أولاً لفتح التطبيق فوراً!
+            // خطوة أ: فحص الذاكرة المحلية أولاً لفتح التطبيق فوراً
             val cachedData = try {
                 repository.getCachedBootstrap()
             } catch (_: Exception) {
@@ -285,9 +286,9 @@ fun FplMainScreen() {
                 players = cachedData.first
                 teamsMap = cachedData.second
                 currentGw = cachedData.third
-                isLoading = false // إخفاء شاشة التحميل فوراً لأن البيانات جاهزة!
+                isLoading = false
             } else {
-                isLoading = true // إظهار التحميل فقط لو كانت أول مرة يفتح فيها التطبيق
+                isLoading = true
             }
 
             // خطوة ب: تحديث البيانات من السيرفر في الخلفية
@@ -299,7 +300,6 @@ fun FplMainScreen() {
                 isLoading = false
 
                 teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(freshGw?.id ?: 1)
-
                 allUpcomingFixtures = FplNativeNetwork.fetchAllUpcomingFixtures()
 
                 val storedId = savedManagerId
@@ -314,17 +314,21 @@ fun FplMainScreen() {
                         if (picks.isNotEmpty()) {
                             selectedSquadMode = SquadDisplayMode.MY_TEAM
                         }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
+                    } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                     }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+
+                // جدولة فحص الإشعارات إذا كانت مفعلة
+                if (myTeamNotificationsEnabled || watchedPlayerIds.isNotEmpty()) {
+                    FplNotificationHelper.schedulePeriodicChecks(context)
+                }
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 isLoading = false
-                // لا نظهر شاشة الخطأ إلا إذا لم يكن لدينا أي بيانات محفوظة محلياً
                 if (players.isEmpty()) {
                     errorMessage =
                         "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
@@ -357,7 +361,7 @@ fun FplMainScreen() {
                     currentTab = NavTab.HOME
                 }
             } catch (e: CancellationException) {
-                throw e // Best Practice
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 isManagerLoading = false
@@ -374,7 +378,6 @@ fun FplMainScreen() {
         managerError = null
         selectedSquadMode = SquadDisplayMode.DREAM_TEAM
     }
-
 
     LaunchedEffect(Unit) {
         loadInitialData()
@@ -411,8 +414,6 @@ fun FplMainScreen() {
                             managerInfo = managerInfo,
                             managerPicks = managerPicks,
                             activeMode = activeMode,
-                            myTeamNotificationsEnabled = myTeamNotificationsEnabled,
-                            onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
                             onSelectMode = { activeMode = it },
                             onGoToAccount = { currentTab = NavTab.LOGIN },
                             onSearchClick = { currentTab = NavTab.MARKET },
@@ -433,9 +434,9 @@ fun FplMainScreen() {
                         )
 
                         NavTab.BOARDS -> {
-                            val favoritesBoard = com.example.fawrikapl.core.model.PlayerBoardDto(
+                            val favoritesBoard = PlayerBoardDto(
                                 id = "board_favorites",
-                                name = "Favorite Players \u2764\uFE0F", // إضافة قلب بجانب الاسم لتمييزها
+                                name = "Favorite Players \u2764\uFE0F",
                                 playerIds = favoriteIds.toList()
                             )
                             val combinedBoards = listOf(favoritesBoard) + playerBoards
@@ -454,7 +455,7 @@ fun FplMainScreen() {
                                 },
                                 onTogglePlayerInBoard = { boardId, playerId ->
                                     if (boardId == "board_favorites") {
-                                        toggleFav(playerId) // التعديل في هذه المجموعة يعكس فوراً على المفضلة العامة
+                                        toggleFav(playerId)
                                     } else {
                                         togglePlayerInBoard(boardId, playerId)
                                     }
@@ -467,19 +468,21 @@ fun FplMainScreen() {
                             players = players,
                             teamsMap = teamsMap,
                             currentGwId = currentGw?.id ?: 1,
+                            teamStatuses = teamStatuses,
                             onLockNavigationChange = { locked, message ->
                                 isPitchExitLocked = locked
                                 pitchLockMessage = message
                             },
                             onPlayerDetailsClick = { clickedPlayer ->
-                                selectedPlayer = clickedPlayer // <-- يفتح PlayerDetailDialog مع الـ FDR
+                                selectedPlayerForSheet = clickedPlayer
                             }
                         )
+
                         NavTab.MARKET -> {
                             MarketScreen(
                                 players = players,
                                 teamsMap = teamsMap,
-                                onPlayerClick = { selectedPlayerForSheet = it}
+                                onPlayerClick = { selectedPlayerForSheet = it }
                             )
                         }
 
@@ -489,6 +492,8 @@ fun FplMainScreen() {
                                 managerInfo = managerInfo,
                                 isManagerLoading = isManagerLoading,
                                 managerError = managerError,
+                                myTeamNotificationsEnabled = myTeamNotificationsEnabled,
+                                onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
                                 onLoadManager = { code ->
                                     loadManager(
                                         code,
@@ -499,25 +504,24 @@ fun FplMainScreen() {
                                 onGoToMyTeamPitch = {
                                     selectedSquadMode = SquadDisplayMode.MY_TEAM
                                     currentTab = NavTab.HOME
-                                },
+                                }
                             )
-                    }
-                    else ->
-                    HomeScreen(
-                        players = players,
-                        teamsMap = teamsMap,
-                        teamStatuses = teamStatuses,
-                        currentGw = currentGw,
-                        managerInfo = managerInfo,
-                        managerPicks = managerPicks,
-                        activeMode = activeMode,
-                        onSelectMode = { activeMode = it },
-                        onGoToAccount = { currentTab = NavTab.LOGIN },
-                        onSearchClick = { currentTab = NavTab.MARKET },
-                        onPlayerClick = { selectedPlayer = it }
-                    )
+                        }
 
-                }
+                        else -> HomeScreen(
+                            players = players,
+                            teamsMap = teamsMap,
+                            teamStatuses = teamStatuses,
+                            currentGw = currentGw,
+                            managerInfo = managerInfo,
+                            managerPicks = managerPicks,
+                            activeMode = activeMode,
+                            onSelectMode = { activeMode = it },
+                            onGoToAccount = { currentTab = NavTab.LOGIN },
+                            onSearchClick = { currentTab = NavTab.MARKET },
+                            onPlayerClick = { selectedPlayerForSheet = it }
+                        )
+                    }
                 }
             }
         }
@@ -526,10 +530,10 @@ fun FplMainScreen() {
             currentTab = currentTab,
             onTabSelected = { targetTab ->
                 if (currentTab == NavTab.PITCH && targetTab != NavTab.PITCH && isPitchExitLocked) {
-                    android.widget.Toast.makeText(
+                    Toast.makeText(
                         context,
                         pitchLockMessage ?: "يرجى إكمال التشكيلة وتحديد الكابتن والنائب ثم الضغط على Save Team أولاً!",
-                        android.widget.Toast.LENGTH_LONG
+                        Toast.LENGTH_LONG
                     ).show()
                 } else {
                     currentTab = targetTab
@@ -541,9 +545,6 @@ fun FplMainScreen() {
         )
 
         // --- Dialogs & Bottom Sheets ---
-
-// --- Dialogs & Bottom Sheets ---
-
         selectedPlayerForSheet?.let { player ->
             val teamUpcoming = remember(player.teamId, allUpcomingFixtures, teamsMap) {
                 FplNativeNetwork.getNextFixturesForTeam(
@@ -559,9 +560,9 @@ fun FplMainScreen() {
                 teamsMap = teamsMap,
                 isFavorite = favoriteIds.contains(player.id),
                 isNotificationEnabled = watchedPlayerIds.contains(player.id),
-                onToggleNotification = { toggleWatchPlayer(player) },
-                upcomingFixtures = teamUpcoming, // <-- تمرير المباريات الـ 5 القادمة هنا
+                upcomingFixtures = teamUpcoming,
                 onToggleFavorite = { toggleFav(player.id) },
+                onToggleNotification = { toggleWatchPlayer(player) },
                 onDismiss = { selectedPlayerForSheet = null }
             )
         }

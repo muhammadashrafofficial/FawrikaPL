@@ -78,6 +78,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -107,6 +108,7 @@ fun PitchDraftScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     currentGwId: Int = 1,
+    teamStatuses: Map<Int, MatchStatus> = emptyMap(),
     onLockNavigationChange: (Boolean, String?) -> Unit = { _, _ -> },
     onPlayerDetailsClick: (PlayerDto) -> Unit = {}
 ) {

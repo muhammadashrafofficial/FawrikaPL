@@ -28,14 +28,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -124,32 +127,34 @@ fun FloatingTranslucentBottomBar(
         tonalElevation = 12.dp,
         shadowElevation = 16.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 1.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NavTab.entries.filter { it.showInBottomBar }.forEach { tab ->
-                val isSelected = currentTab == tab
-                val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 1.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavTab.entries.filter { it.showInBottomBar }.forEach { tab ->
+                    val isSelected = currentTab == tab
+                    val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
 
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) FplGreen.copy(alpha = 0.11f) else Color.Transparent)
-                        .clickable(role = Role.Tab) { onTabSelected(tab) }
-                        .padding(horizontal = 6.5.dp, vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.title,
-                        tint = contentColor,
-                        modifier = Modifier.size(34.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) Color.White.copy(alpha = 0.11f) else Color.Transparent)
+                            .clickable(role = Role.Tab) { onTabSelected(tab) }
+                            .padding(horizontal = 6.5.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.title,
+                            tint = contentColor,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
                 }
             }
         }

@@ -17,6 +17,8 @@ data class PlayerDto(
     @SerializedName("bonus") val bonus: Int = 0,
     @SerializedName("clean_sheets") val cleanSheets: Int = 0,
     @SerializedName("minutes") val minutes: Int = 0,
+    @SerializedName("starts") val starts: Int = 0,
+    @SerializedName("own_goals") val ownGoals: Int = 0,
     @SerializedName("transfers_in_event") val transfersInEvent: Int = 0,
     @SerializedName("transfers_out_event") val transfersOutEvent: Int = 0,
     @SerializedName("cost_change_event") val priceChangeEvent: Int = 0,

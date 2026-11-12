@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.home
 
+import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
@@ -12,13 +13,16 @@ data class BuiltSquad(
     val bench: List<PlayerDto> = emptyList(),
     val captainId: Int? = null,
     val viceCaptainId: Int? = null,
-    val showGwPoints: Boolean = true
+    val showGwPoints: Boolean = true,
+    val autoSubInIds: Set<Int> = emptySet(),
+    val autoSubOutIds: Set<Int> = emptySet()
 )
 
 fun buildSquadForMode(
     players: List<PlayerDto>,
     managerPicks: List<PickDto>,
-    mode: SquadDisplayMode
+    mode: SquadDisplayMode,
+    teamStatuses: Map<Int, MatchStatus> = emptyMap()
 ): BuiltSquad {
     if (players.isEmpty()) return BuiltSquad()
     val playersById = players.associateBy { it.id }
@@ -29,21 +33,18 @@ fun buildSquadForMode(
                 val starterPicks = managerPicks.filter { it.position <= 11 }.sortedBy { it.position }
                 val benchPicks = managerPicks.filter { it.position > 11 }.sortedBy { it.position }
 
-                val starters = starterPicks.mapNotNull { playersById[it.playerId] }
-                val bench = benchPicks.mapNotNull { playersById[it.playerId] }
+                val rawStarters = starterPicks.mapNotNull { playersById[it.playerId] }
+                val rawBench = benchPicks.mapNotNull { playersById[it.playerId] }
 
-                val capId = managerPicks.find { it.isCaptain }?.playerId
-                val viceId = managerPicks.find { it.isViceCaptain }?.playerId
+                val rawCapId = managerPicks.find { it.isCaptain }?.playerId
+                val rawViceId = managerPicks.find { it.isViceCaptain }?.playerId
 
-                BuiltSquad(
-                    goalkeepers = starters.filter { it.position == 1 },
-                    defenders = starters.filter { it.position == 2 },
-                    midfielders = starters.filter { it.position == 3 },
-                    forwards = starters.filter { it.position == 4 },
-                    bench = bench,
-                    captainId = capId,
-                    viceCaptainId = viceId,
-                    showGwPoints = true
+                applyLiveAutoSubs(
+                    initialStarters = rawStarters,
+                    initialBench = rawBench,
+                    captainId = rawCapId,
+                    viceCaptainId = rawViceId,
+                    teamStatuses = teamStatuses
                 )
             } else {
                 buildBestEleven(players, byGwPoints = true)
@@ -58,6 +59,135 @@ fun buildSquadForMode(
             buildBestEleven(players, byGwPoints = false)
         }
     }
+}
+
+/**
+ * تطبيق قواعد الفانتازي الرسمية للتبديل التلقائي (Auto-Sub) وانتقال الكابتنة للنائب:
+ * - يعتبر اللاعب غائباً عن الجولة إذا انتهت مباراة فريقه (MatchStatus.FINISHED) وحصل على 0 نقطة ولا توجد له إحصائيات.
+ * - الحارس الأساسي الغائب يُستبدل بحارس الدكة فقط.
+ * - لاعبو الميدان الغائبون يُستبدلون بترتيب الدكة (1، 2، 3) بشرط ألا يقل الدفاع عن 3، والوسط عن 2، والهجوم عن 1.
+ */
+fun applyLiveAutoSubs(
+    initialStarters: List<PlayerDto>,
+    initialBench: List<PlayerDto>,
+    captainId: Int?,
+    viceCaptainId: Int?,
+    teamStatuses: Map<Int, MatchStatus>
+): BuiltSquad {
+    if (teamStatuses.isEmpty() || initialStarters.isEmpty() || initialBench.isEmpty()) {
+        return BuiltSquad(
+            goalkeepers = initialStarters.filter { it.position == 1 },
+            defenders = initialStarters.filter { it.position == 2 },
+            midfielders = initialStarters.filter { it.position == 3 },
+            forwards = initialStarters.filter { it.position == 4 },
+            bench = initialBench,
+            captainId = captainId,
+            viceCaptainId = viceCaptainId,
+            showGwPoints = true
+        )
+    }
+
+    fun didPlayerMissFinishedMatch(player: PlayerDto): Boolean {
+        val status = teamStatuses[player.teamId]
+        val isMatchFinished = status == MatchStatus.FINISHED
+        val didNotPlay = player.gwPoints == 0 && player.bonus == 0
+        return isMatchFinished && didNotPlay
+    }
+
+    fun didBenchPlayerPlayOrStillCanPlay(player: PlayerDto): Boolean {
+        val status = teamStatuses[player.teamId]
+        // إذا انتهت مباراته وحصل على 0، فهو أيضاً لم يشارك ولا ينزل من الدكة
+        if (status == MatchStatus.FINISHED && player.gwPoints == 0 && player.bonus == 0) {
+            return false
+        }
+        // ينزل من الدكة إذا شارك فعلاً (نقاط != 0) أو انتهت/تجري مباراته وشارك
+        return player.gwPoints != 0 || status == MatchStatus.LIVE || status == MatchStatus.FINISHED
+    }
+
+    val activeStarters = initialStarters.toMutableList()
+    val activeBench = initialBench.toMutableList()
+    val subInSet = mutableSetOf<Int>()
+    val subOutSet = mutableSetOf<Int>()
+
+    // 1. فحص الحارس الأساسي (Position == 1)
+    val startingGkIndex = activeStarters.indexOfFirst { it.position == 1 }
+    val benchGkIndex = activeBench.indexOfFirst { it.position == 1 }
+
+    if (startingGkIndex != -1 && benchGkIndex != -1) {
+        val startGk = activeStarters[startingGkIndex]
+        val benchGk = activeBench[benchGkIndex]
+        if (didPlayerMissFinishedMatch(startGk) && didBenchPlayerPlayOrStillCanPlay(benchGk)) {
+            activeStarters[startingGkIndex] = benchGk
+            activeBench[benchGkIndex] = startGk
+            subInSet.add(benchGk.id)
+            subOutSet.add(startGk.id)
+        }
+    }
+
+    // 2. فحص لاعبي الميدان (Position 2, 3, 4) مع الحفاظ على صحة التشكيل (Formation Rules)
+    fun isValidFormation(playersList: List<PlayerDto>): Boolean {
+        val gkCount = playersList.count { it.position == 1 }
+        val defCount = playersList.count { it.position == 2 }
+        val midCount = playersList.count { it.position == 3 }
+        val fwdCount = playersList.count { it.position == 4 }
+        return gkCount == 1 && defCount in 3..5 && midCount in 2..5 && fwdCount in 1..3
+    }
+
+    val missingOutfieldStarters = activeStarters
+        .filter { it.position != 1 && didPlayerMissFinishedMatch(it) }
+
+    for (missingStarter in missingOutfieldStarters) {
+        val starterIdx = activeStarters.indexOfFirst { it.id == missingStarter.id }
+        if (starterIdx == -1) continue
+
+        // نبحث في الدكة بالترتيب عن أول لاعب ميدان متاح يحقق تشكيلة صحيحة
+        var replacementBenchIdx = -1
+        for (bIdx in activeBench.indices) {
+            val candidate = activeBench[bIdx]
+            if (candidate.position == 1) continue
+            if (candidate.id in subOutSet) continue
+            if (!didBenchPlayerPlayOrStillCanPlay(candidate)) continue
+
+            val testLineup = activeStarters.toMutableList().apply {
+                this[starterIdx] = candidate
+            }
+            if (isValidFormation(testLineup)) {
+                replacementBenchIdx = bIdx
+                break
+            }
+        }
+
+        if (replacementBenchIdx != -1) {
+            val benchReplacement = activeBench[replacementBenchIdx]
+            activeStarters[starterIdx] = benchReplacement
+            activeBench[replacementBenchIdx] = missingStarter
+            subInSet.add(benchReplacement.id)
+            subOutSet.add(missingStarter.id)
+        }
+    }
+
+    // 3. انتقال شارة القيادة للنائب (Vice-Captain) إذا لم يشارك الكابتن الأساسي
+    val capPlayer = initialStarters.find { it.id == captainId }
+    val vicePlayer = (initialStarters + initialBench).find { it.id == viceCaptainId }
+
+    val effectiveCaptainId = if (capPlayer != null && didPlayerMissFinishedMatch(capPlayer) && vicePlayer != null) {
+        viceCaptainId
+    } else {
+        captainId
+    }
+
+    return BuiltSquad(
+        goalkeepers = activeStarters.filter { it.position == 1 },
+        defenders = activeStarters.filter { it.position == 2 },
+        midfielders = activeStarters.filter { it.position == 3 },
+        forwards = activeStarters.filter { it.position == 4 },
+        bench = activeBench,
+        captainId = effectiveCaptainId,
+        viceCaptainId = viceCaptainId,
+        showGwPoints = true,
+        autoSubInIds = subInSet,
+        autoSubOutIds = subOutSet
+    )
 }
 
 private fun buildBestEleven(players: List<PlayerDto>, byGwPoints: Boolean): BuiltSquad {

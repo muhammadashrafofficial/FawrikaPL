@@ -1,9 +1,9 @@
 package com.example.fawrikapl.features.account
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,16 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -67,6 +66,8 @@ fun ManagerAccountScreen(
     managerError: String?,
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
+    myTeamNotificationsEnabled: Boolean = false,
+    onToggleMyTeamNotifications: () -> Unit = {},
     onGoToMyTeamPitch: () -> Unit,
 ) {
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
@@ -141,7 +142,12 @@ fun ManagerAccountScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = FplPurple, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = null,
+                                    tint = FplPurple,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Change ID",
@@ -161,7 +167,12 @@ fun ManagerAccountScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, FplPink)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = FplPink, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = FplPink,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Unlink",
@@ -235,7 +246,10 @@ fun ManagerAccountScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
                             ) {
                                 if (isManagerLoading) {
-                                    CircularProgressIndicator(color = FplPurple, modifier = Modifier.size(24.dp))
+                                    CircularProgressIndicator(
+                                        color = FplPurple,
+                                        modifier = Modifier.size(24.dp)
+                                    )
                                 } else {
                                     Text(
                                         text = "Save team",
@@ -255,7 +269,10 @@ fun ManagerAccountScreen(
                                     },
                                     modifier = Modifier.height(50.dp),
                                     shape = RoundedCornerShape(14.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        Color.White.copy(alpha = 0.3f)
+                                    )
                                 ) {
                                     Text("Cancel", color = Color.White)
                                 }
@@ -277,6 +294,70 @@ fun ManagerAccountScreen(
             }
         }
 
+        if (managerInfo != null) {
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (myTeamNotificationsEnabled) FplGreen.copy(alpha = 0.15f) else FplSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(
+                                alpha = 0.15f
+                            ),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onToggleMyTeamNotifications() }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (myTeamNotificationsEnabled) {
+                                androidx.compose.material.icons.Icons.Default.NotificationsActive
+                            } else {
+                                androidx.compose.material.icons.Icons.Default.NotificationsNone
+                            },
+                            contentDescription = "My Team Alerts",
+                            tint = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(
+                                alpha = 0.7f
+                            ),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (myTeamNotificationsEnabled) "My Team Alerts: ON 🔔" else "Enable My Team Live Alerts",
+                                color = if (myTeamNotificationsEnabled) FplGreen else Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Goals, assists, bonus points & injury alerts for your squad",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    androidx.compose.material3.Switch(
+                        checked = myTeamNotificationsEnabled,
+                        onCheckedChange = { onToggleMyTeamNotifications() },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedThumbColor = FplPurple,
+                            checkedTrackColor = FplGreen
+                        )
+                    )
+                }
+            }
+        }
 
         // 3. Manager Stats Card
         managerInfo?.let { manager ->
@@ -285,7 +366,10 @@ fun ManagerAccountScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = FplSurface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, FplGreen.copy(alpha = 0.5f))
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        FplGreen.copy(alpha = 0.5f)
+                    )
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
@@ -304,7 +388,11 @@ fun ManagerAccountScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            StatColumn(label = "Total points", value = "${manager.overallPoints}", highlight = true)
+                            StatColumn(
+                                label = "Total points",
+                                value = "${manager.overallPoints}",
+                                highlight = true
+                            )
                             StatColumn(label = "GW points", value = "${manager.eventPoints}")
                             StatColumn(label = "Overall rank", value = "#${manager.overallRank}")
                         }
@@ -313,9 +401,18 @@ fun ManagerAccountScreen(
                             onClick = onGoToMyTeamPitch,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f))
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White.copy(
+                                    alpha = 0.1f
+                                )
+                            )
                         ) {
-                            Icon(Icons.Default.Home, contentDescription = null, tint = FplGreen, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Home,
+                                contentDescription = null,
+                                tint = FplGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Display my team", color = FplGreen, fontWeight = FontWeight.Bold)
                         }

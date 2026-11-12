@@ -437,8 +437,19 @@ fun PlayerVsPlayerDialog(
     onDismiss: () -> Unit
 ) {
     val sortedTop = remember(allPlayers) { allPlayers.sortedByDescending { it.totalPoints } }
-    var playerA by remember { mutableStateOf(sortedTop.getOrNull(0)) }
-    var playerB by remember { mutableStateOf(sortedTop.getOrNull(1)) }
+
+    // استخدام ID اللاعب لضمان تحديث الأرقام فور وصولها من السيرفر (بدلاً من الكاش)
+    var selectedPlayerAId by remember { mutableStateOf<Int?>(null) }
+    var selectedPlayerBId by remember { mutableStateOf<Int?>(null) }
+
+    val playerA = remember(allPlayers, selectedPlayerAId) {
+        if (selectedPlayerAId != null) allPlayers.find { it.id == selectedPlayerAId }
+        else sortedTop.getOrNull(0)
+    }
+    val playerB = remember(allPlayers, selectedPlayerBId) {
+        if (selectedPlayerBId != null) allPlayers.find { it.id == selectedPlayerBId }
+        else sortedTop.getOrNull(1)
+    }
 
     var pickingSlot by remember { mutableIntStateOf(0) }
     var pickerQuery by remember { mutableStateOf("") }
@@ -485,7 +496,8 @@ fun PlayerVsPlayerDialog(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(FplDarkBg.copy(alpha = 0.65f))
                                     .clickable {
-                                        if (pickingSlot == 1) playerA = p else playerB = p
+                                        // حفظ الـ ID عند اختيار لاعب
+                                        if (pickingSlot == 1) selectedPlayerAId = p.id else selectedPlayerBId = p.id
                                         pickingSlot = 0
                                         pickerQuery = ""
                                     }
@@ -601,7 +613,7 @@ fun PlayerVsPlayerDialog(
                         valA = pA.goalsScored.toDouble(),
                         valB = pB.goalsScored.toDouble(),
                         displayA = "${pA.goalsScored}",
-                        displayB = "${pA.goalsScored}"
+                        displayB = "${pB.goalsScored}" // تصحيح الخطأ المطبعي هنا (كان يقرأ pA)
                     )
                     ComparisonStatBar(
                         label = "Assists",
@@ -625,6 +637,35 @@ fun PlayerVsPlayerDialog(
                         displayB = "£${pB.price}m",
                         lowerIsBetter = true
                     )
+                    ComparisonStatBar(
+                        label = "Starts",
+                        valA = pA.starts.toDouble(),
+                        valB = pB.starts.toDouble(),
+                        displayA = "${pA.starts}",
+                        displayB = "${pB.starts}"
+                    )
+                    ComparisonStatBar(
+                        label = "Minutes Played",
+                        valA = pA.minutes.toDouble(),
+                        valB = pB.minutes.toDouble(),
+                        displayA = "${pA.minutes}",
+                        displayB = "${pB.minutes}"
+                    )
+                    ComparisonStatBar(
+                        label = "Clean Sheets",
+                        valA = pA.cleanSheets.toDouble(),
+                        valB = pB.cleanSheets.toDouble(),
+                        displayA = "${pA.cleanSheets}",
+                        displayB = "${pB.cleanSheets}"
+                    )
+                    ComparisonStatBar(
+                        label = "Own Goals",
+                        valA = pA.ownGoals.toDouble(),
+                        valB = pB.ownGoals.toDouble(),
+                        displayA = "${pA.ownGoals}",
+                        displayB = "${pB.ownGoals}",
+                        lowerIsBetter = true // الأقل هو الأفضل في الأهداف العكسية!
+                    )
                 }
             }
         },
@@ -638,7 +679,6 @@ fun PlayerVsPlayerDialog(
         }
     )
 }
-
 @Composable
 private fun ComparePlayerHeaderSlot(
     player: PlayerDto?,
@@ -694,34 +734,51 @@ private fun ComparisonStatBar(
     displayB: String,
     lowerIsBetter: Boolean = false
 ) {
-    val aWins = if (lowerIsBetter) valA < valB else valA > valB
-    val bWins = if (lowerIsBetter) valB < valA else valB > valA
+    val isTie = kotlin.math.abs(valA - valB) < 0.001
+    val aWins = !isTie && (if (lowerIsBetter) valA < valB else valA > valB)
+    val bWins = !isTie && (if (lowerIsBetter) valB < valA else valB > valA)
 
-    val total = (valA + valB).takeIf { it > 0.0 } ?: 1.0
-    val ratioA = (valA / total).toFloat().coerceIn(0.08f, 0.92f)
+    val safeA = valA.coerceAtLeast(0.0)
+    val safeB = valB.coerceAtLeast(0.0)
+    val total = safeA + safeB
+
+    val ratioA = when {
+        isTie || total <= 0.0 -> 0.5f
+        lowerIsBetter -> (safeB / total).toFloat().coerceIn(0.12f, 0.88f)
+        else -> (safeA / total).toFloat().coerceIn(0.12f, 0.88f)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = displayA,
-                color = if (aWins) FplGreen else Color.White.copy(alpha = 0.7f),
-                fontWeight = if (aWins) FontWeight.ExtraBold else FontWeight.Medium,
+                color = when {
+                    aWins -> FplGreen
+                    isTie -> Color.White
+                    else -> Color.White.copy(alpha = 0.6f)
+                },
+                fontWeight = if (aWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
                 fontSize = 12.sp
             )
             Text(
                 text = label,
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = displayB,
-                color = if (bWins) FplCyan else Color.White.copy(alpha = 0.7f),
-                fontWeight = if (bWins) FontWeight.ExtraBold else FontWeight.Medium,
+                color = when {
+                    bWins -> FplCyan
+                    isTie -> Color.White
+                    else -> Color.White.copy(alpha = 0.6f)
+                },
+                fontWeight = if (bWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
                 fontSize = 12.sp
             )
         }
@@ -739,18 +796,29 @@ private fun ComparisonStatBar(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(ratioA)
-                    .background(if (aWins) FplGreen else FplGreen.copy(alpha = 0.35f))
+                    .background(
+                        when {
+                            aWins -> FplGreen
+                            isTie -> FplGreen.copy(alpha = 0.7f)
+                            else -> FplGreen.copy(alpha = 0.25f)
+                        }
+                    )
             )
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f - ratioA)
-                    .background(if (bWins) FplCyan else FplCyan.copy(alpha = 0.35f))
+                    .background(
+                        when {
+                            bWins -> FplCyan
+                            isTie -> FplCyan.copy(alpha = 0.7f)
+                            else -> FplCyan.copy(alpha = 0.25f)
+                        }
+                    )
             )
         }
     }
 }
-
 private val badgeBitmapCache = ConcurrentHashMap<Int, ImageBitmap>()
 
 @Composable

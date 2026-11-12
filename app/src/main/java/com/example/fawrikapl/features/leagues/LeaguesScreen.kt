@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.leagues
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +89,11 @@ fun LeaguesScreen(
     val scope = rememberCoroutineScope()
     var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
     var rawStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
+
+    BackHandler(enabled = selectedLeague != null) {
+        selectedLeague = null // العودة لقائمة الدوريات (Hub)
+    }
+
     var isLoadingStandings by remember { mutableStateOf(false) }
     var standingsError by remember { mutableStateOf<String?>(null) }
 
@@ -652,53 +658,70 @@ fun StandingRowItem(
 
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
-    phaseId: Int
+    phaseId: Int,
+    maxPages: Int = 4 // سيقوم بجلب أول 4 صفحات (أي 200 فريق). يمكنك زيادة الرقم إذا أردت.
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
-        val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=1&phase=$phaseId")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-        }
-
-        val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-        val root = JSONObject(jsonText)
-
-        val standingsArr = root.optJSONObject("standings")?.optJSONArray("results")
-        val newEntriesArr = root.optJSONObject("new_entries")?.optJSONArray("results")
-
-        val activeArray = if (standingsArr != null && standingsArr.length() > 0) standingsArr else newEntriesArr
-        if (activeArray == null) return@withContext emptyList()
-
         val list = mutableListOf<LeagueStandingEntryDto>()
-        for (i in 0 until activeArray.length()) {
-            val item = activeArray.getJSONObject(i)
-            val entryId = item.optInt("entry", 0)
-            val id = item.optInt("id", entryId.takeIf { it > 0 } ?: i)
-            val firstName = item.optString("player_first_name", "")
-            val lastName = item.optString("player_last_name", "")
-            val combinedName = "$firstName $lastName".trim()
-            val playerName = item.optString("player_name", "").ifEmpty { combinedName }
-            val teamName = item.optString("entry_name", "Team")
-            val rank = item.optInt("rank", i + 1).let { if (it > 0) it else i + 1 }
-            val lastRank = item.optInt("last_rank", 0)
-            val eventTotal = item.optInt("event_total", 0)
-            val total = item.optInt("total", 0)
+        var currentPage = 1
+        var hasNext = true
 
-            list.add(
-                LeagueStandingEntryDto(
-                    id = id,
-                    entryId = entryId,
-                    playerName = playerName,
-                    teamName = teamName,
-                    rank = rank,
-                    lastRank = lastRank,
-                    eventPoints = eventTotal,
-                    totalPoints = total
-                )
-            )
+        while (hasNext && currentPage <= maxPages) {
+            try {
+                val phaseParam = if (phaseId > 1) "&phase=$phaseId" else ""
+                val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=$currentPage$phaseParam")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7_000
+                    readTimeout = 7_000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+
+                val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(jsonText)
+
+                val standingsObj = root.optJSONObject("standings")
+                val newEntriesObj = root.optJSONObject("new_entries")
+
+                val resultsArr = standingsObj?.optJSONArray("results") ?: newEntriesObj?.optJSONArray("results")
+
+                // التحقق مما إذا كانت هناك صفحات أخرى في هذا الدوري
+                hasNext = standingsObj?.optBoolean("has_next", false) ?: false
+
+                if (resultsArr != null) {
+                    for (i in 0 until resultsArr.length()) {
+                        val item = resultsArr.getJSONObject(i)
+                        val entryId = item.optInt("entry", 0)
+                        val id = item.optInt("id", entryId.takeIf { it > 0 } ?: (list.size + i))
+                        val firstName = item.optString("player_first_name", "")
+                        val lastName = item.optString("player_last_name", "")
+                        val combinedName = "$firstName $lastName".trim()
+                        val playerName = item.optString("player_name", "").ifEmpty { combinedName }
+                        val teamName = item.optString("entry_name", "Team")
+                        val rank = item.optInt("rank", list.size + 1).let { if (it > 0) it else list.size + 1 }
+                        val lastRank = item.optInt("last_rank", 0)
+                        val eventTotal = item.optInt("event_total", 0)
+                        val total = item.optInt("total", 0)
+
+                        list.add(
+                            LeagueStandingEntryDto(
+                                id = id,
+                                entryId = entryId,
+                                playerName = playerName,
+                                teamName = teamName,
+                                rank = rank,
+                                lastRank = lastRank,
+                                eventPoints = eventTotal,
+                                totalPoints = total
+                            )
+                        )
+                    }
+                }
+                currentPage++
+            } catch (e: Exception) {
+                e.printStackTrace()
+                hasNext = false // إيقاف الحلقة في حالة حدوث خطأ في الاتصال
+            }
         }
         list
     }

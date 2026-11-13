@@ -55,6 +55,28 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 fun getUpcomingOpponentText(
     teamId: Int,
@@ -78,27 +100,100 @@ fun FootballPitchView(
     onPlayerClick: (PlayerDto) -> Unit
 ) {
 
+    var isCapturing by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val pitchGraphicsLayer = rememberGraphicsLayer()
+
+    suspend fun sharePitchBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        gwId: Int
+    ) {
+        withContext(Dispatchers.IO) {
+            try {
+                val cacheDir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                val imageFile = File(cacheDir, "fawrika_fpl_gw${gwId}_squad.png")
+
+                FileOutputStream(imageFile).use { stream ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    stream.flush()
+                }
+
+                val contentUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    imageFile
+                )
+
+                withContext(Dispatchers.Main) {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            "تشكيلتي للجولة $gwId على تطبيق Fawrika FPL! ⚽🔥"
+                        )
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(shareIntent, "Share Squad via")
+                    )
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(500.dp)
             .clip(RoundedCornerShape(24.dp))
+            .drawWithContent {
+                pitchGraphicsLayer.record {
+                    this@drawWithContent.drawContent()
+                }
+                drawLayer(pitchGraphicsLayer)
+            }
             .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
             .border(2.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeColor = Color.White.copy(alpha = 0.25f)
             val strokeWidth = 3f
 
-            drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
-            drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
+            drawLine(
+                strokeColor,
+                Offset(0f, size.height / 2),
+                Offset(size.width, size.height / 2),
+                strokeWidth
+            )
+            drawCircle(
+                strokeColor,
+                110f,
+                Offset(size.width / 2, size.height / 2),
+                style = Stroke(strokeWidth)
+            )
 
             val rectWidth = size.width * 0.56f
             val rectX = (size.width - rectWidth) / 2f
 
-            drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
-            drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+            drawRect(
+                strokeColor,
+                Offset(rectX, 0f),
+                Size(rectWidth, 140f),
+                style = Stroke(strokeWidth)
+            )
+            drawRect(
+                strokeColor,
+                Offset(rectX, size.height - 140f),
+                Size(rectWidth, 140f),
+                style = Stroke(strokeWidth)
+            )
         }
 
         if (!activeChip.isNullOrBlank()) {
@@ -116,13 +211,90 @@ fun FootballPitchView(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            PitchLine(squad.goalkeepers, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
-            PitchLine(squad.defenders, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
-            PitchLine(squad.midfielders, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
-            PitchLine(squad.forwards, teamsMap, teamStatuses, squad.captainId, viceCaptainId, squad.showGwPoints, currentGwId, futureGwOffset, fixturesByGw, onPlayerClick)
+            PitchLine(
+                squad.goalkeepers,
+                teamsMap,
+                teamStatuses,
+                squad.captainId,
+                viceCaptainId,
+                squad.showGwPoints,
+                currentGwId,
+                futureGwOffset,
+                fixturesByGw,
+                onPlayerClick
+            )
+            PitchLine(
+                squad.defenders,
+                teamsMap,
+                teamStatuses,
+                squad.captainId,
+                viceCaptainId,
+                squad.showGwPoints,
+                currentGwId,
+                futureGwOffset,
+                fixturesByGw,
+                onPlayerClick
+            )
+            PitchLine(
+                squad.midfielders,
+                teamsMap,
+                teamStatuses,
+                squad.captainId,
+                viceCaptainId,
+                squad.showGwPoints,
+                currentGwId,
+                futureGwOffset,
+                fixturesByGw,
+                onPlayerClick
+            )
+            PitchLine(
+                squad.forwards,
+                teamsMap,
+                teamStatuses,
+                squad.captainId,
+                viceCaptainId,
+                squad.showGwPoints,
+                currentGwId,
+                futureGwOffset,
+                fixturesByGw,
+                onPlayerClick
+            )
+        }
+
+        if (!isCapturing) {
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        isCapturing = true // 1. إخفاء الزر قبل التصوير
+                        kotlinx.coroutines.delay(60) // انتظار رسم الفريم بدون الزر
+                        val imageBitmap = pitchGraphicsLayer.toImageBitmap()
+                        isCapturing = false // 2. إظهار الزر مرة أخرى فوراً
+                        sharePitchBitmap(
+                            context = appContext,
+                            bitmap = imageBitmap.asAndroidBitmap(),
+                            gwId = currentGwId
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = 14.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(FplDarkBg.copy(alpha = 0.85f))
+                    .border(1.dp, FplGreen, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share My Pitch",
+                    tint = FplGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
+
 
 @Composable
 fun BenchRowView(
@@ -157,7 +329,11 @@ fun BenchRowView(
                 benchPlayers.forEach { player ->
                     val team = teamsMap[player.teamId]
                     val fixtureText = if (futureGwOffset > 0) {
-                        getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
+                        getUpcomingOpponentText(
+                            player.teamId,
+                            currentGwId + futureGwOffset,
+                            fixturesByGw
+                        )
                     } else null
 
                     PitchPlayerNode(
@@ -353,7 +529,7 @@ fun PitchPlayerNode(
                         .padding(3.dp)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background( FplSurface),
+                        .background(FplSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

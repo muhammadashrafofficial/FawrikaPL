@@ -39,6 +39,7 @@ import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
 import com.example.fawrikapl.core.designsystem.NavTab
 import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
+import com.example.fawrikapl.core.designsystem.ThemeState
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
@@ -89,7 +90,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FplMainScreen() {
+
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        ThemeState.init(context)
+    }
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 

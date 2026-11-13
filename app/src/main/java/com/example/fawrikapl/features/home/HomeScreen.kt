@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -409,6 +412,19 @@ fun HomeScreen(
             )
             Spacer(modifier = Modifier.height(14.dp))
         }
+
+        // تحت CaptainRadarSection(...) مباشرة:
+        if (managerPicks.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            RankThreatRadarSection(
+                allPlayers = players,
+                myPicks = managerPicks,
+                teamsMap = teamsMap,
+                onPlayerClick = onPlayerClick
+            )
+        }
+
+
     }
 }
 
@@ -732,6 +748,144 @@ fun CaptainRadarCard(
     }
 }
 
+@Composable
+fun RankThreatRadarSection(
+    allPlayers: List<PlayerDto>,
+    myPicks: List<PickDto>,
+    teamsMap: Map<Int, TeamDto>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    // 1. استخراج IDs لاعبي تشكيلتك لاستبعادهم
+    val myPlayerIds = remember(myPicks) {
+        myPicks.map { it.playerId }.toSet()
+    }
+
+    // 2. جلب أخطر 5 لاعبين غير مملوكين لك بناءً على نسبة الملكية
+    val threatPlayers = remember(allPlayers, myPlayerIds) {
+        if (myPlayerIds.isEmpty()) emptyList()
+        else {
+            allPlayers
+                .filter { it.id !in myPlayerIds }
+                .sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }
+                .take(5)
+        }
+    }
+
+    if (threatPlayers.isEmpty()) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // عنوان القسم
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "⚠️ Rank Threats",
+                    color = FplPink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "(Not in your squad)",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        // كروت اللاعبين الخطرين أفقياً
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(threatPlayers, key = { it.id }) { player ->
+                val team = teamsMap[player.teamId]
+                val ownership = player.ownership.toDoubleOrNull() ?: 0.0
+
+                Column(
+                    modifier = Modifier
+                        .width(135.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(FplSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (ownership >= 35.0) FplPink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable { onPlayerClick(player) }
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // شارة نسبة الملكية
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = team?.shortName ?: "",
+                            color = FplCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FplPink.copy(alpha = 0.18f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${player.ownership}%",
+                                color = FplPink,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    // اسم اللاعب
+                    Text(
+                        text = player.name,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // نقاط الجولة الحالية وسعره
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "£${player.price}m",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "GW: ${player.gwPoints} pts",
+                            color = if (player.gwPoints >= 6) FplPink else FplGreen,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {

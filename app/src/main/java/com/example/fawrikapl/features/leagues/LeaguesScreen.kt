@@ -659,7 +659,7 @@ fun StandingRowItem(
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int,
-    maxPages: Int = 6 // سيقوم بجلب أول 4 صفحات (أي 200 فريق). يمكنك زيادة الرقم إذا أردت.
+    maxPages: Int = 100 // سيقوم بجلب أول 4 صفحات (أي 200 فريق). يمكنك زيادة الرقم إذا أردت.
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
         val list = mutableListOf<LeagueStandingEntryDto>()

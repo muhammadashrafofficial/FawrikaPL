@@ -1,9 +1,11 @@
 package com.example.fawrikapl.features.account
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,7 +36,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,15 +51,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.AppThemeMode
 import com.example.fawrikapl.core.designsystem.StatColumn
+import com.example.fawrikapl.core.designsystem.ThemeState
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
@@ -75,7 +86,6 @@ fun ManagerAccountScreen(
         mutableStateOf(savedManagerId?.toString() ?: "")
     }
 
-    // Add FocusManager to handle keyboard dismissal
     val focusManager = LocalFocusManager.current
 
     LazyColumn(
@@ -165,7 +175,7 @@ fun ManagerAccountScreen(
                                 },
                                 modifier = Modifier.height(48.dp),
                                 shape = RoundedCornerShape(14.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, FplPink)
+                                border = BorderStroke(1.dp, FplPink)
                             ) {
                                 Icon(
                                     Icons.Default.Delete,
@@ -193,7 +203,6 @@ fun ManagerAccountScreen(
                         OutlinedTextField(
                             value = managerIdInput,
                             onValueChange = { newValue ->
-                                // Filter out non-numeric characters immediately
                                 if (newValue.all { it.isDigit() }) {
                                     managerIdInput = newValue
                                 }
@@ -201,7 +210,7 @@ fun ManagerAccountScreen(
                             label = { Text("Write ID here (ex: 123456)") },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done // Add Done action
+                                imeAction = ImeAction.Done
                             ),
                             keyboardActions = KeyboardActions(
                                 onDone = {
@@ -237,7 +246,6 @@ fun ManagerAccountScreen(
                                         isEditingCode = false
                                     }
                                 },
-                                // Disable button if input is empty
                                 enabled = managerIdInput.isNotBlank(),
                                 modifier = Modifier
                                     .weight(1f)
@@ -269,7 +277,7 @@ fun ManagerAccountScreen(
                                     },
                                     modifier = Modifier.height(50.dp),
                                     shape = RoundedCornerShape(14.dp),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         1.dp,
                                         Color.White.copy(alpha = 0.3f)
                                     )
@@ -294,10 +302,9 @@ fun ManagerAccountScreen(
             }
         }
 
+        // 2. Notifications Toggle
         if (managerInfo != null) {
             item {
-                Spacer(modifier = Modifier.height(14.dp))
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -321,9 +328,9 @@ fun ManagerAccountScreen(
                     ) {
                         Icon(
                             imageVector = if (myTeamNotificationsEnabled) {
-                                androidx.compose.material.icons.Icons.Default.NotificationsActive
+                                Icons.Default.NotificationsActive
                             } else {
-                                androidx.compose.material.icons.Icons.Default.NotificationsNone
+                                Icons.Default.NotificationsNone
                             },
                             contentDescription = "My Team Alerts",
                             tint = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(
@@ -347,16 +354,21 @@ fun ManagerAccountScreen(
                         }
                     }
 
-                    androidx.compose.material3.Switch(
+                    Switch(
                         checked = myTeamNotificationsEnabled,
                         onCheckedChange = { onToggleMyTeamNotifications() },
-                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                        colors = SwitchDefaults.colors(
                             checkedThumbColor = FplPurple,
                             checkedTrackColor = FplGreen
                         )
                     )
                 }
             }
+        }
+
+        // 4. كارت اختيار مظهر التطبيق (App Theme) <-- تمت إضافته هنا داخل الـ LazyColumn
+        item {
+            ThemeSelectorCard()
         }
 
         // 3. Manager Stats Card
@@ -366,7 +378,7 @@ fun ManagerAccountScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = FplSurface),
-                    border = androidx.compose.foundation.BorderStroke(
+                    border = BorderStroke(
                         1.dp,
                         FplGreen.copy(alpha = 0.5f)
                     )
@@ -417,6 +429,128 @@ fun ManagerAccountScreen(
                             Text("Display my team", color = FplGreen, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ThemeSelectorCard() {
+    val context = LocalContext.current
+    val currentTheme = ThemeState.currentMode
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "🎨 App Theme",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "اختر الثيم المفضل لديك وسيتم تطبيقه فوراً",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            AppThemeMode.entries.forEach { mode ->
+                val isSelected = currentTheme == mode
+                val previewBg = when (mode) {
+                    AppThemeMode.DEFAULT -> Color(0xFF37003C)
+                    AppThemeMode.DARK -> Color(0xFF090C10)
+                    AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
+                }
+                val previewAccent = when (mode) {
+                    AppThemeMode.DEFAULT -> Color(0xFF00FF87)
+                    AppThemeMode.DARK -> Color(0xFF00E5FF)
+                    AppThemeMode.LIGHT -> Color(0xFF10B981)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) FplGreen else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable {
+                            ThemeState.setTheme(context, mode)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(previewBg)
+                                .border(2.dp, previewAccent, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(previewAccent)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column {
+                            Text(
+                                text = mode.titleAr,
+                                color = if (isSelected) FplGreen else Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = mode.subtitleAr,
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    RadioButton(
+                        selected = isSelected,
+                        onClick = {
+                            ThemeState.setTheme(context, mode)
+                        },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = FplGreen,
+                            unselectedColor = Color.White.copy(alpha = 0.5f)
+                        )
+                    )
                 }
             }
         }

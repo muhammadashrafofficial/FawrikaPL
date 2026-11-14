@@ -197,8 +197,10 @@ fun FplMainScreen() {
         favoriteIds = updatedFavs
         val stringSet = updatedFavs.map { it.toString() }.toSet()
         prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
+        if (updatedFavs.isNotEmpty()) {
+            FplNotificationHelper.schedulePeriodicChecks(context) // <-- يضمن مراقبة أسعار المفضلة تلقائياً
+        }
     }
-
     // --- Notifications State & Functions ---
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -428,6 +430,7 @@ fun FplMainScreen() {
                         NavTab.HUB -> HubScreen(
                             players = players,
                             teamsMap = teamsMap,
+                            upcomingFixtures = allUpcomingFixtures,
                             managerInfo = managerInfo,
                             onGoToAccount = { currentTab = NavTab.LOGIN },
                             onLeagueClick = { clickedManagerId ->

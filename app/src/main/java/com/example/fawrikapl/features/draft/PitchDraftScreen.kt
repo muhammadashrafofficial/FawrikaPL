@@ -334,7 +334,7 @@ fun PitchDraftScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ارض الملعب",
+                    text = "ع النجيله",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold

@@ -193,9 +193,9 @@ private fun HubSectionButton(
     }
 }
 
-// =====================================================================
-// التبويب الرابع: جدول صعوبة جميع الجولات القادمة بلوجو الأندية
-// =====================================================================
+// ==============================================
+//                  (FDR Table)
+// ==============================================
 @Composable
 private fun FdrMatrixSection(
     teamsMap: Map<Int, TeamDto>,
@@ -326,7 +326,7 @@ private fun FdrMatrixSection(
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
-                    text = if (sortByEasiest) "Sort: Easiest First ⚡" else "Sort: A-Z 🔤",
+                    text = if (sortByEasiest) "Sort: Easiest ⚡" else "Sort: A-Z 🔤",
                     color = FplGreen,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -493,18 +493,12 @@ private fun FdrTeamScheduleRow(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = firstFix.opponentShort,
+                                text = firstFix.opponentShort + if (cellList.size > 1) "DGW (${cellList.size})"
+                                else if (firstFix.isHome) "(H)" else "(A)",
                                 color = txt,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1
-                            )
-                            Text(
-                                text = if (cellList.size > 1) "DGW (${cellList.size})"
-                                else if (firstFix.isHome) "(H)" else "(A)",
-                                color = txt.copy(alpha = 0.85f),
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -598,9 +592,9 @@ private fun getFdrCellBg(difficulty: Int): Color = when (difficulty) {
 private fun getFdrCellText(difficulty: Int): Color =
     if (difficulty == 2 || difficulty == 3) Color.Black else Color.White
 
-// =====================================================================
-// التبويب الثالث: رادار تهديدات الترتيب (Rank Threats)
-// =====================================================================
+// ==============================================
+//               (Rank Threats)
+// ==============================================
 @Composable
 private fun RankThreatsTabScreen(
     players: List<PlayerDto>,
@@ -679,9 +673,9 @@ private fun RankThreatsTabScreen(
                     )
                     Text(
                         text = if (myPlayerIds.isNotEmpty())
-                            "Players NOT in your squad & how many places they dropped you"
+                            "Players NOT in your squad &\nhow many places they dropped you"
                         else
-                            "Most owned FPL players capable of dropping your rank",
+                            "Most owned FPL players\ncapable of dropping your rank",
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
@@ -949,7 +943,7 @@ private fun RankThreatPlayerCard(
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "Loss: -${String.format("%.1f", rankPainPoints)} pts",
+                    text = "Loss: -${String.format("%.1f", rankPainPoints)} P",
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
@@ -965,7 +959,7 @@ private fun RankThreatPlayerCard(
                 ) {
                     Text(
                         text = if (estimatedPlacesLost > 0)
-                            "▼ -${formatRankPlaces(estimatedPlacesLost)} ranks"
+                            "▼ -${formatRankPlaces(estimatedPlacesLost)}"
                         else
                             "0 ranks",
                         color = if (estimatedPlacesLost > 0) FplPink else Color.White.copy(alpha = 0.5f),

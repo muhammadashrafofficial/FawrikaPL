@@ -279,14 +279,12 @@ fun FootballPitchView(
                     .align(Alignment.TopEnd)
                     .padding(top = 14.dp, end = 14.dp)
                     .size(38.dp)
-                    .clip(CircleShape)
-                    .background(FplDarkBg, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share My Pitch",
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
         }

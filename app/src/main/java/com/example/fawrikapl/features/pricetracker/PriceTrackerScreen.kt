@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -233,7 +234,7 @@ fun PriceTrackerScreen(
                             )
                         }
                         Text(
-                            text = "Last live sync: $lastSyncTime • Target ±100% triggers change",
+                            text = "Last live sync: $lastSyncTime • Target ±100%",
                             color = Color.White.copy(alpha = 0.6f),
                             fontSize = 11.sp
                         )
@@ -259,76 +260,6 @@ fun PriceTrackerScreen(
                                 contentDescription = "Sync Live Prices",
                                 tint = FplCyan,
                                 modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                // ملخص المتوقع تغير سعرهم الليلة (فوق 95%)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(FplGreen.copy(alpha = 0.12f))
-                            .border(1.dp, FplGreen.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                            .clickable {
-                                selectedMode = 0
-                                predictorSubFilter = 1
-                            }
-                            .padding(vertical = 6.dp, horizontal = 10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "▲ Due to Rise",
-                                color = FplGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "$tonightRisersCount",
-                                color = FplGreen,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(FplPink.copy(alpha = 0.12f))
-                            .border(1.dp, FplPink.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                            .clickable {
-                                selectedMode = 0
-                                predictorSubFilter = 2
-                            }
-                            .padding(vertical = 6.dp, horizontal = 10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "▼ Due to Fall",
-                                color = FplPink,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "$tonightFallersCount",
-                                color = FplPink,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
@@ -385,6 +316,10 @@ fun PriceTrackerScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+
+
+
+
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -398,7 +333,7 @@ fun PriceTrackerScreen(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = null,
+                        contentDescription = "search",
                         tint = FplCyan,
                         modifier = Modifier.size(18.dp)
                     )
@@ -415,7 +350,7 @@ fun PriceTrackerScreen(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(54.dp)
             )
 
             if (selectedMode == 0) {

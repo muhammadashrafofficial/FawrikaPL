@@ -45,6 +45,38 @@ object FplNativeNetwork {
         }
     }
 
+    data class FixturesBundle(
+        val statuses: Map<Int, MatchStatus> = emptyMap(),
+        val upcoming: List<FixtureDto> = emptyList()
+    )
+
+    suspend fun fetchFixturesBundle(currentEventId: Int): FixturesBundle =
+        withContext(Dispatchers.IO) {
+            try {
+                val allFixtures = RetrofitClient.api.getFixtures(null)
+                val statusMap = mutableMapOf<Int, MatchStatus>()
+
+                allFixtures.filter { it.event == currentEventId }.forEach { fixture ->
+                    val isFinished = fixture.finished || fixture.finishedProvisional
+                    val status = when {
+                        fixture.started == true && !isFinished -> MatchStatus.LIVE
+                        isFinished -> MatchStatus.FINISHED
+                        else -> MatchStatus.UPCOMING
+                    }
+                    listOf(fixture.teamH, fixture.teamA).forEach { teamId ->
+                        if (statusMap[teamId] != MatchStatus.LIVE) {
+                            statusMap[teamId] = status
+                        }
+                    }
+                }
+
+                val upcoming = allFixtures.filter { !it.finished && it.event != null }
+                FixturesBundle(statuses = statusMap, upcoming = upcoming)
+            } catch (_: Exception) {
+                FixturesBundle()
+            }
+        }
+
     suspend fun fetchTeamMatchStatuses(eventId: Int): Map<Int, MatchStatus> =
         withContext(Dispatchers.IO) {
             val statusMap = mutableMapOf<Int, MatchStatus>()
@@ -128,17 +160,20 @@ object FplNativeNetwork {
             }
     }
 
+    private val playerHistoryCache = java.util.concurrent.ConcurrentHashMap<Int, List<com.example.fawrikapl.core.model.PlayerHistoryRawDto>>()
+
     suspend fun fetchPlayerRecentHistory(playerId: Int): List<com.example.fawrikapl.core.model.PlayerHistoryRawDto> =
         withContext(Dispatchers.IO) {
+            playerHistoryCache[playerId]?.let { return@withContext it }
             try {
                 val res = RetrofitClient.api.getPlayerSummary(playerId)
-                // نأخذ آخر 5 جولات لعبها مرتبة من الأحدث للأقدم
-                res.history?.takeLast(5)?.reversed() ?: emptyList()
+                val list = res.history?.takeLast(5)?.reversed() ?: emptyList()
+                if (list.isNotEmpty()) playerHistoryCache[playerId] = list
+                list
             } catch (_: Exception) {
                 emptyList()
             }
         }
-
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
             val entryRes = RetrofitClient.api.getManagerEntry(managerId)

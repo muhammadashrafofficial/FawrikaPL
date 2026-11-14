@@ -9,8 +9,11 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -27,6 +30,7 @@ import kotlin.random.Random
 private const val CHANNEL_ID = "fpl_live_alerts_channel"
 private const val PREFS_NAME = "fpl_prefs"
 private const val SNAPSHOT_PREFS = "fpl_notif_snapshots"
+private const val LIVE_FAST_WORK_NAME = "fpl_live_match_fast_poll"
 
 class FplNotificationWorker(
     private val appContext: Context,
@@ -53,11 +57,49 @@ class FplNotificationWorker(
 
         return try {
             val repo = FplRepository(appContext)
-            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
+            val cachedGwId = repo.getCachedBootstrap()?.third?.id
 
+            // 1. فحص خفيف جداً (~15KB) لمعرفة هل توجد مباريات تلعب الآن أم لا
+            val hasLiveMatch = if (cachedGwId != null && cachedGwId > 0) {
+                try {
+                    val fixtures = RetrofitClient.api.getFixtures(cachedGwId)
+                    fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                true // أول مرة: نسمح بالتحميل لمعرفة الجولة الحالية
+            }
+
+            // 2. خارج أوقات المباريات: نكتفي بتحديث الأسعار والإصابات مرة كل 3 ساعات لتوفير البيانات
+            val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
+            val threeHoursMs = 3 * 60 * 60 * 1000L
+            val isDueForOffMatchSync = (System.currentTimeMillis() - lastFullSync) >= threeHoursMs
+
+            if (!hasLiveMatch && !isDueForOffMatchSync) {
+                return Result.success()
+            }
+
+            // 3. تحميل البيانات الكاملة فقط أثناء المباريات الحية أو كل 3 ساعات
+            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
+            prefs.edit().putLong("worker_last_full_sync_ms", System.currentTimeMillis()).apply()
+
+            val currentGwId = freshGw?.id ?: cachedGwId ?: 1
+
+            // 4. قراءة تشكيلة فريقك من الكاش المحلي للجولة الحالية بدل تحميلها كل مرة
             val myTeamPlayerIds = if (myTeamAlertsEnabled && savedManagerId != null) {
-                val (_, picks) = FplNativeNetwork.fetchManagerAndPicks(savedManagerId, freshGw?.id ?: 1)
-                picks.map { it.playerId }.toSet()
+                val teamCacheKey = "cached_team_ids_${savedManagerId}_gw_$currentGwId"
+                val cachedSet = prefs.getStringSet(teamCacheKey, null)
+                if (!cachedSet.isNullOrEmpty()) {
+                    cachedSet.mapNotNull { it.toIntOrNull() }.toSet()
+                } else {
+                    val (_, picks) = FplNativeNetwork.fetchManagerAndPicks(savedManagerId, currentGwId)
+                    val ids = picks.map { it.playerId }.toSet()
+                    if (ids.isNotEmpty()) {
+                        prefs.edit().putStringSet(teamCacheKey, ids.map { it.toString() }.toSet()).apply()
+                    }
+                    ids
+                }
             } else {
                 emptySet()
             }
@@ -69,6 +111,11 @@ class FplNotificationWorker(
                 watchedIds = watchedPlayerIds,
                 favoriteIds = favoritePlayerIds
             )
+
+            // 5. إذا كانت هناك مباراة حية الآن، نجدول الفحص القادم بعد 5 دقائق فقط!
+            if (hasLiveMatch) {
+                FplNotificationHelper.scheduleNextLiveMatchCheck(appContext, delayMinutes = 5)
+            }
 
             Result.success()
         } catch (e: Exception) {
@@ -96,12 +143,36 @@ object FplNotificationHelper {
 
     fun schedulePeriodicChecks(context: Context) {
         createNotificationChannel(context)
-        val request = PeriodicWorkRequestBuilder<FplNotificationWorker>(15, TimeUnit.MINUTES)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
+
+        // فحص دوري كل 30 دقيقة لاكتشاف بداية أي مباراة جديدة تلقائياً
+        val request = PeriodicWorkRequestBuilder<FplNotificationWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "fpl_live_monitor_work",
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             request
+        )
+    }
+
+    fun scheduleNextLiveMatchCheck(context: Context, delayMinutes: Long = 5) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val fastRequest = OneTimeWorkRequestBuilder<FplNotificationWorker>()
+            .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            LIVE_FAST_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            fastRequest
         )
     }
 
@@ -142,7 +213,6 @@ fun evaluateAndSendNotifications(
     val allMonitoredIds = myTeamIds + watchedIds + favoriteIds
     if (allMonitoredIds.isEmpty() || freshPlayers.isEmpty()) return
 
-    // معايرة سقف التحويلات لحساب نسبة اقتراب تغير السعر (Target %)
     val maxNetRise = freshPlayers
         .maxOfOrNull { (it.transfersInEvent - it.transfersOutEvent).coerceAtLeast(1) }
         ?.coerceAtLeast(45_000) ?: 60_000
@@ -162,7 +232,6 @@ fun evaluateAndSendNotifications(
         val isInjuredNow = currentNews.isNotEmpty()
         val isPointsAndInjuryWatched = player.id in myTeamIds || player.id in watchedIds
 
-        // حساب مؤشر تغير السعر اللحظي للاعب
         val netTransfers = player.transfersInEvent - player.transfersOutEvent
         val own = (player.ownership.toDoubleOrNull() ?: 1.0).coerceAtLeast(0.5)
         val priceTargetPercent = if (netTransfers >= 0) {
@@ -187,7 +256,6 @@ fun evaluateAndSendNotifications(
             lastPriceAlertDate = oldObj.optString("priceAlertDate", "")
             val wasInjured = oldNews.isNotEmpty()
 
-            // 1. إشعار تغير السعر الرسمي (إذا زاد أو نقص السعر فعلياً عن السعر المحفوظ)
             if (player.nowCost != oldNowCost && oldNowCost > 0) {
                 val oldPrice = oldNowCost / 10.0
                 val newPrice = player.price
@@ -206,7 +274,6 @@ fun evaluateAndSendNotifications(
                 }
             }
 
-            // 2. إشعار اقتراب تغير السعر الليلة (يرسل مرة واحدة في اليوم عند تخطي ±95%)
             if (lastPriceAlertDate != todayDateKey) {
                 if (priceTargetPercent >= 95.0) {
                     val expectedPrice = String.format(Locale.ENGLISH, "%.1f", player.price + 0.1)
@@ -227,7 +294,6 @@ fun evaluateAndSendNotifications(
                 }
             }
 
-            // 3. إشعارات الإصابات والأهداف والنقاط (للاعبي الفريق واللاعبين المتابعين بالجرس)
             if (isPointsAndInjuryWatched) {
                 if (wasInjured && !isInjuredNow) {
                     FplNotificationHelper.sendNotification(
@@ -276,7 +342,6 @@ fun evaluateAndSendNotifications(
             }
         }
 
-        // حفظ الحالة الحالية للمقارنة في المرة القادمة (بما فيها السعر وتاريخ آخر تنبيه سعر)
         val newSnapshot = JSONObject().apply {
             put("goals", player.goalsScored)
             put("assists", player.assists)

@@ -16,6 +16,11 @@ class FplRepository(context: Context) {
     private val gson = Gson()
     private val cacheFile = File(context.filesDir, "fpl_bootstrap_cache.json")
 
+    fun isBootstrapCacheFresh(maxAgeMinutes: Int = 10): Boolean {
+        if (!cacheFile.exists()) return false
+        val ageMillis = System.currentTimeMillis() - cacheFile.lastModified()
+        return ageMillis < maxAgeMinutes * 60 * 1000L
+    }
     suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? =
         withContext(Dispatchers.IO) { // <-- ضروري جداً لتجنب اللاج
             try {

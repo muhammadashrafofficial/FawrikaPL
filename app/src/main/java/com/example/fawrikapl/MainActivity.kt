@@ -104,6 +104,7 @@ fun FplMainScreen() {
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var players by remember { mutableStateOf<List<PlayerDto>>(emptyList()) }
+    val playersById = remember(players) { players.associateBy { it.id } }
     var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
@@ -295,7 +296,7 @@ fun FplMainScreen() {
                 currentGw = cachedData.third
                 isLoading = false
             } else {
-                isLoading = true
+                if (repository.isBootstrapCacheFresh(10)) return@launch
             }
 
             // خطوة ب: تحديث البيانات من السيرفر في الخلفية
@@ -306,9 +307,9 @@ fun FplMainScreen() {
                 currentGw = freshGw
                 isLoading = false
 
-                teamStatuses = FplNativeNetwork.fetchTeamMatchStatuses(freshGw?.id ?: 1)
-                allUpcomingFixtures = FplNativeNetwork.fetchAllUpcomingFixtures()
-
+                val (statuses, upcoming) = FplNativeNetwork.fetchFixturesBundle(freshGw?.id ?: 1)
+                teamStatuses = statuses
+                allUpcomingFixtures = upcoming
                 val storedId = savedManagerId
                 if (storedId != null) {
                     try {
@@ -510,7 +511,7 @@ fun FplMainScreen() {
                                 },
                                 onClearManager = { clearSavedManager() },
                                 onGoToMyTeamPitch = {
-                                    selectedSquadMode = SquadDisplayMode.MY_TEAM
+                                    activeMode = SquadDisplayMode.MY_TEAM
                                     currentTab = NavTab.HOME
                                 }
                             )
@@ -581,6 +582,7 @@ fun FplMainScreen() {
                 currentGw = currentGw,
                 players = players,
                 teamsMap = teamsMap,
+                playersById = playersById,
                 teamStatuses = teamStatuses,
                 onDismiss = { selectedExternalManagerId = null },
                 onPlayerClick = { player ->

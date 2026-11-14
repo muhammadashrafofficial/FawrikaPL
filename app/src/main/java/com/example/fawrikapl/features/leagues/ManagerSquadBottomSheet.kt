@@ -72,7 +72,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// دالة آمنة لقراءة كود المدرب سواء كان محفوظاً كـ String أو Int أو Long بدون أي Crash
 private fun getSafeSavedManagerId(context: Context): Int? {
     val prefNames = listOf("fpl_prefs", "fawrika_prefs", "${context.packageName}_preferences")
     val keys = listOf("saved_manager_id", "manager_id", "account_code", "entry_id", "last_manager_id")
@@ -99,6 +98,7 @@ fun ManagerSquadBottomSheet(
     currentGw: GameweekDto?,
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
+    playersById: Map<Int, PlayerDto>,
     teamStatuses: Map<Int, MatchStatus> = emptyMap(),
     onDismiss: () -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
@@ -326,7 +326,7 @@ fun ManagerSquadBottomSheet(
                     )
                 }
             } else {
-                // أزرار التبديل بين (ملعب المنافس) و (كاشف الفروقات VS My Team)
+                // (VS My Team)
                 if (myPicks.isNotEmpty()) {
                     Row(
                         modifier = Modifier
@@ -393,7 +393,7 @@ fun ManagerSquadBottomSheet(
                         onPlayerClick = onPlayerClick
                     )
 
-                    // قسم دكة البدلاء (Bench) أسفل الملعب مباشرة بنفس تصميم وألوان النافذة
+                    // (Bench)
                     RivalBenchSection(
                         managerPicks = managerPicks,
                         allPlayers = players,

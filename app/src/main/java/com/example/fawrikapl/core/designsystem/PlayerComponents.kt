@@ -68,7 +68,7 @@ fun TeamKitIcon(
     }
 
     if (kitUrl != null) {
-        SubcomposeAsyncImage(
+        SubcomposeAsyncImage (
             model = kitUrl,
             contentDescription = "$teamShort Kit",
             contentScale = ContentScale.Fit,

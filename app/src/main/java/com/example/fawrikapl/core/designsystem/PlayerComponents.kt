@@ -3,6 +3,7 @@ package com.example.fawrikapl.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -44,7 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -68,17 +70,11 @@ fun TeamKitIcon(
     }
 
     if (kitUrl != null) {
-        SubcomposeAsyncImage (
+        AsyncImage(
             model = kitUrl,
             contentDescription = "$teamShort Kit",
             contentScale = ContentScale.Fit,
-            modifier = modifier,
-            loading = {
-                FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
-            },
-            error = {
-                FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
-            }
+            modifier = modifier
         )
     } else {
         Box(modifier = modifier) {
@@ -109,7 +105,7 @@ private fun FallbackKitBox(teamShort: String, isGoalkeeper: Boolean) {
 fun PlayerListItem(
     player: PlayerDto,
     teamName: String,
-    teamCode: Int? = null, // <-- بارامتر اختياري لكود النادي
+    teamCode: Int? = null,
     onClick: () -> Unit
 ) {
     Card(
@@ -130,7 +126,6 @@ fun PlayerListItem(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                // عرض صورة تيشيرت النادي بدلاً من المربع القديم
                 TeamKitIcon(
                     teamCode = teamCode ?: player.teamCode.takeIf { it > 0 },
                     teamShort = teamName.take(3).uppercase(),
@@ -195,6 +190,7 @@ fun PlayerListItem(
         }
     }
 }
+
 @Composable
 fun PlayerDetailDialog(
     player: PlayerDto,
@@ -203,8 +199,8 @@ fun PlayerDetailDialog(
     isFavorite: Boolean,
     isNotificationEnabled: Boolean = false,
     upcomingFixtures: List<UpcomingFixtureUi> = emptyList(),
-    boards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = emptyList(), // <-- جديد
-    onTogglePlayerInBoard: (String, Int) -> Unit = { _, _ -> }, // <-- جديد
+    boards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = emptyList(),
+    onTogglePlayerInBoard: (String, Int) -> Unit = { _, _ -> },
     onToggleFavorite: () -> Unit,
     onToggleNotification: () -> Unit = {},
     onDismiss: () -> Unit
@@ -229,18 +225,18 @@ fun PlayerDetailDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    // صورة تيشيرت النادي بجانب اسم اللاعب
                     TeamKitIcon(
                         teamCode = player.teamCode,
                         teamShort = teamName.take(3).uppercase(),
                         isGoalkeeper = player.position == 1,
                         modifier = Modifier.size(48.dp)
                     )
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -295,45 +291,47 @@ fun PlayerDetailDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
 
-                    if (boards.isNotEmpty()) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-                        Text(
-                            text = "Add to Board:",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            boards.take(3).forEach { board ->
-                                val inBoard = board.playerIds.contains(player.id)
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (inBoard) FplGreen else FplPurple)
-                                        .clickable { onTogglePlayerInBoard(board.id, player.id) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = if (inBoard) "✓ ${board.name}" else "+ ${board.name}",
-                                        color = if (inBoard) FplPurple else Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
+                // 2. إضافة اللاعب إلى البوردات (متاح لكل اللاعبين)
+                if (boards.isNotEmpty()) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    Text(
+                        text = "Add to Board:",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        boards.forEach { board ->
+                            val inBoard = board.playerIds.contains(player.id)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (inBoard) FplGreen else FplPurple)
+                                    .clickable { onTogglePlayerInBoard(board.id, player.id) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (inBoard) "✓ ${board.name}" else "+ ${board.name}",
+                                    color = if (inBoard) FplPurple else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
-
                 }
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
-                // 2. الإحصائيات الأساسية
+                // 3. الإحصائيات الأساسية
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
@@ -343,7 +341,7 @@ fun PlayerDetailDialog(
                     StatColumn(label = "GW Pts", value = "${player.gwPoints}")
                 }
 
-                // 3. إحصائيات الأداء (أهداف، أسيست، بونص، ملكية)
+                // 4. إحصائيات الأداء (أهداف، أسيست، بونص، ملكية)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -359,13 +357,13 @@ fun PlayerDetailDialog(
                     MiniStatItem("Selected", "${player.ownership}%")
                 }
 
-                // 4. المباريات الـ 5 القادمة (FDR)
+                // 5. المباريات الـ 5 القادمة (FDR)
                 if (upcomingFixtures.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     FdrFixturesRow(fixtures = upcomingFixtures)
                 }
 
-                // 5. سجل آخر الجولات السابقة (Recent History)
+                // 6. سجل آخر الجولات السابقة (Recent History)
                 if (!isLoadingHistory && recentHistory.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     Text(
@@ -479,11 +477,11 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
         ) {
             fixtures.forEach { fix ->
                 val bgColor = when (fix.difficulty) {
-                    1 -> Color(0xFF375523) // أخضر داكن
-                    2 -> Color(0xFF01FC7A) // أخضر فاتح (سهل)
-                    3 -> Color(0xFFE7E7E7) // رمادي (متوسط)
-                    4 -> Color(0xFFFF1751) // أحمر (صعب)
-                    5 -> Color(0xFF80072D) // عنابي داكن (صعب جداً)
+                    1 -> Color(0xFF375523)
+                    2 -> Color(0xFF01FC7A)
+                    3 -> Color(0xFFE7E7E7)
+                    4 -> Color(0xFFFF1751)
+                    5 -> Color(0xFF80072D)
                     else -> Color.Gray
                 }
 

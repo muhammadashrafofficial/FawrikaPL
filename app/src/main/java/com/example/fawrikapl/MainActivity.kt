@@ -199,9 +199,10 @@ fun FplMainScreen() {
         val stringSet = updatedFavs.map { it.toString() }.toSet()
         prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
         if (updatedFavs.isNotEmpty()) {
-            FplNotificationHelper.schedulePeriodicChecks(context) // <-- يضمن مراقبة أسعار المفضلة تلقائياً
+            FplNotificationHelper.schedulePeriodicChecks(context)
         }
     }
+
     // --- Notifications State & Functions ---
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -295,8 +296,28 @@ fun FplMainScreen() {
                 teamsMap = cachedData.second
                 currentGw = cachedData.third
                 isLoading = false
+
+                if (repository.isBootstrapCacheFresh(10)) {
+                    val gwId = cachedData.third?.id ?: 1
+                    val (statuses, upcoming) = FplNativeNetwork.fetchFixturesBundle(gwId)
+                    teamStatuses = statuses
+                    allUpcomingFixtures = upcoming
+
+                    val storedId = savedManagerId
+                    if (storedId != null && managerInfo == null) {
+                        try {
+                            val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, gwId)
+                            managerInfo = mgr
+                            managerPicks = picks
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                    return@launch
+                }
             } else {
-                if (repository.isBootstrapCacheFresh(10)) return@launch
+                isLoading = true
             }
 
             // خطوة ب: تحديث البيانات من السيرفر في الخلفية
@@ -310,6 +331,7 @@ fun FplMainScreen() {
                 val (statuses, upcoming) = FplNativeNetwork.fetchFixturesBundle(freshGw?.id ?: 1)
                 teamStatuses = statuses
                 allUpcomingFixtures = upcoming
+
                 val storedId = savedManagerId
                 if (storedId != null) {
                     try {
@@ -570,6 +592,10 @@ fun FplMainScreen() {
                 isFavorite = favoriteIds.contains(player.id),
                 isNotificationEnabled = watchedPlayerIds.contains(player.id),
                 upcomingFixtures = teamUpcoming,
+                boards = playerBoards,
+                onTogglePlayerInBoard = { boardId, playerId ->
+                    togglePlayerInBoard(boardId, playerId)
+                },
                 onToggleFavorite = { toggleFav(player.id) },
                 onToggleNotification = { toggleWatchPlayer(player) },
                 onDismiss = { selectedPlayerForSheet = null }

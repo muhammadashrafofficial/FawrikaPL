@@ -45,9 +45,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
@@ -170,7 +172,7 @@ fun ManagerSquadBottomSheet(
             val myPicksDeferred = async(Dispatchers.IO) {
                 if (mySavedId != null && mySavedId != managerId) {
                     try {
-                        RetrofitClient.api.getManagerPicks(mySavedId, currentGwId).picks!!.map { raw ->
+                        RetrofitClient.api.getManagerPicks(mySavedId, currentGwId).picks?.map { raw ->
                             PickDto(
                                 playerId = raw.element,
                                 pitchPosition = raw.position,
@@ -178,7 +180,7 @@ fun ManagerSquadBottomSheet(
                                 isCaptain = raw.isCaptain,
                                 isViceCaptain = raw.isViceCaptain
                             )
-                        }
+                        } ?: emptyList()
                     } catch (e: Exception) {
                         emptyList()
                     }
@@ -208,11 +210,14 @@ fun ManagerSquadBottomSheet(
         isLoading = false
     }
 
-    val totalGwPts = remember(managerPicks, players) {
+    val totalGwPts = remember(managerPicks, players, activeChip) {
         val playersById = players.associateBy { it.id }
-        managerPicks.filter { it.position <= 11 }.sumOf { pick ->
-            (playersById[pick.playerId]?.gwPoints ?: 0) * pick.multiplier.coerceAtLeast(1)
-        }
+        val isBenchBoost = activeChip == "bboost"
+        managerPicks
+            .filter { isBenchBoost || it.position <= 11 }
+            .sumOf { pick ->
+                (playersById[pick.playerId]?.gwPoints ?: 0) * pick.multiplier.coerceAtLeast(1)
+            }
     }
 
     ModalBottomSheet(
@@ -387,6 +392,170 @@ fun ManagerSquadBottomSheet(
                         activeChip = activeChip,
                         onPlayerClick = onPlayerClick
                     )
+
+                    // قسم دكة البدلاء (Bench) أسفل الملعب مباشرة بنفس تصميم وألوان النافذة
+                    RivalBenchSection(
+                        managerPicks = managerPicks,
+                        allPlayers = players,
+                        teamsMap = teamsMap,
+                        teamStatuses = teamStatuses,
+                        activeChip = activeChip,
+                        onPlayerClick = onPlayerClick
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RivalBenchSection(
+    managerPicks: List<PickDto>,
+    allPlayers: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    activeChip: String?,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
+    val benchList = remember(managerPicks, playersById) {
+        managerPicks
+            .filter { it.position > 11 }
+            .sortedBy { it.position }
+            .mapNotNull { pick ->
+                val player = playersById[pick.element] ?: return@mapNotNull null
+                Pair(pick, player)
+            }
+    }
+
+    if (benchList.isEmpty()) return
+
+    val totalBenchPoints = remember(benchList) {
+        benchList.sumOf { (_, player) -> player.gwPoints }
+    }
+    val isBenchBoost = activeChip == "bboost"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(FplDarkBg)
+            .border(
+                width = 1.dp,
+                color = if (isBenchBoost) FplCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isBenchBoost) "Substitutes Bench (Bench Boost ⚡)" else "Substitutes Bench",
+                color = if (isBenchBoost) FplCyan else Color.White.copy(alpha = 0.8f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(FplSurface)
+                    .border(
+                        1.dp,
+                        if (totalBenchPoints >= 10) FplPink.copy(alpha = 0.5f) else FplGreen.copy(alpha = 0.4f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "Bench Pts: $totalBenchPoints",
+                    color = if (totalBenchPoints >= 10) FplPink else FplGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            benchList.forEachIndexed { index, (_, player) ->
+                val team = teamsMap[player.teamId]
+                val status = teamStatuses[player.teamId] ?: MatchStatus.UPCOMING
+                val subLabel = when (index) {
+                    0 -> "GKP"
+                    1 -> "1st Sub"
+                    2 -> "2nd Sub"
+                    else -> "3rd Sub"
+                }
+
+                val ptsBg = when {
+                    player.gwPoints >= 10 -> FplCyan
+                    player.gwPoints >= 6 -> FplGreen
+                    status == MatchStatus.LIVE -> Color(0xFFFFB703)
+                    else -> FplPurple
+                }
+                val ptsTextColor = when {
+                    player.gwPoints >= 6 || status == MatchStatus.LIVE -> FplPurple
+                    else -> Color.White
+                }
+
+                Column(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FplSurface.copy(alpha = 0.6f))
+                        .clickable { onPlayerClick(player) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = subLabel,
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    TeamKitIcon(
+                        teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
+                        teamShort = team?.shortName ?: "FPL",
+                        isGoalkeeper = player.position == 1,
+                        modifier = Modifier.size(38.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = player.name,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(ptsBg)
+                            .padding(vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${player.gwPoints} pts",
+                            color = ptsTextColor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }

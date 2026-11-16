@@ -5,6 +5,7 @@ import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.RetrofitClient
+import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +17,7 @@ private data class SlimBootstrapCache(
     val currentGw: GameweekDto?
 )
 
-class FplRepository(context: Context) {
+class FplRepository(private val context: Context) {
 
     private val gson = Gson()
     private val cacheFile = File(context.filesDir, "fpl_slim_bootstrap_cache.json")
@@ -83,8 +84,29 @@ class FplRepository(context: Context) {
                 e.printStackTrace()
             }
 
+            // بعد جلب freshPlayers بنجاح للواجهة:
+
+                val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+                val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", true)
+                val watchedIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
+                    .mapNotNull { it.toIntOrNull() }.toSet()
+                val favIds = (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
+                    .mapNotNull { it.toIntOrNull() }.toSet()
+
+                evaluateAndSendNotifications(
+                    context = context,
+                    freshPlayers = sortedPlayers,
+                    myTeamIds = emptySet(),
+                    watchedIds = watchedIds,
+                    favoriteIds = favIds,
+                    trackAllPlayersPrices = allPricesEnabled
+                )
+
+
             val result = Triple(sortedPlayers, teamsMap, currentGw)
             inMemoryCache = result
             result
+
+
         }
 }

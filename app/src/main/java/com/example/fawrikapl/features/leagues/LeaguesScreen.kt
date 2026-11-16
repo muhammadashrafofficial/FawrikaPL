@@ -14,9 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -84,14 +86,16 @@ fun getCurrentDefaultMonthPhase(): FplMonthPhase {
 fun LeaguesScreen(
     managerInfo: ManagerDto?,
     onGoToAccount: () -> Unit,
-    onManagerClick: (Int) -> Unit // <-- تم إضافة دالة الضغط هنا
+    onManagerClick: (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
     var rawStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
 
     BackHandler(enabled = selectedLeague != null) {
-        selectedLeague = null // العودة لقائمة الدوريات (Hub)
+        selectedLeague = null
+        searchQuery = ""
     }
 
     var isLoadingStandings by remember { mutableStateOf(false) }
@@ -131,6 +135,19 @@ fun LeaguesScreen(
             rawStandings
         }
     }
+
+    val filteredStandings = remember(displayedStandings, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            displayedStandings
+        } else {
+            displayedStandings.filter { entry ->
+                entry.teamName.contains(query, ignoreCase = true) ||
+                        entry.playerName.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
     if (managerInfo == null) {
         Box(
             modifier = Modifier
@@ -193,7 +210,10 @@ fun LeaguesScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     IconButton(
-                        onClick = { selectedLeague = null },
+                        onClick = {
+                            selectedLeague = null
+                            searchQuery = ""
+                        },
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(FplSurface)
@@ -305,6 +325,55 @@ fun LeaguesScreen(
                 }
             }
 
+            // --- شريط البحث السريع داخل الدوري ---
+            if (!isLoadingStandings && standingsError == null && displayedStandings.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    placeholder = {
+                        Text(
+                            text = "Search manager or team...",
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = FplGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = FplSurface,
+                        unfocusedContainerColor = FplSurface,
+                        focusedBorderColor = FplGreen,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = FplGreen
+                    )
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             if (isLoadingStandings) {
@@ -324,13 +393,20 @@ fun LeaguesScreen(
                         fontSize = 14.sp
                     )
                 }
+            } else if (filteredStandings.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "No matching manager or team found.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp
+                    )
+                }
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // المفتاح السحري لحل مشكلة اختفاء القائمة هو استخدام entryId بدلاً من id
-                    itemsIndexed(items = displayedStandings, key = { _, entry -> entry.entryId }) { index, entry ->
+                    itemsIndexed(items = filteredStandings, key = { _, entry -> entry.entryId }) { index, entry ->
                         val isCurrentUser = entry.entryId == managerInfo.id && entry.entryId > 0
                         StandingRowItem(
                             entry = entry,
@@ -338,7 +414,7 @@ fun LeaguesScreen(
                             isCurrentUser = isCurrentUser,
                             sortMode = sortMode,
                             monthName = selectedMonth.nameAr,
-                            onClick = { onManagerClick(entry.entryId) } // تمرير الضغطة بشكل صحيح
+                            onClick = { onManagerClick(entry.entryId) }
                         )
                     }
                 }
@@ -432,6 +508,7 @@ fun LeaguesScreen(
                         league = league,
                         onClick = {
                             selectedLeague = league
+                            searchQuery = ""
                             sortMode = LeagueSortMode.OVERALL
                             loadLeagueData(league.id, LeagueSortMode.OVERALL, selectedMonth)
                         }
@@ -533,7 +610,7 @@ fun StandingRowItem(
     isCurrentUser: Boolean,
     sortMode: LeagueSortMode,
     monthName: String,
-    onClick: () -> Unit // <-- تم تمرير دالة الضغط للكارد
+    onClick: () -> Unit
 ) {
     val displayRank = if (entry.rank > 0) entry.rank else fallbackRank
     val rankDiff = if (sortMode != LeagueSortMode.WEEKLY && entry.lastRank > 0 && displayRank > 0) {
@@ -550,7 +627,7 @@ fun StandingRowItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() } // <-- تفعيل الضغط لفتح تشكيلة الخصم
+            .clickable { onClick() }
             .then(
                 if (isCurrentUser) Modifier.border(1.5.dp, FplGreen, RoundedCornerShape(14.dp))
                 else Modifier
@@ -632,7 +709,7 @@ fun StandingRowItem(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Month $monthName • GW: ${entry.eventPoints}",
+                            text = "Month $monthName GW: ${entry.eventPoints}",
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
@@ -659,7 +736,7 @@ fun StandingRowItem(
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int,
-    maxPages: Int = 100 // سيقوم بجلب أول 4 صفحات (أي 200 فريق). يمكنك زيادة الرقم إذا أردت.
+    maxPages: Int = 100
 ): List<LeagueStandingEntryDto> =
     withContext(Dispatchers.IO) {
         val list = mutableListOf<LeagueStandingEntryDto>()
@@ -685,7 +762,6 @@ private suspend fun fetchLeagueStandingsByPhase(
 
                 val resultsArr = standingsObj?.optJSONArray("results") ?: newEntriesObj?.optJSONArray("results")
 
-                // التحقق مما إذا كانت هناك صفحات أخرى في هذا الدوري
                 hasNext = standingsObj?.optBoolean("has_next", false) ?: false
 
                 if (resultsArr != null) {
@@ -720,7 +796,7 @@ private suspend fun fetchLeagueStandingsByPhase(
                 currentPage++
             } catch (e: Exception) {
                 e.printStackTrace()
-                hasNext = false // إيقاف الحلقة في حالة حدوث خطأ في الاتصال
+                hasNext = false
             }
         }
         list

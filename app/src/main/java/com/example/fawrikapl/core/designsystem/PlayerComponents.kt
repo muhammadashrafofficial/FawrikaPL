@@ -1,5 +1,6 @@
 package com.example.fawrikapl.core.designsystem
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,8 +40,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +67,192 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
+// اجعلها true قبل الرفع على Google Play لاستخدام التيشيرتات النظيفة الخالية من حقوق الملكية
+const val USE_SAFE_KITS = true
+
+internal enum class KitPattern {
+    SOLID,
+    RAGLAN_SLEEVES,
+    STRIPES
+}
+
+internal data class ClubKitSpec(
+    val primary: Color,
+    val secondary: Color,
+    val pattern: KitPattern = KitPattern.SOLID,
+    val border: Color = Color.White.copy(alpha = 0.25f)
+)
+
+internal fun resolveClubKitSpec(
+    teamCode: Int?,
+    teamShort: String,
+    isGoalkeeper: Boolean
+): ClubKitSpec {
+    if (isGoalkeeper) {
+        return when {
+            teamCode in listOf(3, 14, 36, 94, 40) || teamShort.uppercase() in listOf("ARS", "LIV", "BHA", "BRE", "IPS") ->
+                ClubKitSpec(Color(0xFF10B981), Color(0xFF064E3B), KitPattern.SOLID) // أخضر زمردي
+
+            teamCode in listOf(43, 8, 11, 13, 2) || teamShort.uppercase() in listOf("MCI", "CHE", "EVE", "LEI", "LEE") ->
+                ClubKitSpec(Color(0xFFF97316), Color(0xFF7C2D12), KitPattern.SOLID) // برتقالي
+
+            teamCode in listOf(4, 1, 17, 96, 20) || teamShort.uppercase() in listOf("NEW", "MUN", "NFO", "COV", "SOU") ->
+                ClubKitSpec(Color(0xFFFACC15), Color(0xFF713F12), KitPattern.SOLID) // أصفر ذهبي
+
+            teamCode in listOf(6, 7, 31, 90) || teamShort.uppercase() in listOf("TOT", "AVL", "CRY", "BUR") ->
+                ClubKitSpec(Color(0xFF0EA5E9), Color(0xFF0C4A6E), KitPattern.SOLID) // أزرق سماوي
+
+            else ->
+                ClubKitSpec(Color(0xFFA855F7), Color(0xFF4C1D95), KitPattern.SOLID) // بنفسجي لباقي الحراس
+        }
+    }
+    return when (teamCode) {
+        3 -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES) // Arsenal
+        7 -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES) // Aston Villa
+        91 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES) // Bournemouth
+        94 -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES) // Brentford
+        36 -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES) // Brighton
+        8 -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID) // Chelsea
+        31 -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES) // Crystal Palace
+        11 -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID) // Everton
+        54 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES) // Fulham
+        14 -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID) // Liverpool
+        43 -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID) // Man City
+        1 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID) // Man Utd
+        4 -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES) // Newcastle
+        17 -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID) // Nottm Forest
+        111 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFEB172B), KitPattern.STRIPES) // Sunderland
+        6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257)) // Spurs
+        96 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID) // Coventry
+        2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES) // Leeds
+        88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES) // Hull
+        else -> when (teamShort.uppercase()) {
+            "ARS" -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
+            "AVL" -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES)
+            "BOU" -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES)
+            "BRE" -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES)
+            "BHA" -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES)
+            "CHE" -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID)
+            "CRY" -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES)
+            "EVE" -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID)
+            "FUL" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES)
+            "LEE" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES, Color(0xFF333333))
+            "LIV" -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID)
+            "MCI" -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID)
+            "MUN" -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID)
+            "NEW" -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES)
+            "NFO" -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID)
+            "SUN" -> ClubKitSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), KitPattern.STRIPES)
+            "TOT" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
+            "COV" -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFFFFFFFF), KitPattern.STRIPES)
+            "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES) // Hull
+// Coventry
+         else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
+        }
+    }
+}
+
+/*
+ClubKitSpec(
+    Color(0xFFFFFFFF),
+    Color(0xFFFFCD00),
+    KitPattern.SOLID,
+    Color(0xFF1D428A)
+)
+ */
+
+@Composable
+fun SafeVectorKitIcon(
+    teamCode: Int?,
+    teamShort: String,
+    isGoalkeeper: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val spec = remember(teamCode, teamShort, isGoalkeeper) {
+        resolveClubKitSpec(teamCode, teamShort, isGoalkeeper)
+    }
+
+    val kitPainter = painterResource(
+        id = com.example.fawrikapl.R.drawable.dkit
+    )
+
+    Canvas(
+        modifier = modifier.graphicsLayer(
+            compositingStrategy = CompositingStrategy.Offscreen
+        )
+    ) {
+        val w = size.width
+        val h = size.height
+
+        // 1. رسم صورة القماش الـ 3D الرمادية كقاعدة أساسية
+        with(kitPainter) {
+            draw(size = size)
+        }
+
+        // 2. دمج ألوان ونقشة كل نادي فوق ثنيات القماش بدون التأثير على الخلفية الشفافة
+        when (spec.pattern) {
+            KitPattern.SOLID -> {
+                drawRect(
+                    color = spec.primary,
+                    blendMode = BlendMode.Modulate
+                )
+            }
+
+            KitPattern.RAGLAN_SLEEVES -> {
+                // تلوين الأكمام باللون الثانوي
+                drawRect(
+                    color = spec.secondary,
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w * 0.26f, h),
+                    blendMode = BlendMode.Modulate
+                )
+                drawRect(
+                    color = spec.secondary,
+                    topLeft = Offset(w * 0.74f, 0f),
+                    size = Size(w * 0.26f, h),
+                    blendMode = BlendMode.Modulate
+                )
+                // تلوين منتصف الصدر باللون الأساسي
+                drawRect(
+                    color = spec.primary,
+                    topLeft = Offset(w * 0.26f, 0f),
+                    size = Size(w * 0.48f, h),
+                    blendMode = BlendMode.Modulate
+                )
+            }
+
+            KitPattern.STRIPES -> {
+                // الأكمام باللون الأساسي
+                drawRect(
+                    color = spec.primary,
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w * 0.24f, h),
+                    blendMode = BlendMode.Modulate
+                )
+                drawRect(
+                    color = spec.primary,
+                    topLeft = Offset(w * 0.76f, 0f),
+                    size = Size(w * 0.24f, h),
+                    blendMode = BlendMode.Modulate
+                )
+                // تقسيم الصدر إلى خطوط طولية متبادلة بين اللون الأساسي والثانوي
+                val torsoLeft = w * 0.24f
+                val torsoWidth = w * 0.52f
+                val stripeCount = 5
+                val stripeWidth = torsoWidth / stripeCount
+                for (i in 0 until stripeCount) {
+                    val stripeColor = if (i % 2 == 0) spec.primary else spec.secondary
+                    drawRect(
+                        color = stripeColor,
+                        topLeft = Offset(torsoLeft + i * stripeWidth, 0f),
+                        size = Size(stripeWidth, h),
+                        blendMode = BlendMode.Modulate
+                    )
+                }
+            }
+        }
+    }
+}
 @Composable
 fun TeamKitIcon(
     teamCode: Int?,
@@ -62,6 +260,16 @@ fun TeamKitIcon(
     isGoalkeeper: Boolean,
     modifier: Modifier = Modifier
 ) {
+    if (USE_SAFE_KITS) {
+        SafeVectorKitIcon(
+            teamCode = teamCode,
+            teamShort = teamShort,
+            isGoalkeeper = isGoalkeeper,
+            modifier = modifier
+        )
+        return
+    }
+
     val kitUrl = remember(teamCode, isGoalkeeper) {
         if (teamCode != null && teamCode > 0) {
             val gkSuffix = if (isGoalkeeper) "_1" else ""
@@ -77,26 +285,11 @@ fun TeamKitIcon(
             modifier = modifier
         )
     } else {
-        Box(modifier = modifier) {
-            FallbackKitBox(teamShort = teamShort, isGoalkeeper = isGoalkeeper)
-        }
-    }
-}
-
-@Composable
-private fun FallbackKitBox(teamShort: String, isGoalkeeper: Boolean) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isGoalkeeper) Color(0xFFFFB703) else FplPurple),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = teamShort,
-            color = if (isGoalkeeper) Color.Black else Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp
+        SafeVectorKitIcon(
+            teamCode = teamCode,
+            teamShort = teamShort,
+            isGoalkeeper = isGoalkeeper,
+            modifier = modifier
         )
     }
 }
@@ -508,6 +701,82 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
+                }
+            }
+        }
+    }
+}
+
+
+
+@androidx.compose.ui.tooling.preview.Preview(
+    name = "All Club Kits Preview",
+    showBackground = true,
+    backgroundColor = 0xFF12071A,
+    widthDp = 380,
+    heightDp = 620
+)
+@Composable
+private fun AllKitsPreview() {
+    val sampleClubs = listOf(
+        Triple(3, "ARS", false),   // أكمام مختلفة
+        Triple(7, "AVL", false),   // أكمام مختلفة
+        Triple(91, "BOU", false),  // مقلم
+        Triple(94, "BRE", false),  // مقلم
+        Triple(36, "BHA", false),  // مقلم
+        Triple(8, "CHE", false),   // سادة
+        Triple(31, "CRY", false),  // مقلم
+        Triple(11, "EVE", false),  // سادة
+        Triple(54, "FUL", false),  // أبيض
+        Triple(14, "LIV", false),  // سادة
+        Triple(43, "MCI", false),  // سماوي
+        Triple(1, "MUN", false),   // أحمر
+        Triple(4, "NEW", false),   // مقلم أبيض وأسود
+        Triple(17, "NFO", false),  // سادة
+        Triple(6, "TOT", false),   // أبيض كحلي
+        Triple(111, "SUN", false),   // أبيض كحلي
+        Triple(21, "COV", false),  // أكمام مختلفة
+        Triple(2, "LEE", false),  // أصفر
+        Triple(88, "HUL", false),  // أصفر
+        Triple(14, "GK 1", true),  // حارس مرمى 1
+        Triple(43, "GK 2", true),  // حارس مرمى 2
+        Triple(4, "GK 3", true)    // حارس مرمى 3
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "معاينة أطقم الأندية (Compose Canvas)",
+            color = FplGreen,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp
+        )
+
+        sampleClubs.chunked(4).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                rowItems.forEach { (code, shortName, isGk) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        SafeVectorKitIcon(
+                            teamCode = code,
+                            teamShort = shortName,
+                            isGoalkeeper = isGk,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = shortName,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

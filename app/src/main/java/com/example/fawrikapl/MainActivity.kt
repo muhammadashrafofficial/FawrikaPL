@@ -50,8 +50,8 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
-import com.example.fawrikapl.core.network.FplNotificationHelper
-import com.example.fawrikapl.core.network.evaluateAndSendNotifications
+import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
 import com.example.fawrikapl.features.draft.PitchDraftScreen
@@ -71,7 +71,10 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+
         super.onCreate(savedInstanceState)
+
+        FplNotificationHelper.schedulePeriodicChecks(this)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(

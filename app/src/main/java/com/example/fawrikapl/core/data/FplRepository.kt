@@ -34,7 +34,7 @@ class FplRepository(private val context: Context) {
     }
 
     suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? {
-        // 1. العودة الفورية من الرامات (0ms) إذا كان التطبيق لا يزال في الذاكرة
+
         inMemoryCache?.let { return it }
 
         return withContext(Dispatchers.IO) {

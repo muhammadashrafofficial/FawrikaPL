@@ -68,6 +68,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.core.content.edit
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,7 +168,7 @@ fun FplMainScreen() {
 
     fun saveBoards(updated: List<PlayerBoardDto>) {
         playerBoards = updated
-        prefs.edit().putString("saved_player_boards", gson.toJson(updated)).apply()
+        prefs.edit { putString("saved_player_boards", gson.toJson(updated)) }
     }
 
     fun createBoard(name: String) {
@@ -200,7 +201,7 @@ fun FplMainScreen() {
         val updatedFavs = if (favoriteIds.contains(id)) favoriteIds - id else favoriteIds + id
         favoriteIds = updatedFavs
         val stringSet = updatedFavs.map { it.toString() }.toSet()
-        prefs.edit().putStringSet("favorite_player_ids", stringSet).apply()
+        prefs.edit { putStringSet("favorite_player_ids", stringSet) }
         if (updatedFavs.isNotEmpty()) {
             FplNotificationHelper.schedulePeriodicChecks(context)
         }
@@ -237,7 +238,7 @@ fun FplMainScreen() {
         val isAdding = !watchedPlayerIds.contains(player.id)
         val updated = if (isAdding) watchedPlayerIds + player.id else watchedPlayerIds - player.id
         watchedPlayerIds = updated
-        prefs.edit().putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()).apply()
+        prefs.edit { putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()) }
 
         if (isAdding) {
             evaluateAndSendNotifications(
@@ -262,7 +263,7 @@ fun FplMainScreen() {
         ensureNotificationPermission()
         val newState = !myTeamNotificationsEnabled
         myTeamNotificationsEnabled = newState
-        prefs.edit().putBoolean("notify_my_team_enabled", newState).apply()
+        prefs.edit { putBoolean("notify_my_team_enabled", newState) }
 
         if (newState) {
             evaluateAndSendNotifications(
@@ -287,7 +288,7 @@ fun FplMainScreen() {
         scope.launch {
             errorMessage = null
 
-            // خطوة أ: فحص الذاكرة المحلية أولاً لفتح التطبيق فوراً
+
             val cachedData = try {
                 repository.getCachedBootstrap()
             } catch (_: Exception) {
@@ -323,7 +324,7 @@ fun FplMainScreen() {
                 isLoading = true
             }
 
-            // خطوة ب: تحديث البيانات من السيرفر في الخلفية
+
             try {
                 val (freshPlayers, freshTeams, freshGw) = repository.refreshBootstrapFromNetwork()
                 players = freshPlayers
@@ -382,7 +383,7 @@ fun FplMainScreen() {
             try {
                 val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, currentGw?.id ?: 1)
 
-                prefs.edit().putInt("saved_manager_id", id).apply()
+                prefs.edit { putInt("saved_manager_id", id) }
                 savedManagerId = id
                 managerInfo = mgr
                 managerPicks = picks
@@ -404,7 +405,7 @@ fun FplMainScreen() {
     }
 
     fun clearSavedManager() {
-        prefs.edit().remove("saved_manager_id").apply()
+        prefs.edit { remove("saved_manager_id") }
         savedManagerId = null
         managerInfo = null
         managerPicks = emptyList()

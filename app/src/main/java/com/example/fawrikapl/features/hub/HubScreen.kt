@@ -1,6 +1,6 @@
 package com.example.fawrikapl.features.hub
 
-import android.content.Context
+import android.annotation.SuppressLint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -21,17 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +48,6 @@ import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.features.hub.leagues.LeaguesScreen
 import com.example.fawrikapl.features.hub.pricetracker.PriceTrackerScreen
 import com.example.fawrikapl.features.hub.threats.RankThreatsTabScreen
@@ -65,12 +57,6 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-
 
 
 private data class FdrCellUi(
@@ -200,10 +186,10 @@ private fun FdrMatrixSection(
     upcomingFixtures: List<FixtureDto>
 ) {
     var sortByEasiest by remember { mutableStateOf(true) }
-    // حالة تمرير أفقي موحدة للهيدر وكل صفوف الأندية معاً
+
     val horizontalScrollState = rememberScrollState()
 
-    // جلب كل الجولات القادمة حتى نهاية الموسم (بدون .take(5))
+
     val allUpcomingGws = remember(upcomingFixtures) {
         upcomingFixtures
             .mapNotNull { it.event }
@@ -245,7 +231,7 @@ private fun FdrMatrixSection(
                     }
                 }
 
-                // حساب المتوسط لأول 5 جولات قادمة ليكون الترتيب عملياً ومفيداً، أو لكل الجولات إن لم توجد
+
                 val next5Diffs = byGw.filterKeys { it in next5Set }.values.flatten().map { it.difficulty }
                 val allDiffs = byGw.values.flatten().map { it.difficulty }
                 val avg = when {
@@ -274,7 +260,7 @@ private fun FdrMatrixSection(
             .fillMaxSize()
             .padding(horizontal = 12.dp)
     ) {
-        // بانر التحكم العلوي ودليل ألوان الصعوبة (1 إلى 5)
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,7 +320,7 @@ private fun FdrMatrixSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // صف عناوين الأعمدة (CLUB ثابت على اليسار + كل الجولات القادمة قابلة للتمرير أفقياً)
+
         if (allUpcomingGws.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -399,6 +385,7 @@ private fun FdrMatrixSection(
     }
 }
 
+@SuppressLint("DefaultLocale")
 @Composable
 private fun FdrTeamScheduleRow(
     row: TeamFdrRowUi,
@@ -414,7 +401,7 @@ private fun FdrTeamScheduleRow(
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // عمود النادي الثابت: لوجو النادي الرسمي + الاختصار + متوسط الصعوبة
+
         Row(
             modifier = Modifier.width(105.dp),
             verticalAlignment = Alignment.CenterVertically

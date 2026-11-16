@@ -17,7 +17,7 @@ object RetrofitClient {
         if (okHttpClient != null) return
         val cacheDir = File(context.cacheDir, "http_fpl_cache")
         okHttpClient = OkHttpClient.Builder()
-            .cache(Cache(cacheDir, 15L * 1024L * 1024L)) // 15 MB كاش للـ API
+            .cache(Cache(cacheDir, 15L * 1024L * 1024L))
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .build()

@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.designsystem.KitPattern
 import com.example.fawrikapl.core.designsystem.resolveClubKitSpec
+import androidx.core.graphics.createBitmap
 
 object NotificationKitBitmapGenerator {
 
@@ -30,12 +31,12 @@ object NotificationKitBitmapGenerator {
         val drawable = ContextCompat.getDrawable(context, R.drawable.dkit) ?: return null
         val spec = resolveClubKitSpec(teamCode, teamShort, isGoalkeeper)
 
-        val baseBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val baseBitmap = createBitmap(sizePx, sizePx)
         val baseCanvas = Canvas(baseBitmap)
         drawable.setBounds(0, 0, sizePx, sizePx)
         drawable.draw(baseCanvas)
 
-        val resultBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val resultBitmap = createBitmap(sizePx, sizePx)
         val canvas = Canvas(resultBitmap)
         canvas.drawBitmap(baseBitmap, 0f, 0f, null)
 

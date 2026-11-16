@@ -1,6 +1,5 @@
 package com.example.fawrikapl.core.network
 
-import android.util.Log
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
@@ -8,13 +7,11 @@ import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.PlayerHistoryRawDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -22,7 +19,6 @@ object FplNativeNetwork {
 
     private const val TAG = "FplNativeNetwork"
 
-    // 1. تحسين قراءة الـ Network مع منع تسريب الذاكرة (Memory Leaks)
     private fun getJsonString(urlString: String): String {
         val url = URL(urlString)
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -38,7 +34,7 @@ object FplNativeNetwork {
             if (code !in 200..299) {
                 throw Exception("HTTP Error: $code")
             }
-            // استخدام use و bufferedReader().useText للحماية وسرعة الأداء
+
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -81,13 +77,13 @@ object FplNativeNetwork {
         withContext(Dispatchers.IO) {
             val statusMap = mutableMapOf<Int, MatchStatus>()
             try {
-                // سطر واحد فقط لجلب البيانات من السيرفر وتحويلها لمصفوفة من FixtureDto!!
+
                 val fixtures = RetrofitClient.api.getFixtures(eventId)
 
                 fixtures.forEach { fixture ->
                     val isFinished = fixture.finished || fixture.finishedProvisional
                     val currentStatus = when {
-                        fixture.started == true && !isFinished -> MatchStatus.LIVE // <-- استخدام == true لأن started من نوع Boolean?
+                        fixture.started == true && !isFinished -> MatchStatus.LIVE
                         isFinished -> MatchStatus.FINISHED
                         else -> MatchStatus.UPCOMING
                     }
@@ -108,18 +104,18 @@ object FplNativeNetwork {
 
     suspend fun fetchBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
         withContext(Dispatchers.IO) {
-            // سطر واحد يجلب اللاعبين والفرق والجولات ويحولهم لكائنات جاهزة!!
+
             val response = RetrofitClient.api.getBootstrap()
 
-            // تحويل مصفوفة الفرق إلى Map للبحث السريع
+
             val teamsMap = response.teams.associateBy { it.id }
 
-            // استخراج الجولة الحالية
+
             val currentGw = response.events.find { it.isCurrent }
                 ?: response.events.find { it.isPrevious }
                 ?: response.events.firstOrNull()
 
-            // ترتيب اللاعبين
+
             val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
 
             Triple(sortedPlayers, teamsMap, currentGw)
@@ -128,7 +124,7 @@ object FplNativeNetwork {
     suspend fun fetchAllUpcomingFixtures(): List<FixtureDto> =
         withContext(Dispatchers.IO) {
             try {
-                // جلب كل المباريات التي لم تنتهِ بعد ولها جولة محددة
+
                 RetrofitClient.api.getFixtures(null).filter { !it.finished && it.event != null }
             } catch (_: Exception) {
                 emptyList()
@@ -160,9 +156,9 @@ object FplNativeNetwork {
             }
     }
 
-    private val playerHistoryCache = java.util.concurrent.ConcurrentHashMap<Int, List<com.example.fawrikapl.core.model.PlayerHistoryRawDto>>()
+    private val playerHistoryCache = java.util.concurrent.ConcurrentHashMap<Int, List<PlayerHistoryRawDto>>()
 
-    suspend fun fetchPlayerRecentHistory(playerId: Int): List<com.example.fawrikapl.core.model.PlayerHistoryRawDto> =
+    suspend fun fetchPlayerRecentHistory(playerId: Int): List<PlayerHistoryRawDto> =
         withContext(Dispatchers.IO) {
             playerHistoryCache[playerId]?.let { return@withContext it }
             try {
@@ -198,16 +194,16 @@ object FplNativeNetwork {
                 teamName = entryRes.teamName ?: "FPL Team",
                 overallPoints = picksRes?.entryHistory?.totalPoints?.takeIf { it > 0 } ?: entryRes.overallPoints,
                 overallRank = picksRes?.entryHistory?.overallRank?.takeIf { it > 0 } ?: entryRes.overallRank,
-                eventPoints = picksRes?.entryHistory?.points ?: entryRes.eventPoints, // تم التصحيح لتطابق ManagerDto
-                currentEvent = eventId, // تم إضافة رقم الجولة الحالية
+                eventPoints = picksRes?.entryHistory?.points ?: entryRes.eventPoints,
+                currentEvent = eventId,
                 classicLeagues = classicLeagues,
                 activeChip = picksRes?.activeChip
             )
 
             val picksList = picksRes?.picks?.map {
                 PickDto(
-                    playerId = it.element,       // ربط element بـ playerId
-                    pitchPosition = it.position, // ربط position بـ pitchPosition
+                    playerId = it.element,
+                    pitchPosition = it.position,
                     multiplier = it.multiplier,
                     isCaptain = it.isCaptain,
                     isViceCaptain = it.isViceCaptain
@@ -235,12 +231,11 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
             val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
             val jsonArray = org.json.JSONArray(jsonText)
 
-            // Map<GwId, MutableMap<TeamId, MutableList<String>>> (لدعم الـ Double Gameweek أيضاً)
             val tempMap = mutableMapOf<Int, MutableMap<Int, MutableList<String>>>()
 
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                if (obj.isNull("event")) continue // مباراة مؤجلة لم يحدد لها جولة بعد
+                if (obj.isNull("event")) continue
 
                 val gw = obj.getInt("event")
                 val teamH = obj.getInt("team_h")
@@ -251,9 +246,9 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
 
                 val gwMap = tempMap.getOrPut(gw) { mutableMapOf() }
 
-                // الفريق صاحب الأرض (Home) سيلاعب الفريق الضيف (H)
+
                 gwMap.getOrPut(teamH) { mutableListOf() }.add("$shortA (H)")
-                // الفريق الضيف (Away) سيلاعب صاحب الأرض (A)
+
                 gwMap.getOrPut(teamA) { mutableListOf() }.add("$shortH (A)")
             }
 

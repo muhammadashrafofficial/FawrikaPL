@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.hub.threats
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.times
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.times
 import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.FplCyan
 import com.example.fawrikapl.core.designsystem.FplDarkBg
@@ -64,9 +63,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.collections.filter
-import kotlin.io.path.Path
-import kotlin.io.path.moveTo
 
 
 private data class MyThreatContext(
@@ -260,6 +256,7 @@ private data class MyThreatContext(
     }
 }
 
+@SuppressLint("DefaultLocale")
 @Composable
 private fun RankThreatPlayerCard(
     rankIndex: Int,
@@ -533,6 +530,7 @@ private fun FallbackClubShirt(teamShortName: String) {
     }
 }
 
+@SuppressLint("DefaultLocale")
 private fun formatRankPlaces(places: Int): String {
     return when {
         places >= 1_000_000 -> String.format("%.2fM", places / 1_000_000.0)

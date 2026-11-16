@@ -146,15 +146,6 @@ internal fun resolveClubKitSpec(
     }
 }
 
-/*
-ClubKitSpec(
-    Color(0xFFFFFFFF),
-    Color(0xFFFFCD00),
-    KitPattern.SOLID,
-    Color(0xFF1D428A)
-)
- */
-
 @Composable
 fun SafeVectorKitIcon(
     teamCode: Int?,
@@ -480,7 +471,6 @@ fun PlayerDetailDialog(
                     }
                 }
 
-                // 2. إضافة اللاعب إلى البوردات (متاح لكل اللاعبين)
                 if (boards.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     Text(
@@ -528,7 +518,7 @@ fun PlayerDetailDialog(
                     StatColumn(label = "GW Pts", value = "${player.gwPoints}")
                 }
 
-                // 4. إحصائيات الأداء (أهداف، أسيست، بونص، ملكية)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -544,13 +534,13 @@ fun PlayerDetailDialog(
                     MiniStatItem("Selected", "${player.ownership}%")
                 }
 
-                // 5. المباريات الـ 5 القادمة (FDR)
+
                 if (upcomingFixtures.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     FdrFixturesRow(fixtures = upcomingFixtures)
                 }
 
-                // 6. سجل آخر الجولات السابقة (Recent History)
+
                 if (!isLoadingHistory && recentHistory.isNotEmpty()) {
                     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
                     Text(
@@ -713,28 +703,28 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
 @Composable
 private fun AllKitsPreview() {
     val sampleClubs = listOf(
-        Triple(3, "ARS", false),   // أكمام مختلفة
-        Triple(7, "AVL", false),   // أكمام مختلفة
-        Triple(91, "BOU", false),  // مقلم
-        Triple(94, "BRE", false),  // مقلم
-        Triple(36, "BHA", false),  // مقلم
-        Triple(8, "CHE", false),   // سادة
-        Triple(31, "CRY", false),  // مقلم
-        Triple(11, "EVE", false),  // سادة
-        Triple(54, "FUL", false),  // أبيض
-        Triple(14, "LIV", false),  // سادة
-        Triple(43, "MCI", false),  // سماوي
-        Triple(1, "MUN", false),   // أحمر
-        Triple(4, "NEW", false),   // مقلم أبيض وأسود
-        Triple(17, "NFO", false),  // سادة
-        Triple(6, "TOT", false),   // أبيض كحلي
-        Triple(111, "SUN", false),   // أبيض كحلي
-        Triple(21, "COV", false),  // أكمام مختلفة
-        Triple(2, "LEE", false),  // أصفر
-        Triple(88, "HUL", false),  // أصفر
-        Triple(14, "GK 1", true),  // حارس مرمى 1
-        Triple(43, "GK 2", true),  // حارس مرمى 2
-        Triple(4, "GK 3", true)    // حارس مرمى 3
+        Triple(3, "ARS", false),
+        Triple(7, "AVL", false),
+        Triple(91, "BOU", false),
+        Triple(94, "BRE", false),
+        Triple(36, "BHA", false),
+        Triple(8, "CHE", false),
+        Triple(31, "CRY", false),
+        Triple(11, "EVE", false),
+        Triple(54, "FUL", false),
+        Triple(14, "LIV", false),
+        Triple(43, "MCI", false),
+        Triple(1, "MUN", false),
+        Triple(4, "NEW", false),
+        Triple(17, "NFO", false),
+        Triple(6, "TOT", false),
+        Triple(111, "SUN", false),
+        Triple(21, "COV", false),
+        Triple(2, "LEE", false),
+        Triple(88, "HUL", false),
+        Triple(14, "GK 1", true),
+        Triple(43, "GK 2", true),
+        Triple(4, "GK 3", true)
     )
 
     Column(

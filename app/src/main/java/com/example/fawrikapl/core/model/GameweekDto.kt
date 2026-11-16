@@ -9,7 +9,7 @@ data class GameweekDto(
     @SerializedName("average_entry_score") val averageScore: Int = 0,
     @SerializedName("highest_score") val highestScore: Int = 0,
     @SerializedName("is_current") val isCurrent: Boolean = false,
-    @SerializedName("is_previous") val isPrevious: Boolean = false, // <-- هذا السطر يحل الـ 3 أخطاء فوراً
+    @SerializedName("is_previous") val isPrevious: Boolean = false,
     @SerializedName("is_next") val isNext: Boolean = false,
     val finished: Boolean = false
 )

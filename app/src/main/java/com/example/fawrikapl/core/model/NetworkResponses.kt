@@ -13,7 +13,7 @@ data class FixtureDto(
     val id: Int,
     val event: Int?,
     val finished: Boolean = false,
-    @SerializedName("finished_provisional") val finishedProvisional: Boolean = false, // <-- أضف هذا السطر
+    @SerializedName("finished_provisional") val finishedProvisional: Boolean = false,
     val started: Boolean? = false,
     @SerializedName("team_h") val teamH: Int,
     @SerializedName("team_a") val teamA: Int,
@@ -21,12 +21,11 @@ data class FixtureDto(
     @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3
 )
 
-// نموذج مبسط لعرض المباراة القادمة في واجهة اللاعب
 data class UpcomingFixtureUi(
     val event: Int,
     val opponentShortName: String,
     val isHome: Boolean,
-    val difficulty: Int // من 1 (سهل جداً) إلى 5 (صعب جداً)
+    val difficulty: Int
 )
 
 data class ManagerEntryResponse(
@@ -37,7 +36,7 @@ data class ManagerEntryResponse(
     @SerializedName("summary_overall_points") val overallPoints: Int = 0,
     @SerializedName("summary_overall_rank") val overallRank: Int = 0,
     @SerializedName("summary_event_points") val eventPoints: Int = 0,
-    @SerializedName("current_event") val currentEvent: Int = 1, // <-- إضافي
+    @SerializedName("current_event") val currentEvent: Int = 1,
     val leagues: ManagerLeaguesWrapper?
 )
 data class ManagerLeaguesWrapper(
@@ -51,9 +50,8 @@ data class ClassicLeagueRawDto(
     @SerializedName("entry_last_rank") val entryLastRank: Int = 0
 )
 
-// --- 2. نماذج تشكيلة الجولة والخواص (Picks Endpoint) ---
 data class ManagerPicksResponse(
-    @SerializedName("active_chip") val activeChip: String?, // مثل: bboost, 3xc, freehit, wildcard
+    @SerializedName("active_chip") val activeChip: String?,
     val picks: List<PickRawDto>?,
     @SerializedName("entry_history") val entryHistory: EntryHistoryRawDto?
 )
@@ -73,7 +71,6 @@ data class EntryHistoryRawDto(
     @SerializedName("event_transfers_cost") val transfersCost: Int = 0
 )
 
-// --- 3. نماذج ترتيب الدوري (League Standings Endpoint) ---
 data class LeagueStandingsResponse(
     val standings: StandingsPageWrapper?,
     @SerializedName("new_entries") val newEntries: StandingsPageWrapper?
@@ -96,13 +93,12 @@ data class StandingResultRawDto(
     val total: Int = 0
 )
 
-// أضف هذه الكلاسات في نهاية ملف NetworkResponses.kt
 data class ElementSummaryResponse(
     val history: List<PlayerHistoryRawDto>?
 )
 
 data class PlayerHistoryRawDto(
-    val round: Int = 0, // رقم الجولة
+    val round: Int = 0,
     @SerializedName("opponent_team") val opponentTeam: Int = 0,
     @SerializedName("total_points") val totalPoints: Int = 0,
     @SerializedName("was_home") val wasHome: Boolean = true,

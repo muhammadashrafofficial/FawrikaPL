@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -48,7 +49,7 @@ class FplNotificationWorker(
     override suspend fun doWork(): Result {
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-        // تفعيل تتبع أسعار كل لاعبي الدوري افتراضياً (أو حسب إعداداتك)
+
         val allPricesAlertsEnabled = prefs.getBoolean("notify_all_prices_enabled", true)
 
         val watchedPlayerIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
@@ -71,7 +72,7 @@ class FplNotificationWorker(
             val repo = FplRepository(appContext)
             val cachedGwId = repo.getCachedBootstrap()?.third?.id
 
-            // 1. فحص هل توجد مباريات جارية الآن
+
             val hasLiveMatch = if (cachedGwId != null && cachedGwId > 0) {
                 try {
                     val fixtures = RetrofitClient.api.getFixtures(cachedGwId)
@@ -83,10 +84,10 @@ class FplNotificationWorker(
                 true
             }
 
-            // 2. فحص هل نحن الآن في نافذة تحديث الأسعار اليومية (01:25 - 02:15 UTC)
+
             val inPriceWindow = isPriceChangeWindowUtc()
 
-            // 3. خارج المباريات ونافذة الأسعار: نفحص الأسعار والإصابات كل ساعة
+
             val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
             val oneHourMs = 60 * 60 * 1000L
             val isDueForHourlySync = (System.currentTimeMillis() - lastFullSync) >= oneHourMs
@@ -95,13 +96,13 @@ class FplNotificationWorker(
                 return Result.success()
             }
 
-            // 4. سحب أحدث بيانات اللاعبين والأسعار من السيرفر
+
             val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
             prefs.edit().putLong("worker_last_full_sync_ms", System.currentTimeMillis()).apply()
 
             val currentGwId = freshGw?.id ?: cachedGwId ?: 1
 
-            // 5. جلب تشكيلة فريقك من الكاش المحلي
+
             val myTeamPlayerIds = if (myTeamAlertsEnabled && savedManagerId != null) {
                 val teamCacheKey = "cached_team_ids_${savedManagerId}_gw_$currentGwId"
                 val cachedSet = prefs.getStringSet(teamCacheKey, null)
@@ -111,7 +112,7 @@ class FplNotificationWorker(
                     val (_, picks) = FplNativeNetwork.fetchManagerAndPicks(savedManagerId, currentGwId)
                     val ids = picks.map { it.playerId }.toSet()
                     if (ids.isNotEmpty()) {
-                        prefs.edit().putStringSet(teamCacheKey, ids.map { it.toString() }.toSet()).apply()
+                        prefs.edit { putStringSet(teamCacheKey, ids.map { it.toString() }.toSet()) }
                     }
                     ids
                 }
@@ -119,7 +120,7 @@ class FplNotificationWorker(
                 emptySet()
             }
 
-            // 6. مقارنة الأسعار والأحداث وإرسال الإشعارات فوراً
+
             evaluateAndSendNotifications(
                 context = appContext,
                 freshPlayers = freshPlayers,
@@ -129,12 +130,12 @@ class FplNotificationWorker(
                 trackAllPlayersPrices = allPricesAlertsEnabled
             )
 
-            // 7. جدولة الفحص السريع القادم (كل 5 دقائق وقت المباريات أو وقت تحديث الأسعار)
+
             if (hasLiveMatch || inPriceWindow) {
                 FplNotificationHelper.scheduleNextFastCheck(appContext, delayMinutes = 5)
             }
 
-            // إعادة جدولة منبه الأسعار لليوم التالي
+
             FplNotificationHelper.scheduleDailyPriceWindowCheck(appContext)
 
             Result.success()
@@ -149,7 +150,7 @@ class FplNotificationWorker(
         val hour = utcCal.get(Calendar.HOUR_OF_DAY)
         val minute = utcCal.get(Calendar.MINUTE)
         val totalMinutes = hour * 60 + minute
-        // نافذة تحديث أسعار الفانتازي اليومية: من 01:25 إلى 02:15 بتوقيت UTC
+
         return totalMinutes in 85..135
     }
 }
@@ -176,7 +177,7 @@ object FplNotificationHelper {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        // فحص دوري كل 15 دقيقة (أقل مدة يسمح بها أندرويد لـ PeriodicWork)
+
         val request = PeriodicWorkRequestBuilder<FplNotificationWorker>(15, TimeUnit.MINUTES)
             .setConstraints(constraints)
             .build()
@@ -187,13 +188,10 @@ object FplNotificationHelper {
             request
         )
 
-        // ضبط قناص الأسعار اليومي تلقائياً
+
         scheduleDailyPriceWindowCheck(context)
     }
 
-    /**
-     * يضبط مهمة دقيقة تشتغل تلقائياً الساعة 01:31 UTC (وقت نزول الأسعار الجديدة مباشرة)
-     */
     fun scheduleDailyPriceWindowCheck(context: Context) {
         val nowUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val targetUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
@@ -293,7 +291,7 @@ fun evaluateAndSendNotifications(
     val snapPrefs = context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
     val priorityIds = myTeamIds + watchedIds + favoriteIds
 
-    // إذا كان تتبع كل الأسعار مفعلاً نفحص جميع اللاعبين، وإلا نكتفي باللاعبين المحددين
+
     val targetPlayers = if (trackAllPlayersPrices) {
         freshPlayers
     } else {
@@ -311,154 +309,190 @@ fun evaluateAndSendNotifications(
         ?.coerceAtLeast(35_000) ?: 50_000
 
     val todayDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())
-    val editor = snapPrefs.edit()
+    snapPrefs.edit {
 
-    targetPlayers.forEach { player ->
-        val key = "player_${player.id}"
-        val oldJsonStr = snapPrefs.getString(key, null)
+        targetPlayers.forEach { player ->
+            val key = "player_${player.id}"
+            val oldJsonStr = snapPrefs.getString(key, null)
 
-        val currentNews = player.news.trim()
-        val isInjuredNow = currentNews.isNotEmpty()
-        val isPriorityPlayer = player.id in priorityIds
-        val isPointsAndInjuryWatched = player.id in myTeamIds || player.id in watchedIds
+            val currentNews = player.news.trim()
+            val isInjuredNow = currentNews.isNotEmpty()
+            val isPriorityPlayer = player.id in priorityIds
+            val isPointsAndInjuryWatched = player.id in myTeamIds || player.id in watchedIds
 
-        val netTransfers = player.transfersInEvent - player.transfersOutEvent
-        val own = (player.ownership.toDoubleOrNull() ?: 1.0).coerceAtLeast(0.5)
-        val priceTargetPercent = if (netTransfers >= 0) {
-            val threshold = (maxNetRise * 0.62) + (own * 900.0)
-            ((netTransfers / threshold) * 100.0).coerceIn(0.0, 130.0)
-        } else {
-            val injuryFactor = if (player.status != "a" && isInjuredNow) 1.25 else 1.0
-            val threshold = ((maxNetFall * 0.52) + (own * 1_200.0)) * injuryFactor
-            ((netTransfers / threshold) * 100.0).coerceIn(-130.0, 0.0)
-        }
+            val netTransfers = player.transfersInEvent - player.transfersOutEvent
+            val own = (player.ownership.toDoubleOrNull() ?: 1.0).coerceAtLeast(0.5)
+            val priceTargetPercent = if (netTransfers >= 0) {
+                val threshold = (maxNetRise * 0.62) + (own * 900.0)
+                ((netTransfers / threshold) * 100.0).coerceIn(0.0, 130.0)
+            } else {
+                val injuryFactor = if (player.status != "a" && isInjuredNow) 1.25 else 1.0
+                val threshold = ((maxNetFall * 0.52) + (own * 1_200.0)) * injuryFactor
+                ((netTransfers / threshold) * 100.0).coerceIn(-130.0, 0.0)
+            }
 
-        var lastPriceAlertDate = ""
+            var lastPriceAlertDate = ""
 
-        // في أول مرة يُحفظ فيها اللاعب نحفظ سعره الحالي كمرجع بدون إرسال إشعارات قديمة
-        if (oldJsonStr != null) {
-            val oldObj = JSONObject(oldJsonStr)
-            val oldGoals = oldObj.optInt("goals", player.goalsScored)
-            val oldAssists = oldObj.optInt("assists", player.assists)
-            val oldBonus = oldObj.optInt("bonus", player.bonus)
-            val oldGwPts = oldObj.optInt("gwPts", player.gwPoints)
-            val oldNews = oldObj.optString("news", "")
-            val oldNowCost = oldObj.optInt("nowCost", player.nowCost)
-            lastPriceAlertDate = oldObj.optString("priceAlertDate", "")
-            val wasInjured = oldNews.isNotEmpty()
+            if (oldJsonStr != null) {
+                val oldObj = JSONObject(oldJsonStr)
+                val oldGoals = oldObj.optInt("goals", player.goalsScored)
+                val oldAssists = oldObj.optInt("assists", player.assists)
+                val oldBonus = oldObj.optInt("bonus", player.bonus)
+                val oldGwPts = oldObj.optInt("gwPts", player.gwPoints)
+                val oldNews = oldObj.optString("news", "")
+                val oldNowCost = oldObj.optInt("nowCost", player.nowCost)
+                lastPriceAlertDate = oldObj.optString("priceAlertDate", "")
+                val wasInjured = oldNews.isNotEmpty()
 
-            // 1. إشعار تغيّر السعر الفعلي (لجميع اللاعبين إذا كان مفعلاً أو للمراقبين)
-            if (player.nowCost != oldNowCost && oldNowCost > 0) {
-                val oldPrice = oldNowCost / 10.0
-                val newPrice = player.nowCost / 10.0
-                val diff = abs(newPrice - oldPrice)
-                val tag = if (player.id in myTeamIds) " (في تشكيلتك)" else ""
+                if (player.nowCost != oldNowCost && oldNowCost > 0) {
+                    val oldPrice = oldNowCost / 10.0
+                    val newPrice = player.nowCost / 10.0
+                    val diff = abs(newPrice - oldPrice)
+                    val tag = if (player.id in myTeamIds) " (في تشكيلتك)" else ""
 
-                if (player.nowCost > oldNowCost) {
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "📈 ارتفاع سعر ${player.name}$tag",
-                        message = "ارتفع سعر ${player.name} بمقدار +£${String.format(Locale.ENGLISH, "%.1f", diff)}m ليصبح £${String.format(Locale.ENGLISH, "%.1f", newPrice)}m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
-                        player = player
-                    )
-                } else {
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "📉 انخفاض سعر ${player.name}$tag",
-                        message = "انخفض سعر ${player.name} بمقدار -£${String.format(Locale.ENGLISH, "%.1f", diff)}m ليصبح £${String.format(Locale.ENGLISH, "%.1f", newPrice)}m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
-                        player = player
-                    )
+                    if (player.nowCost > oldNowCost) {
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "📈 ارتفاع سعر ${player.name}$tag",
+                            message = "ارتفع سعر ${player.name} بمقدار +£${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    diff
+                                )
+                            }m ليصبح £${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    newPrice
+                                )
+                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            player = player
+                        )
+                    } else {
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "📉 انخفاض سعر ${player.name}$tag",
+                            message = "انخفض سعر ${player.name} بمقدار -£${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    diff
+                                )
+                            }m ليصبح £${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    newPrice
+                                )
+                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            player = player
+                        )
+                    }
+                }
+
+
+                if (isPriorityPlayer && lastPriceAlertDate != todayDateKey) {
+                    if (priceTargetPercent >= 95.0) {
+                        val expectedPrice =
+                            String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) + 0.1)
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "🔥 ${player.name} على وشك الزيادة الليلة!",
+                            message = "وصل مؤشر ${player.name} إلى +${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.0f",
+                                    priceTargetPercent
+                                )
+                            }% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
+                            player = player
+                        )
+                        lastPriceAlertDate = todayDateKey
+                    } else if (priceTargetPercent <= -95.0) {
+                        val expectedPrice =
+                            String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) - 0.1)
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "⚠️ تحذير: سعر ${player.name} سينخفض الليلة!",
+                            message = "وصل مؤشر ${player.name} إلى ${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.0f",
+                                    priceTargetPercent
+                                )
+                            }% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
+                            player = player
+                        )
+                        lastPriceAlertDate = todayDateKey
+                    }
+                }
+
+                if (isPointsAndInjuryWatched) {
+                    if (wasInjured && !isInjuredNow) {
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "✅ اللاعب أصبح متاحاً: ${player.name}",
+                            message = "تعافى ${player.name} من الإصابة وأصبح جاهزاً للمشاركة (السعر: £${player.nowCost / 10.0}m)!",
+                            player = player
+                        )
+                    } else if (!wasInjured && isInjuredNow) {
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "⚠️ تنبيه إصابة / غياب: ${player.name}",
+                            message = "تحديث حالة ${player.name}: $currentNews",
+                            player = player
+                        )
+                    }
+
+                    if (player.goalsScored > oldGoals) {
+                        val diff = player.goalsScored - oldGoals
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "⚽ جوووول من لاعبك ${player.name}!",
+                            message = "سجل ${player.name} هدفاً جديداً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
+                            player = player
+                        )
+                    }
+                    if (player.assists > oldAssists) {
+                        val diff = player.assists - oldAssists
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "👟 أسيست من ${player.name}!",
+                            message = "صنع ${player.name} هدفاً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
+                            player = player
+                        )
+                    }
+                    if (player.bonus > oldBonus) {
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "⭐ نقاط بونص لـ ${player.name}!",
+                            message = "حصل ${player.name} على ${player.bonus} نقاط بونص! إجمالي نقاط الجولة: ${player.gwPoints} pts",
+                            player = player
+                        )
+                    } else if (player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
+                        val diff = player.gwPoints - oldGwPts
+                        FplNotificationHelper.sendNotification(
+                            context = context,
+                            title = "📈 زيادة نقاط لـ ${player.name}",
+                            message = "ارتفعت نقاط ${player.name} بمقدار +$diff لتصبح ${player.gwPoints} نقطة في هذه الجولة!",
+                            player = player
+                        )
+                    }
                 }
             }
 
-            // 2. تنبيهات التوقعات والأحداث الحية للاعبي فريقك والمفضلة فقط
-            if (isPriorityPlayer && lastPriceAlertDate != todayDateKey) {
-                if (priceTargetPercent >= 95.0) {
-                    val expectedPrice = String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) + 0.1)
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "🔥 ${player.name} على وشك الزيادة الليلة!",
-                        message = "وصل مؤشر ${player.name} إلى +${String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)}% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
-                        player = player
-                    )
-                    lastPriceAlertDate = todayDateKey
-                } else if (priceTargetPercent <= -95.0) {
-                    val expectedPrice = String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) - 0.1)
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "⚠️ تحذير: سعر ${player.name} سينخفض الليلة!",
-                        message = "وصل مؤشر ${player.name} إلى ${String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)}% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
-                        player = player
-                    )
-                    lastPriceAlertDate = todayDateKey
-                }
+            val newSnapshot = JSONObject().apply {
+                put("goals", player.goalsScored)
+                put("assists", player.assists)
+                put("bonus", player.bonus)
+                put("gwPts", player.gwPoints)
+                put("news", currentNews)
+                put("nowCost", player.nowCost)
+                put("priceAlertDate", lastPriceAlertDate)
             }
-
-            if (isPointsAndInjuryWatched) {
-                if (wasInjured && !isInjuredNow) {
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "✅ اللاعب أصبح متاحاً: ${player.name}",
-                        message = "تعافى ${player.name} من الإصابة وأصبح جاهزاً للمشاركة (السعر: £${player.nowCost / 10.0}m)!",
-                        player = player
-                    )
-                } else if (!wasInjured && isInjuredNow) {
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "⚠️ تنبيه إصابة / غياب: ${player.name}",
-                        message = "تحديث حالة ${player.name}: $currentNews",
-                        player = player
-                    )
-                }
-
-                if (player.goalsScored > oldGoals) {
-                    val diff = player.goalsScored - oldGoals
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "⚽ جوووول من لاعبك ${player.name}!",
-                        message = "سجل ${player.name} هدفاً جديداً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
-                        player = player
-                    )
-                }
-                if (player.assists > oldAssists) {
-                    val diff = player.assists - oldAssists
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "👟 أسيست من ${player.name}!",
-                        message = "صنع ${player.name} هدفاً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
-                        player = player
-                    )
-                }
-                if (player.bonus > oldBonus) {
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "⭐ نقاط بونص لـ ${player.name}!",
-                        message = "حصل ${player.name} على ${player.bonus} نقاط بونص! إجمالي نقاط الجولة: ${player.gwPoints} pts",
-                        player = player
-                    )
-                } else if (player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
-                    val diff = player.gwPoints - oldGwPts
-                    FplNotificationHelper.sendNotification(
-                        context = context,
-                        title = "📈 زيادة نقاط لـ ${player.name}",
-                        message = "ارتفعت نقاط ${player.name} بمقدار +$diff لتصبح ${player.gwPoints} نقطة في هذه الجولة!",
-                        player = player
-                    )
-                }
-            }
+            putString(key, newSnapshot.toString())
         }
 
-        val newSnapshot = JSONObject().apply {
-            put("goals", player.goalsScored)
-            put("assists", player.assists)
-            put("bonus", player.bonus)
-            put("gwPts", player.gwPoints)
-            put("news", currentNews)
-            put("nowCost", player.nowCost)
-            put("priceAlertDate", lastPriceAlertDate)
-        }
-        editor.putString(key, newSnapshot.toString())
     }
-
-    editor.apply()
 }

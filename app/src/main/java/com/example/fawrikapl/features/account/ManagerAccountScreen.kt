@@ -533,11 +533,6 @@ fun ThemeSelectorCard() {
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
                             )
-                            Text(
-                                text = mode.subtitleAr,
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 11.sp
-                            )
                         }
                     }
 

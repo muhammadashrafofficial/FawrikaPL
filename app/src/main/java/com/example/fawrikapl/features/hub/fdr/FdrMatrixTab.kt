@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.hub
+package com.example.fawrikapl.features.hub.fdr
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background

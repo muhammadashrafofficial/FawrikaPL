@@ -43,13 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -67,7 +62,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-// اجعلها true قبل الرفع على Google Play لاستخدام التيشيرتات النظيفة الخالية من حقوق الملكية
 const val USE_SAFE_KITS = true
 
 internal enum class KitPattern {
@@ -91,41 +85,41 @@ internal fun resolveClubKitSpec(
     if (isGoalkeeper) {
         return when {
             teamCode in listOf(3, 14, 36, 94, 40) || teamShort.uppercase() in listOf("ARS", "LIV", "BHA", "BRE", "IPS") ->
-                ClubKitSpec(Color(0xFF10B981), Color(0xFF064E3B), KitPattern.SOLID) // أخضر زمردي
+                ClubKitSpec(Color(0xFF10B981), Color(0xFF064E3B), KitPattern.SOLID)
 
             teamCode in listOf(43, 8, 11, 13, 2) || teamShort.uppercase() in listOf("MCI", "CHE", "EVE", "LEI", "LEE") ->
-                ClubKitSpec(Color(0xFFF97316), Color(0xFF7C2D12), KitPattern.SOLID) // برتقالي
+                ClubKitSpec(Color(0xFFF97316), Color(0xFF7C2D12), KitPattern.SOLID)
 
             teamCode in listOf(4, 1, 17, 96, 20) || teamShort.uppercase() in listOf("NEW", "MUN", "NFO", "COV", "SOU") ->
-                ClubKitSpec(Color(0xFFFACC15), Color(0xFF713F12), KitPattern.SOLID) // أصفر ذهبي
+                ClubKitSpec(Color(0xFFFACC15), Color(0xFF713F12), KitPattern.SOLID)
 
             teamCode in listOf(6, 7, 31, 90) || teamShort.uppercase() in listOf("TOT", "AVL", "CRY", "BUR") ->
-                ClubKitSpec(Color(0xFF0EA5E9), Color(0xFF0C4A6E), KitPattern.SOLID) // أزرق سماوي
+                ClubKitSpec(Color(0xFF0EA5E9), Color(0xFF0C4A6E), KitPattern.SOLID)
 
             else ->
-                ClubKitSpec(Color(0xFFA855F7), Color(0xFF4C1D95), KitPattern.SOLID) // بنفسجي لباقي الحراس
+                ClubKitSpec(Color(0xFFA855F7), Color(0xFF4C1D95), KitPattern.SOLID)
         }
     }
     return when (teamCode) {
-        3 -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES) // Arsenal
-        7 -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES) // Aston Villa
-        91 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES) // Bournemouth
-        94 -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES) // Brentford
-        36 -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES) // Brighton
-        8 -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID) // Chelsea
-        31 -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES) // Crystal Palace
-        11 -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID) // Everton
-        54 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES) // Fulham
-        14 -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID) // Liverpool
-        43 -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID) // Man City
-        1 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID) // Man Utd
-        4 -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES) // Newcastle
-        17 -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID) // Nottm Forest
-        111 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFEB172B), KitPattern.STRIPES) // Sunderland
-        6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257)) // Spurs
-        96 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID) // Coventry
-        2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES) // Leeds
-        88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES) // Hull
+        3 -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
+        7 -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES)
+        91 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES)
+        94 -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES)
+        36 -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES)
+        8 -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID)
+        31 -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES)
+        11 -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID)
+        54 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES)
+        14 -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID)
+        43 -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID)
+        1 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID)
+        4 -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES)
+        17 -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID)
+        111 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFEB172B), KitPattern.STRIPES)
+        6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
+        96 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID)
+        2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES)
+        88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
         else -> when (teamShort.uppercase()) {
             "ARS" -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
             "AVL" -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES)
@@ -145,7 +139,7 @@ internal fun resolveClubKitSpec(
             "SUN" -> ClubKitSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), KitPattern.STRIPES)
             "TOT" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
             "COV" -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES) // Hull
+            "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
 // Coventry
          else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
         }
@@ -184,12 +178,12 @@ fun SafeVectorKitIcon(
         val w = size.width
         val h = size.height
 
-        // 1. رسم صورة القماش الـ 3D الرمادية كقاعدة أساسية
+
         with(kitPainter) {
             draw(size = size)
         }
 
-        // 2. دمج ألوان ونقشة كل نادي فوق ثنيات القماش بدون التأثير على الخلفية الشفافة
+
         when (spec.pattern) {
             KitPattern.SOLID -> {
                 drawRect(

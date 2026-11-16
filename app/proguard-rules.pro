@@ -12,7 +12,7 @@
 # 2. حماية موديلات البيانات واستجابات الشبكة وكلاسات الكاش
 -keep class com.example.fawrikapl.core.model.** { *; }
 -keep class com.example.fawrikapl.core.network.** { *; }
--keep class com.example.fawrikapl.core.database.** { *; }
+-keep class com.example.fawrikapl.core.data.** { *; }
 -keep class com.example.fawrikapl.MainActivityKt** { *; }
 
 # 3. حماية Retrofit و Gson

@@ -1,6 +1,7 @@
-package com.example.fawrikapl.features.leagues
+package com.example.fawrikapl.features.hub.leagues
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
+import kotlin.math.abs
 
 data class FplMonthPhase(val phaseId: Int, val nameAr: String)
 
@@ -158,7 +160,7 @@ fun LeaguesScreen(
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = FplSurface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
+                border = BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -452,7 +454,7 @@ fun LeaguesScreen(
                     Surface(
                         color = FplSurface,
                         shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
                     ) {
                         Text(
                             text = "${managerInfo.classicLeagues.size} league",
@@ -583,7 +585,7 @@ fun LeagueCardItem(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "${kotlin.math.abs(rankDiff)}",
+                                text = "${abs(rankDiff)}",
                                 color = indicatorColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -657,7 +659,7 @@ fun StandingRowItem(
                     )
                     if (rankDiff != 0) {
                         Text(
-                            text = if (rankDiff > 0) "▲$rankDiff" else "▼${kotlin.math.abs(rankDiff)}",
+                            text = if (rankDiff > 0) "▲$rankDiff" else "▼${abs(rankDiff)}",
                             color = rankColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold

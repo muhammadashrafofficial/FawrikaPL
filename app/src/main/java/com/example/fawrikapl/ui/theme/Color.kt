@@ -5,7 +5,6 @@ import com.example.fawrikapl.core.designsystem.AppThemeMode
 import com.example.fawrikapl.core.designsystem.ThemeState
 
 
-
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)
 val Pink80 = Color(0xFFEFB8C8)

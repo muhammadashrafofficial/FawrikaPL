@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.example.fawrikapl.core.database.FplRepository
+import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
@@ -57,7 +57,7 @@ import com.example.fawrikapl.features.boards.BoardsScreen
 import com.example.fawrikapl.features.draft.PitchDraftScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.hub.HubScreen
-import com.example.fawrikapl.features.leagues.ManagerSquadBottomSheet
+import com.example.fawrikapl.features.hub.leagues.ManagerSquadBottomSheet
 import com.example.fawrikapl.features.market.MarketScreen
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg

@@ -19,7 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.fawrikapl.R
-import com.example.fawrikapl.core.database.FplRepository
+import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.network.FplNativeNetwork

@@ -1,4 +1,4 @@
-package com.example.fawrikapl.core.database
+package com.example.fawrikapl.core.data
 
 import android.content.Context
 import com.example.fawrikapl.core.model.GameweekDto

@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.leagues
+package com.example.fawrikapl.features.hub.leagues
 
 import android.content.Context
 import androidx.compose.foundation.background

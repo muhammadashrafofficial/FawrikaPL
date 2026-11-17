@@ -521,6 +521,7 @@ fun FplMainScreen() {
                             )
                         }
 
+
                         NavTab.LOGIN -> {
                             ManagerAccountScreen(
                                 savedManagerId = savedManagerId,

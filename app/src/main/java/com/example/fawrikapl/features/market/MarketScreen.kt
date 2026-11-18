@@ -407,7 +407,7 @@ fun MarketScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 110.dp)
+            contentPadding = PaddingValues(bottom = bottomBarContentPadding())
         ) {
             items(filteredPlayers, key = { it.id }) { player ->
                 val team = teamsMap[player.teamId]
@@ -716,7 +716,7 @@ private fun ComparePlayerHeaderSlot(
             Text(
                 text = "Tap to change",
                 color = accentColor,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold
             )
         } else {
@@ -875,7 +875,7 @@ fun TeamBadgeIcon(
             Text(
                 text = teamShort.take(3),
                 color = FplCyan,
-                fontSize = 7.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         }

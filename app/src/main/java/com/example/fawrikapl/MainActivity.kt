@@ -74,6 +74,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.core.content.edit
+import com.example.fawrikapl.core.designsystem.FplDimens
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -627,7 +628,7 @@ fun FplMainScreen() {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = FplDimens.BottomBarMargin)
         )
         // --- Dialogs & Bottom Sheets ---
         selectedPlayerForSheet?.let { player ->

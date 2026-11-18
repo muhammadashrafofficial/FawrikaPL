@@ -120,18 +120,8 @@ fun PitchDraftScreen(
     val playersById = remember(players) { players.associateBy { it.id } }
 
     var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
-    // 15 خانة للاعبين
-    val slotPlayerIds = remember {
-        mutableStateListOf<Int?>().apply {
-            val saved = prefs.getString("draft_slots_v2", null)
-            if (!saved.isNullOrBlank()) {
-                val parts = saved.split(",")
-                for (i in 0 until 15) add(parts.getOrNull(i)?.toIntOrNull())
-            } else {
-                repeat(15) { add(null) }
-            }
-        }
-    }
+    // أسماء اللاعبين المحفوظة: بنقارنها عند التحميل لأن IDs اللاعبين بتتغير كل موسم
+    val savedNames = remember { prefs.getString("draft_names_v1", null)?.split("|") }
 
     val slotPositions = remember {
         mutableStateListOf<Int>().apply {
@@ -143,6 +133,28 @@ fun PitchDraftScreen(
                 }
             } else {
                 addAll(DEFAULT_SLOT_POSITIONS)
+            }
+        }
+    }
+
+    // 15 خانة للاعبين (مع التحقق من أن اللاعب المحفوظ لسه نفس اللاعب ونفس المركز)
+    val slotPlayerIds = remember {
+        mutableStateListOf<Int?>().apply {
+            val saved = prefs.getString("draft_slots_v2", null)
+            if (!saved.isNullOrBlank()) {
+                val parts = saved.split(",")
+                for (i in 0 until 15) {
+                    val id = parts.getOrNull(i)?.toIntOrNull()
+                    val p = id?.let { playersById[it] }
+                    val nameOk = savedNames == null ||
+                            savedNames.getOrNull(i).isNullOrBlank() ||
+                            savedNames[i] == p?.name
+                    val valid = players.isEmpty() ||
+                            (p != null && p.position == slotPositions[i] && nameOk)
+                    add(if (valid) id else null)
+                }
+            } else {
+                repeat(15) { add(null) }
             }
         }
     }
@@ -181,6 +193,31 @@ fun PitchDraftScreen(
     val missingBenchCount = (11..14).count { slotPlayerIds[it] == null }
     val isTeamCompletelyEmpty = allSelectedPlayers.isEmpty()
 
+    fun persistDraft() {
+        prefs.edit()
+            .putString("draft_slots_v2", slotPlayerIds.joinToString(",") { it?.toString() ?: "" })
+            .putString("draft_positions_v2", slotPositions.joinToString(","))
+            .putString(
+                "draft_names_v1",
+                slotPlayerIds.joinToString("|") { id -> id?.let { playersById[it]?.name } ?: "" }
+            )
+            .putInt("draft_captain", captainId ?: -1)
+            .putInt("draft_vice", viceCaptainId ?: -1)
+            .putInt("draft_target_gw", targetGwId)
+            .apply()
+    }
+
+    // حفظ تلقائي لأي تقدم (حتى لو التشكيلة لسه ناقصة) بدل حبس المستخدم في الشاشة
+    LaunchedEffect(
+        slotPlayerIds.toList(),
+        slotPositions.toList(),
+        captainId,
+        viceCaptainId,
+        targetGwId
+    ) {
+        if (players.isNotEmpty()) persistDraft()
+    }
+
     fun getValidationErrors(): List<String> {
         val errors = mutableListOf<String>()
         if (missingPitchCount > 0) {
@@ -209,7 +246,8 @@ fun PitchDraftScreen(
     val currentErrors = getValidationErrors()
     val isSquadComplete = !isTeamCompletelyEmpty && currentErrors.isEmpty()
 
-    val shouldLockExit = !isTeamCompletelyEmpty && (currentErrors.isNotEmpty() || hasUnsavedChanges)
+    // لم يعد هناك قفل للخروج: التقدم بيتحفظ تلقائياً، والتحقق الكامل يحصل عند زر Save Team
+    val shouldLockExit = false
 
     val lockReasonMessage = remember(currentErrors, hasUnsavedChanges, isTeamCompletelyEmpty) {
         when {
@@ -239,14 +277,7 @@ fun PitchDraftScreen(
             return
         }
 
-        prefs.edit()
-            .putString("draft_slots_v2", slotPlayerIds.joinToString(",") { it?.toString() ?: "" })
-            .putString("draft_positions_v2", slotPositions.joinToString(","))
-            .putInt("draft_captain", captainId ?: -1)
-            .putInt("draft_vice", viceCaptainId ?: -1)
-            .putInt("draft_target_gw", targetGwId)
-            .apply()
-
+        persistDraft()
         hasUnsavedChanges = false
         Toast.makeText(context, "Saved Squad GW$targetGwId!", Toast.LENGTH_SHORT).show()
     }
@@ -1609,4 +1640,5 @@ private fun DraftStatColumn(
         )
     }
 }
+
 

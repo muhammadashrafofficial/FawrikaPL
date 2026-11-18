@@ -94,7 +94,7 @@ fun ManagerAccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 110.dp, top = 8.dp),
+        contentPadding = PaddingValues(bottom = bottomBarContentPadding(), top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 1. Manager ID Card

@@ -149,7 +149,7 @@ fun BoardsScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = bottomBarContentPadding()),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -509,7 +509,7 @@ private fun BoardDetailView(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 110.dp)
+                contentPadding = PaddingValues(bottom = bottomBarContentPadding())
             ) {
                 items(boardPlayers, key = { it.id }) { player ->
                     val team = teamsMap[player.teamId]

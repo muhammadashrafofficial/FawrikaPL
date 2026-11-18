@@ -445,7 +445,7 @@ fun ActiveChipPitchBadge(
             text = labelText,
             color = Color.White.copy(alpha = 0.8f),
             fontWeight = FontWeight.Bold,
-            fontSize = 8.sp
+            fontSize = 10.sp
         )
     }
 }
@@ -530,7 +530,7 @@ fun PitchPlayerNode(
                     Text(
                         text = badge,
                         color = Color.White,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         lineHeight = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,

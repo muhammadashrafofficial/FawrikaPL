@@ -62,7 +62,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-const val USE_SAFE_KITS = false
+const val USE_SAFE_KITS = true
 
 internal enum class KitPattern {
     SOLID,
@@ -596,7 +596,7 @@ fun PlayerDetailDialog(
 @Composable
 fun MiniStatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
+        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
         Text(text = value, color = FplCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }

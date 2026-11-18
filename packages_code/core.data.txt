@@ -5,19 +5,21 @@ package com.example.fawrikapl.core.data
 
 import android.content.Context
 import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 private data class SlimBootstrapCache(
-    val players: List<PlayerDto>,
-    val teams: List<TeamDto>,
-    val currentGw: GameweekDto?
+    @SerializedName("players") val players: List<PlayerDto>,
+    @SerializedName("teams") val teams: List<TeamDto>,
+    @SerializedName("currentGw") val currentGw: GameweekDto?
 )
 
 class FplRepository(private val context: Context) {
@@ -82,8 +84,14 @@ class FplRepository(private val context: Context) {
                     teams = response.teams,
                     currentGw = currentGw
                 )
-                cacheFile.bufferedWriter().use { writer ->
+                // كتابة آمنة: ملف مؤقت ثم rename حتى لا يقرأ التطبيق ملفاً نصف مكتوب
+                val tmpFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+                tmpFile.bufferedWriter().use { writer ->
                     gson.toJson(slim, writer)
+                }
+                if (!tmpFile.renameTo(cacheFile)) {
+                    cacheFile.delete()
+                    tmpFile.renameTo(cacheFile)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -92,21 +100,35 @@ class FplRepository(private val context: Context) {
             // بعد جلب freshPlayers بنجاح للواجهة:
             if (runNotificationCheck) {
                 val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-                val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", true)
+                val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
                 val watchedIds =
                     (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
                         .mapNotNull { it.toIntOrNull() }.toSet()
                 val favIds = (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
                     .mapNotNull { it.toIntOrNull() }.toSet()
 
-                evaluateAndSendNotifications(
-                    context = context,
-                    freshPlayers = sortedPlayers,
-                    myTeamIds = emptySet(),
-                    watchedIds = watchedIds,
-                    favoriteIds = favIds,
-                    trackAllPlayersPrices = allPricesEnabled
-                )
+                val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
+                val savedManagerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
+                val myTeamIds: Set<Int> =
+                    if (myTeamAlertsEnabled && savedManagerId != null) {
+                        val key = "cached_team_ids_${savedManagerId}_gw_${currentGw?.id ?: 1}"
+                        (prefs.getStringSet(key, null) ?: emptySet())
+                            .mapNotNull { it.toIntOrNull() }.toSet()
+                    } else emptySet()
+
+                // لو إشعارات الفريق مفعلة ومعرفناش لاعبين الفريق بعد، نسيب الـ snapshot للـ Worker
+                // عشان ما نستهلكش تغييرات (أهداف/أسيست) من غير ما نبعت إشعار.
+                val canEvaluate = !(myTeamAlertsEnabled && myTeamIds.isEmpty())
+                if (canEvaluate) {
+                    evaluateAndSendNotifications(
+                        context = context,
+                        freshPlayers = sortedPlayers,
+                        myTeamIds = myTeamIds,
+                        watchedIds = watchedIds,
+                        favoriteIds = favIds,
+                        trackAllPlayersPrices = allPricesEnabled
+                    )
+                }
             }
 
             val result = Triple(sortedPlayers, teamsMap, currentGw)
@@ -116,4 +138,17 @@ class FplRepository(private val context: Context) {
 
         }
 }
+
+/** يخزّن IDs لاعبي الفريق لجولة معينة ليستخدمها الـ Worker والـ Repository في إشعارات الفريق. */
+fun cacheMyTeamIds(context: Context, managerId: Int, gwId: Int, picks: List<PickDto>) {
+    if (picks.isEmpty()) return
+    context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+        .edit()
+        .putStringSet(
+            "cached_team_ids_${managerId}_gw_$gwId",
+            picks.map { it.playerId.toString() }.toSet()
+        )
+        .apply()
+}
+
 

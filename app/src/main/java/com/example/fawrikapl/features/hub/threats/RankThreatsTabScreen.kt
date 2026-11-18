@@ -239,7 +239,7 @@ private data class MyThreatContext(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 110.dp),
+                contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(threatPlayers, key = { _, p -> p.id }) { index, player ->
@@ -360,7 +360,7 @@ private fun RankThreatPlayerCard(
                             Text(
                                 text = threatLabel,
                                 color = accentColor,
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -425,7 +425,7 @@ private fun RankThreatPlayerCard(
                 Text(
                     text = "Loss: -${String.format("%.1f", rankPainPoints)} P",
                     color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Box(
@@ -443,7 +443,7 @@ private fun RankThreatPlayerCard(
                         else
                             "0 ranks",
                         color = if (estimatedPlacesLost > 0) FplPink else Color.White.copy(alpha = 0.5f),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -524,7 +524,7 @@ private fun FallbackClubShirt(teamShortName: String) {
         Text(
             text = teamShortName.take(3),
             color = Color.White,
-            fontSize = 7.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }

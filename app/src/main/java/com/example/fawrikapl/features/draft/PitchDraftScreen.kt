@@ -356,7 +356,7 @@ fun PitchDraftScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 110.dp)
+            .padding(bottom = bottomBarContentPadding())
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1121,7 +1121,7 @@ private fun DraftPlayerStatsWithFdrDialog(
                                 Text(
                                     text = "GW${fix.event}",
                                     color = fdrTextCol.copy(alpha = 0.75f),
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
@@ -1305,7 +1305,7 @@ private fun DraftPitchNode(
                     Text(
                         text = "+ Add",
                         color = FplPurple.copy(alpha = 0.7f),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1352,7 +1352,7 @@ private fun DraftPitchNode(
                         Text(
                             text = badge,
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             lineHeight = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,

@@ -45,13 +45,14 @@ import com.example.fawrikapl.ui.theme.FplPurple
 enum class NavTab(
     val title: String,
     val icon: ImageVector,
-    val showInBottomBar: Boolean = true
+    val showInBottomBar: Boolean = true,
+    val shortLabel: String = title
 ) {
     HOME("Home", Icons.Default.Home),
     HUB("Hub", Icons.Default.BarChart),
     BOARDS("Boards", Icons.Default.Folder),
 
-    PITCH("Ard El Mal3ab", Icons.Default.SportsSoccer),
+    PITCH("3la nejela", Icons.Default.SportsSoccer),
     LOGIN("Account", Icons.Default.Person),
     MARKET("Players", Icons.Default.Search, showInBottomBar = false),
 }
@@ -118,7 +119,7 @@ fun FloatingTranslucentBottomBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(65.dp),
+            .height(FplDimens.BottomBarHeight),
         shape = RoundedCornerShape(20.dp),
         color = FplPurple,
         tonalElevation = 12.dp,
@@ -141,15 +142,22 @@ fun FloatingTranslucentBottomBar(
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (isSelected) Color.White.copy(alpha = 0.11f) else Color.Transparent)
                             .clickable(role = Role.Tab) { onTabSelected(tab) }
-                            .padding(horizontal = 6.5.dp, vertical = 2.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = tab.title,
+                            contentDescription = null, // النص تحته بيقوم بالوصف
                             tint = contentColor,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = tab.shortLabel,
+                            color = contentColor,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
                 }

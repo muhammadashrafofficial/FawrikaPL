@@ -136,7 +136,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 100.dp)
+            .padding(bottom = bottomBarContentPadding())
     ) {
         if (managerInfo != null) {
             Row(
@@ -314,7 +314,7 @@ fun SquadsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 110.dp)
+            .padding(bottom = bottomBarContentPadding())
     ) {
         // شريط عنوان الصفحة مع زر الرجوع
         Row(
@@ -628,7 +628,7 @@ private fun TimeUnitPill(
         Text(
             text = unit,
             color = Color.White.copy(alpha = 0.5f),
-            fontSize = 8.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -786,7 +786,7 @@ fun CaptainRadarCard(
                                     text = "#${index + 1}",
                                     color = FplPurple,
                                     lineHeight = 9.sp,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     style = TextStyle(
                                         platformStyle = PlatformTextStyle(
@@ -909,7 +909,7 @@ fun GameweekBanner(
                     Text(
                         text = "View Pitch",
                         color = FplGreen,
-                        fontSize = 9.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Icon(

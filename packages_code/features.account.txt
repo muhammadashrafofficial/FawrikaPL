@@ -82,6 +82,8 @@ fun ManagerAccountScreen(
     onClearManager: () -> Unit,
     myTeamNotificationsEnabled: Boolean = false,
     onToggleMyTeamNotifications: () -> Unit = {},
+    priceAlertsEnabled: Boolean = false,
+    onTogglePriceAlerts: () -> Unit = {},
     onGoToMyTeamPitch: () -> Unit,
 ) {
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
@@ -369,6 +371,47 @@ fun ManagerAccountScreen(
             }
         }
 
+        // 2b. Price alerts (ملخص يومي لتغيرات أسعار كل اللاعبين)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (priceAlertsEnabled) FplCyan.copy(alpha = 0.15f) else FplSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (priceAlertsEnabled) FplCyan else Color.White.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .clickable { onTogglePriceAlerts() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (priceAlertsEnabled) "Price Alerts: ON 💰" else "Enable Price Change Alerts",
+                        color = if (priceAlertsEnabled) FplCyan else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "One summary of all price rises & falls. Your squad, favorites & watched players always alert individually.",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = priceAlertsEnabled,
+                    onCheckedChange = { onTogglePriceAlerts() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = FplPurple,
+                        checkedTrackColor = FplCyan
+                    )
+                )
+            }
+        }
+
         // 4. كارت اختيار مظهر التطبيق (App Theme) <-- تمت إضافته هنا داخل الـ LazyColumn
         item {
             ThemeSelectorCard()
@@ -554,4 +597,5 @@ fun ThemeSelectorCard() {
         }
     }
 }
+
 

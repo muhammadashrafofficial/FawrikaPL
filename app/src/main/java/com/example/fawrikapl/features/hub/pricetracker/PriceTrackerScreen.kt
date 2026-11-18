@@ -403,7 +403,7 @@ fun PriceTrackerScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 110.dp),
+                    contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(predictedItems, key = { it.player.id }) { item ->
@@ -430,7 +430,7 @@ fun PriceTrackerScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 110.dp),
+                    contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(officialChangesList, key = { it.id }) { player ->
@@ -523,7 +523,7 @@ private fun LivePredictorCard(
                                 Text(
                                     text = statusBadgeText,
                                     color = accentColor,
-                                    fontSize = 8.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
@@ -663,7 +663,7 @@ private fun OfficialPriceChangeCard(
                     Text(
                         text = "GW Change",
                         color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 9.sp
+                        fontSize = 10.sp
                     )
                 }
 

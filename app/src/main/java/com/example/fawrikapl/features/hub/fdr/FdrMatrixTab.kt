@@ -97,7 +97,7 @@ private fun FdrTeamRow(
                 Text(
                     text = "Avg: ${String.format("%.1f", rowData.averageDifficulty)}",
                     color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -156,7 +156,7 @@ private fun FdrTeamRow(
                             text = if (fixturesInGw.size > 1) "DGW (${fixturesInGw.size})"
                             else if (primaryFix.isHome) "(H)" else "(A)",
                             color = txtColor.copy(alpha = 0.85f),
-                            fontSize = 8.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -200,7 +200,7 @@ fun ClubCrestBadge(
         Text(
             text = teamShortName.take(3),
             color = Color.White,
-            fontSize = 7.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }

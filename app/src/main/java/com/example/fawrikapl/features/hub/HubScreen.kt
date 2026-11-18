@@ -371,7 +371,7 @@ private fun FdrMatrixSection(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 110.dp),
+                contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(teamSchedules, key = { it.team.id }) { row ->
@@ -428,7 +428,7 @@ private fun FdrTeamScheduleRow(
                         row.avgDifficulty >= 3.6 -> FplPink
                         else -> Color.White.copy(alpha = 0.55f)
                     },
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -459,7 +459,7 @@ private fun FdrTeamScheduleRow(
                             Text(
                                 text = "BGW",
                                 color = Color.White.copy(alpha = 0.35f),
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -559,7 +559,7 @@ private fun FallbackClubShield(teamShortName: String) {
         Text(
             text = teamShortName.take(3),
             color = Color.White,
-            fontSize = 7.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }

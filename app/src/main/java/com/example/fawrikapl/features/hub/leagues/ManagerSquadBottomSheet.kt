@@ -279,7 +279,7 @@ fun ManagerSquadBottomSheet(
                         Text(
                             text = "GW PTS",
                             color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -520,7 +520,7 @@ private fun RivalBenchSection(
                     Text(
                         text = subLabel,
                         color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(3.dp))
@@ -552,7 +552,7 @@ private fun RivalBenchSection(
                         Text(
                             text = "${player.gwPoints} pts",
                             color = ptsTextColor,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -814,7 +814,7 @@ private fun DifferentialColumn(
             Text(
                 text = subTitle,
                 color = Color.White.copy(alpha = 0.7f),
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -857,7 +857,7 @@ private fun DifferentialColumn(
                                 Text(
                                     text = "(C)",
                                     color = FplGreen,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             } else if (isBench) {
@@ -865,7 +865,7 @@ private fun DifferentialColumn(
                                 Text(
                                     text = "BENCH",
                                     color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 8.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -873,7 +873,7 @@ private fun DifferentialColumn(
                         Text(
                             text = "${team?.shortName ?: ""} • ${p.positionName}",
                             color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 9.sp
+                            fontSize = 10.sp
                         )
                     }
                     Text(

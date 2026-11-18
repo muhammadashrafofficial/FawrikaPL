@@ -37,6 +37,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.fawrikapl.core.data.FplRepository
+import com.example.fawrikapl.core.data.cacheMyTeamIds
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
@@ -88,6 +92,7 @@ import com.example.fawrikapl.ui.theme.FplSurface
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.core.content.edit
 
@@ -96,8 +101,9 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
 
-        FplNotificationHelper.schedulePeriodicChecks(this)
         enableEdgeToEdge()
+        // تحميل الثيم قبل أول frame لتفادي الوميض (الجدولة تتم في FawrikaApp.onCreate)
+        ThemeState.init(applicationContext)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -117,10 +123,6 @@ class MainActivity : ComponentActivity() {
 fun FplMainScreen() {
 
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        ThemeState.init(context)
-
-    }
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
@@ -139,14 +141,14 @@ fun FplMainScreen() {
     var pitchLockMessage by remember { mutableStateOf<String?>(null) }
 
     var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
-    var showHomeSquadsPage by remember { mutableStateOf(false) }
+    var showHomeSquadsPage by rememberSaveable { mutableStateOf(false) }
 
     var allUpcomingFixtures by remember {
         mutableStateOf<List<FixtureDto>>(emptyList())
     }
 
     // --- Navigation & UI State ---
-    var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
     var selectedExternalManagerId by remember { mutableStateOf<Int?>(null) }
 
@@ -256,6 +258,23 @@ fun FplMainScreen() {
         mutableStateOf(prefs.getBoolean("notify_my_team_enabled", false))
     }
 
+    var allPricesNotificationsEnabled by remember {
+        mutableStateOf(prefs.getBoolean("notify_all_prices_enabled", false))
+    }
+
+    fun toggleAllPricesNotifications() {
+        ensureNotificationPermission()
+        val newState = !allPricesNotificationsEnabled
+        allPricesNotificationsEnabled = newState
+        prefs.edit { putBoolean("notify_all_prices_enabled", newState) }
+        if (newState) {
+            FplNotificationHelper.schedulePeriodicChecks(context)
+            Toast.makeText(context, "تم تفعيل ملخص تغيرات الأسعار 💰", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "تم إيقاف ملخص تغيرات الأسعار", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun toggleWatchPlayer(player: PlayerDto) {
         ensureNotificationPermission()
         val isAdding = !watchedPlayerIds.contains(player.id)
@@ -264,12 +283,16 @@ fun FplMainScreen() {
         prefs.edit { putStringSet("watched_player_ids", updated.map { it.toString() }.toSet()) }
 
         if (isAdding) {
-            evaluateAndSendNotifications(
-                context = context,
-                freshPlayers = players,
-                myTeamIds = emptySet(),
-                watchedIds = setOf(player.id)
-            )
+            val snapshotPlayers = players
+            scope.launch(Dispatchers.Default) {
+                evaluateAndSendNotifications(
+                    context = context,
+                    freshPlayers = snapshotPlayers,
+                    myTeamIds = emptySet(),
+                    watchedIds = setOf(player.id),
+                    trackAllPlayersPrices = false
+                )
+            }
             FplNotificationHelper.schedulePeriodicChecks(context)
             val msg = if (player.news.isNotBlank()) {
                 "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
@@ -289,12 +312,21 @@ fun FplMainScreen() {
         prefs.edit { putBoolean("notify_my_team_enabled", newState) }
 
         if (newState) {
-            evaluateAndSendNotifications(
-                context = context,
-                freshPlayers = players,
-                myTeamIds = managerPicks.map { it.playerId }.toSet(),
-                watchedIds = watchedPlayerIds
-            )
+            val snapshotPlayers = players
+            val teamIds = managerPicks.map { it.playerId }.toSet()
+            val watchedSnapshot = watchedPlayerIds
+            managerInfo?.let { mgr ->
+                cacheMyTeamIds(context, mgr.id, currentGw?.id ?: 1, managerPicks)
+            }
+            scope.launch(Dispatchers.Default) {
+                evaluateAndSendNotifications(
+                    context = context,
+                    freshPlayers = snapshotPlayers,
+                    myTeamIds = teamIds,
+                    watchedIds = watchedSnapshot,
+                    trackAllPlayersPrices = false
+                )
+            }
             FplNotificationHelper.schedulePeriodicChecks(context)
             FplNotificationHelper.sendNotification(
                 context,
@@ -336,6 +368,7 @@ fun FplMainScreen() {
                             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(storedId, gwId)
                             managerInfo = mgr
                             managerPicks = picks
+                            cacheMyTeamIds(context, storedId, gwId, picks)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -368,6 +401,7 @@ fun FplMainScreen() {
                         )
                         managerInfo = mgr
                         managerPicks = picks
+                        cacheMyTeamIds(context, storedId, freshGw?.id ?: 1, picks)
                         if (picks.isNotEmpty()) {
                             selectedSquadMode = SquadDisplayMode.MY_TEAM
                         }
@@ -410,6 +444,7 @@ fun FplMainScreen() {
                 savedManagerId = id
                 managerInfo = mgr
                 managerPicks = picks
+                cacheMyTeamIds(context, id, currentGw?.id ?: 1, picks)
                 isManagerLoading = false
                 if (picks.isNotEmpty()) {
                     selectedSquadMode = SquadDisplayMode.MY_TEAM
@@ -438,7 +473,7 @@ fun FplMainScreen() {
 
     LaunchedEffect(Unit) {
         loadInitialData()
-        ensureNotificationPermission()
+        // صلاحية الإشعارات بتتطلب عند تفعيل أي تنبيه (مش عند أول فتح للتطبيق)
     }
 
     // --- Main UI Content ---
@@ -447,7 +482,7 @@ fun FplMainScreen() {
             .fillMaxSize()
             .background(Brush.verticalGradient(colors = listOf(FplPurple, FplDarkBg)))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             FplTopAppBar(currentGwName = currentGw?.name ?: "FPL Hub")
 
             if (isLoading) {
@@ -557,6 +592,8 @@ fun FplMainScreen() {
                                 managerError = managerError,
                                 myTeamNotificationsEnabled = myTeamNotificationsEnabled,
                                 onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
+                                priceAlertsEnabled = allPricesNotificationsEnabled,
+                                onTogglePriceAlerts = { toggleAllPricesNotifications() },
                                 onLoadManager = { code ->
                                     loadManager(
                                         code,
@@ -610,6 +647,7 @@ fun FplMainScreen() {
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         )
         // --- Dialogs & Bottom Sheets ---
@@ -655,4 +693,5 @@ fun FplMainScreen() {
         }
     }
 }
+
 

@@ -405,7 +405,7 @@ fun LeaguesScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 110.dp),
+                    contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(items = filteredStandings, key = { _, entry -> entry.entryId }) { index, entry ->
@@ -427,7 +427,7 @@ fun LeaguesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(bottom = 110.dp, top = 8.dp),
+            contentPadding = PaddingValues(bottom = bottomBarContentPadding(), top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {

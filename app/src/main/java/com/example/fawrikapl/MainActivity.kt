@@ -278,6 +278,29 @@ fun FplMainScreen() {
         mutableStateOf(prefs.getBoolean("notify_all_prices_enabled", false))
     }
 
+    var deadlineNotificationsEnabled by remember {
+        mutableStateOf(prefs.getBoolean("notify_deadline_enabled", false))
+    }
+
+    fun toggleDeadlineNotifications() {
+        ensureNotificationPermission()
+        val newState = !deadlineNotificationsEnabled
+        deadlineNotificationsEnabled = newState
+        prefs.edit { putBoolean("notify_deadline_enabled", newState) }
+        if (newState) {
+            FplNotificationHelper.schedulePeriodicChecks(context)
+            FplNotificationHelper.scheduleDeadlineReminderCheck(context)
+            FplNotificationHelper.triggerImmediateCheck(context)
+            Toast.makeText(
+                context,
+                "تم تفعيل تنبيه الديدلاين (قبل إغلاق الجولة بساعة) ⏰",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(context, "تم إيقاف تنبيه الديدلاين", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun toggleAllPricesNotifications() {
         ensureNotificationPermission()
         val newState = !allPricesNotificationsEnabled
@@ -628,7 +651,6 @@ fun FplMainScreen() {
                                     selectedPlayerForSheet = clickedPlayer
                                 }
                             )
-
                             NavTab.MARKET -> {
                                 MarketScreen(
                                     players = players,
@@ -636,8 +658,6 @@ fun FplMainScreen() {
                                     onPlayerClick = { selectedPlayerForSheet = it }
                                 )
                             }
-
-
                             NavTab.LOGIN -> {
                                 ManagerAccountScreen(
                                     savedManagerId = savedManagerId,
@@ -648,6 +668,8 @@ fun FplMainScreen() {
                                     onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
                                     priceAlertsEnabled = allPricesNotificationsEnabled,
                                     onTogglePriceAlerts = { toggleAllPricesNotifications() },
+                                    deadlineAlertsEnabled = deadlineNotificationsEnabled,
+                                    onToggleDeadlineAlerts = { toggleDeadlineNotifications() },
                                     onLoadManager = { code ->
                                         loadManager(
                                             code,
@@ -662,7 +684,6 @@ fun FplMainScreen() {
                                     }
                                 )
                             }
-
                             else -> HomeScreen(
                                 players = players,
                                 teamsMap = teamsMap,

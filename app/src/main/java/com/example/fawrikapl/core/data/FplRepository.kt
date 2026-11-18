@@ -12,6 +12,7 @@ import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.core.content.edit
 
 private data class SlimBootstrapCache(
     @SerializedName("players") val players: List<PlayerDto>,
@@ -72,6 +73,17 @@ class FplRepository(private val context: Context) {
             val currentGw = response.events.find { it.isCurrent }
                 ?: response.events.find { it.isPrevious }
                 ?: response.events.firstOrNull()
+
+            val upcomingDeadlineGw = response.events.firstOrNull { it.isNext }
+                ?: response.events.firstOrNull { !it.finished && it.deadlineTime.isNotBlank() }
+
+            if (upcomingDeadlineGw != null) {
+                context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+                    .edit {
+                        putInt("next_deadline_gw_id", upcomingDeadlineGw.id)
+                            .putString("next_deadline_iso", upcomingDeadlineGw.deadlineTime)
+                    }
+            }
 
             val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
 

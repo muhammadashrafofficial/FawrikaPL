@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.Button
@@ -70,7 +71,8 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-
+import androidx.compose.material.icons.filled.Timer
+import com.example.fawrikapl.ui.theme.FplOrange
 @Composable
 fun ManagerAccountScreen(
     savedManagerId: Int?,
@@ -83,6 +85,8 @@ fun ManagerAccountScreen(
     onToggleMyTeamNotifications: () -> Unit = {},
     priceAlertsEnabled: Boolean = false,
     onTogglePriceAlerts: () -> Unit = {},
+    deadlineAlertsEnabled: Boolean = false,
+    onToggleDeadlineAlerts: () -> Unit = {},
     onGoToMyTeamPitch: () -> Unit,
 ) {
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
@@ -99,7 +103,7 @@ fun ManagerAccountScreen(
         contentPadding = PaddingValues(bottom = bottomBarContentPadding(), top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Manager ID Card
+
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -306,7 +310,6 @@ fun ManagerAccountScreen(
             }
         }
 
-        // 2. Notifications Toggle
         if (managerInfo != null) {
             item {
                 Row(
@@ -350,11 +353,6 @@ fun ManagerAccountScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
-                            Text(
-                                text = "Goals, assists, bonus points & injury alerts for your squad",
-                                color = FplText.copy(alpha = 0.65f),
-                                fontSize = 11.sp
-                            )
                         }
                     }
 
@@ -370,7 +368,6 @@ fun ManagerAccountScreen(
             }
         }
 
-        // 2b. Price alerts (ملخص يومي لتغيرات أسعار كل اللاعبين)
         item {
             Row(
                 modifier = Modifier
@@ -387,17 +384,20 @@ fun ManagerAccountScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(
+                    imageVector = Icons.Default.MonetizationOn,
+                    contentDescription = "Deadline Alert",
+                    tint = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.7f),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (priceAlertsEnabled) "Price Alerts: ON 💰" else "Enable Price Change Alerts",
                         color = if (priceAlertsEnabled) FplCyan else FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "One summary of all price rises & falls. Your squad, favorites & watched players always alert individually.",
-                        color = FplText.copy(alpha = 0.65f),
-                        fontSize = 11.sp
                     )
                 }
                 Switch(
@@ -411,12 +411,57 @@ fun ManagerAccountScreen(
             }
         }
 
-        // 4. كارت اختيار مظهر التطبيق (App Theme) <-- تمت إضافته هنا داخل الـ LazyColumn
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (deadlineAlertsEnabled) FplOrange.copy(alpha = 0.15f) else FplSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (deadlineAlertsEnabled) FplOrange else Color.White.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .clickable { onToggleDeadlineAlerts() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timer,
+                        contentDescription = "Deadline Alert",
+                        tint = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.7f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = if (deadlineAlertsEnabled) "Deadline Reminder: ON ⏰" else "Enable GW Deadline Reminder",
+                            color = if (deadlineAlertsEnabled) FplOrange else FplText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Switch(
+                    checked = deadlineAlertsEnabled,
+                    onCheckedChange = { onToggleDeadlineAlerts() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = FplPurple,
+                        checkedTrackColor = FplOrange
+                    )
+                )
+            }
+        }
+
         item {
             ThemeSelectorCard()
         }
 
-        // 3. Manager Stats Card
         managerInfo?.let { manager ->
             item {
                 Card(

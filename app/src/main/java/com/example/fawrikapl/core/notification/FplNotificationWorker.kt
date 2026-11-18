@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.random.Random
 
+private const val DEADLINE_SNIPER_WORK_NAME = "fpl_deadline_sniper"
 private const val CHANNEL_ID = "fpl_live_alerts_channel"
 private const val PREFS_NAME = "fpl_prefs"
 private const val SNAPSHOT_PREFS = "fpl_notif_snapshots"
@@ -54,10 +55,11 @@ class FplNotificationWorker(
         ) {
             return Result.success()
         }
+
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-
         val allPricesAlertsEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
+        val deadlineAlertsEnabled = prefs.getBoolean("notify_deadline_enabled", false)
 
         val watchedPlayerIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
             .mapNotNull { it.toIntOrNull() }
@@ -69,7 +71,8 @@ class FplNotificationWorker(
 
         val savedManagerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
 
-        if (!myTeamAlertsEnabled && !allPricesAlertsEnabled &&
+
+        if (!myTeamAlertsEnabled && !allPricesAlertsEnabled && !deadlineAlertsEnabled &&
             watchedPlayerIds.isEmpty() && favoritePlayerIds.isEmpty()
         ) {
             return Result.success()
@@ -97,9 +100,22 @@ class FplNotificationWorker(
 
             val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
             val oneHourMs = 60 * 60 * 1000L
-            val isDueForHourlySync = (System.currentTimeMillis() - lastFullSync) >= oneHourMs
+            val savedDeadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+            val savedDeadlineMs = FplNotificationHelper.parseIsoDeadlineMillis(savedDeadlineIso)
+            val needsDeadlineSync = deadlineAlertsEnabled && savedDeadlineMs <= System.currentTimeMillis()
+            val isDueForHourlySync = (System.currentTimeMillis() - lastFullSync) >= oneHourMs || needsDeadlineSync
+
+
+            if (deadlineAlertsEnabled) {
+                FplNotificationHelper.evaluateAndSendDeadlineAlert(appContext)
+                FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
+            }
 
             if (!hasLiveMatch && !inPriceWindow && !isDueForHourlySync) {
+                if (deadlineAlertsEnabled) {
+                    FplNotificationHelper.evaluateAndSendDeadlineAlert(appContext)
+                    FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
+                }
                 return Result.success()
             }
 
@@ -163,6 +179,88 @@ class FplNotificationWorker(
 
 object FplNotificationHelper {
 
+    fun parseIsoDeadlineMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        val cleanIso = iso.trim()
+        val formats = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssX"
+        )
+        for (pattern in formats) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val parsed = sdf.parse(cleanIso)?.time
+                if (parsed != null && parsed > 0L) return parsed
+            } catch (_: Exception) {
+            }
+        }
+        return 0L
+    }
+
+    fun scheduleDeadlineReminderCheck(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("notify_deadline_enabled", false)) return
+
+        val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+        val deadlineMillis = parseIsoDeadlineMillis(deadlineIso)
+        val now = System.currentTimeMillis()
+        if (deadlineMillis <= now) return
+
+        // موعد التنبيه: قبل الديدلاين بـ 60 دقيقة
+        val triggerAtMillis = deadlineMillis - (60 * 60 * 1000L)
+        val delayMs = (triggerAtMillis - now).coerceAtLeast(60_000L)
+
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val deadlineRequest = OneTimeWorkRequestBuilder<FplNotificationWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setConstraints(constraints)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            DEADLINE_SNIPER_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            deadlineRequest
+        )
+    }
+
+    fun evaluateAndSendDeadlineAlert(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("notify_deadline_enabled", false)) return
+
+        val gwId = prefs.getInt("next_deadline_gw_id", -1)
+        val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+        if (gwId <= 0 || deadlineIso.isBlank()) return
+
+        val lastAlertedGw = prefs.getInt("last_alerted_deadline_gw", -1)
+        if (lastAlertedGw == gwId) return
+
+        val deadlineMillis = parseIsoDeadlineMillis(deadlineIso)
+        val now = System.currentTimeMillis()
+        val remainingMillis = deadlineMillis - now
+
+        // إرسال الإشعار إذا تبقى على الديدلاين بين دقيقة واحدة و75 دقيقة
+        val minWindowMs = 60 * 1000L
+        val maxWindowMs = 75 * 60 * 1000L
+
+        if (remainingMillis in minWindowMs..maxWindowMs) {
+            val minutesLeft = (remainingMillis / (60 * 1000L)).coerceAtLeast(1)
+            val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
+            val formattedDeadline = localTimeFormat.format(Date(deadlineMillis))
+
+            sendNotification(
+                context = context,
+                title = "⏰ اقترب ديدلاين الجولة GW$gwId!",
+                message = "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!"
+            )
+            prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
+        }
+    }
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(

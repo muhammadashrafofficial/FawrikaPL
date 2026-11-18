@@ -1,0 +1,298 @@
+﻿=========================================
+File: GameweekDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+import com.google.gson.annotations.SerializedName
+
+data class GameweekDto(
+    val id: Int,
+    val name: String = "",
+    @SerializedName("deadline_time") val deadlineTime: String = "",
+    @SerializedName("average_entry_score") val averageScore: Int = 0,
+    @SerializedName("highest_score") val highestScore: Int = 0,
+    @SerializedName("is_current") val isCurrent: Boolean = false,
+    @SerializedName("is_previous") val isPrevious: Boolean = false,
+    @SerializedName("is_next") val isNext: Boolean = false,
+    val finished: Boolean = false
+)
+
+=========================================
+File: LeagueStandingEntryDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+data class LeagueStandingEntryDto(
+    val id: Int,
+    val entryId: Int,
+    val playerName: String,
+    val teamName: String,
+    val rank: Int,
+    val lastRank: Int,
+    val eventPoints: Int,
+    val totalPoints: Int
+)
+
+=========================================
+File: LeagueSummaryDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+data class LeagueSummaryDto(
+    val id: Int,
+    val name: String,
+    val entryRank: Int,
+    val entryLastRank: Int
+)
+
+=========================================
+File: ManagerDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+data class ManagerDto(
+    val id: Int,
+    val playerName: String,
+    val teamName: String,
+    val overallPoints: Int,
+    val overallRank: Int,
+    val eventPoints: Int,
+    val currentEvent: Int,
+    val classicLeagues: List<LeagueSummaryDto> = emptyList(),
+    val activeChip: String? = null
+)
+
+=========================================
+File: Models.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+enum class MatchStatus {
+    UPCOMING,
+    LIVE,
+    FINISHED
+}
+
+enum class LeagueSortMode(val title: String) {
+    OVERALL("Overall Rank"),
+    WEEKLY("GW Rank"),
+    MONTHLY("Month Rank")
+}
+
+
+
+
+=========================================
+File: NetworkResponses.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+import com.google.gson.annotations.SerializedName
+
+data class BootstrapResponse(
+    val elements: List<PlayerDto>,
+    val teams: List<TeamDto>,
+    val events: List<GameweekDto>
+)
+
+
+data class FixtureDto(
+    val id: Int,
+    val event: Int?,
+    val finished: Boolean = false,
+    @SerializedName("finished_provisional") val finishedProvisional: Boolean = false,
+    val started: Boolean? = false,
+    @SerializedName("team_h") val teamH: Int,
+    @SerializedName("team_a") val teamA: Int,
+    @SerializedName("team_h_difficulty") val teamHDifficulty: Int = 3,
+    @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3
+)
+
+data class UpcomingFixtureUi(
+    val event: Int,
+    val opponentShortName: String,
+    val isHome: Boolean,
+    val difficulty: Int
+)
+
+data class ManagerEntryResponse(
+    val id: Int,
+    @SerializedName("player_first_name") val firstName: String?,
+    @SerializedName("player_last_name") val lastName: String?,
+    @SerializedName("name") val teamName: String?,
+    @SerializedName("summary_overall_points") val overallPoints: Int = 0,
+    @SerializedName("summary_overall_rank") val overallRank: Int = 0,
+    @SerializedName("summary_event_points") val eventPoints: Int = 0,
+    @SerializedName("current_event") val currentEvent: Int = 1,
+    val leagues: ManagerLeaguesWrapper?
+)
+data class ManagerLeaguesWrapper(
+    val classic: List<ClassicLeagueRawDto>?
+)
+
+data class ClassicLeagueRawDto(
+    val id: Int,
+    val name: String?,
+    @SerializedName("entry_rank") val entryRank: Int = 0,
+    @SerializedName("entry_last_rank") val entryLastRank: Int = 0
+)
+
+data class ManagerPicksResponse(
+    @SerializedName("active_chip") val activeChip: String?,
+    val picks: List<PickRawDto>?,
+    @SerializedName("entry_history") val entryHistory: EntryHistoryRawDto?
+)
+
+data class PickRawDto(
+    val element: Int,
+    val position: Int,
+    val multiplier: Int,
+    @SerializedName("is_captain") val isCaptain: Boolean,
+    @SerializedName("is_vice_captain") val isViceCaptain: Boolean = false
+)
+
+data class EntryHistoryRawDto(
+    val points: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("overall_rank") val overallRank: Int = 0,
+    @SerializedName("event_transfers_cost") val transfersCost: Int = 0
+)
+
+data class LeagueStandingsResponse(
+    val standings: StandingsPageWrapper?,
+    @SerializedName("new_entries") val newEntries: StandingsPageWrapper?
+)
+
+data class StandingsPageWrapper(
+    val results: List<StandingResultRawDto>?
+)
+
+data class StandingResultRawDto(
+    val id: Long = 0,
+    val entry: Long = 0,
+    @SerializedName("player_name") val playerName: String?,
+    @SerializedName("player_first_name") val playerFirstName: String?,
+    @SerializedName("player_last_name") val playerLastName: String?,
+    @SerializedName("entry_name") val teamName: String?,
+    val rank: Int = 0,
+    @SerializedName("last_rank") val lastRank: Int = 0,
+    @SerializedName("event_total") val eventPoints: Int = 0,
+    val total: Int = 0
+)
+
+data class ElementSummaryResponse(
+    val history: List<PlayerHistoryRawDto>?
+)
+
+data class PlayerHistoryRawDto(
+    val round: Int = 0,
+    @SerializedName("opponent_team") val opponentTeam: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("was_home") val wasHome: Boolean = true,
+    @SerializedName("team_h_score") val teamHScore: Int? = null,
+    @SerializedName("team_a_score") val teamAScore: Int? = null,
+    val minutes: Int = 0,
+    @SerializedName("goals_scored") val goalsScored: Int = 0,
+    val assists: Int = 0,
+    val bonus: Int = 0
+)
+
+=========================================
+File: PickDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+import com.google.gson.annotations.SerializedName
+
+data class PickDto(
+    @SerializedName("element") val playerId: Int = 0,
+    @SerializedName("position") val pitchPosition: Int = 1,
+    val multiplier: Int = 1,
+    @SerializedName("is_captain") val isCaptain: Boolean = false,
+    @SerializedName("is_vice_captain") val isViceCaptain: Boolean = false
+) {
+    val element: Int get() = playerId
+    val position: Int get() = pitchPosition
+}
+
+=========================================
+File: PlayerBoardDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+data class PlayerBoardDto(
+    val id: String,
+    val name: String,
+    val playerIds: List<Int> = emptyList()
+)
+
+=========================================
+File: PlayerDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+import com.google.gson.annotations.SerializedName
+
+data class PlayerDto(
+    val id: Int,
+    @SerializedName("web_name") val name: String = "",
+    @SerializedName("team") val teamId: Int = 0,
+    @SerializedName("element_type") val position: Int = 1,
+    @SerializedName("now_cost") val nowCost: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("event_points") val gwPoints: Int = 0,
+    @SerializedName("selected_by_percent") val ownership: String = "0.0",
+    @SerializedName("form") val form: String = "0.0",
+    @SerializedName("goals_scored") val goalsScored: Int = 0,
+    @SerializedName("assists") val assists: Int = 0,
+    @SerializedName("bonus") val bonus: Int = 0,
+    @SerializedName("clean_sheets") val cleanSheets: Int = 0,
+    @SerializedName("minutes") val minutes: Int = 0,
+    @SerializedName("starts") val starts: Int = 0,
+    @SerializedName("own_goals") val ownGoals: Int = 0,
+    @SerializedName("transfers_in_event") val transfersInEvent: Int = 0,
+    @SerializedName("transfers_out_event") val transfersOutEvent: Int = 0,
+    @SerializedName("cost_change_event") val priceChangeEvent: Int = 0,
+    @SerializedName("team_code") val teamCode: Int = 0,
+    val status: String = "a",
+    val news: String = ""
+) {
+    // حساب السعر الحقيقي بالقسمة على 10.0 تلقائياً
+    val price: Double
+        get() = nowCost / 10.0
+
+    val positionName: String
+        get() = when (position) {
+            1 -> "GKP"
+            2 -> "DEF"
+            3 -> "MID"
+            else -> "FWD"
+        }
+}
+
+=========================================
+File: SquadDisplayMode.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+enum class SquadDisplayMode(val title: String) {
+    MY_TEAM("My team"),
+    TEAM_OF_THE_WEEK("GW team"),
+    DREAM_TEAM("Dream team")
+}
+
+=========================================
+File: TeamDto.kt
+=========================================
+package com.example.fawrikapl.core.model
+
+import com.google.gson.annotations.SerializedName
+
+
+data class TeamDto(
+    val id: Int,
+    val code: Int = 0,
+    val name: String,
+    @SerializedName("short_name") val shortName: String
+)
+

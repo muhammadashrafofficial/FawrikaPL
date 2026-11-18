@@ -253,17 +253,23 @@ object FplNotificationHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
-            ) return
+            ) {
+                android.util.Log.w("FawrikaWorker", "Notification blocked: POST_NOTIFICATIONS permission not granted")
+                return
+            }
         }
 
-        val largeIconBitmap = if (USE_SAFE_KITS && player != null) {
-            NotificationKitBitmapGenerator.getKitBitmap(
-                context = context,
-                teamCode = player.teamCode,
-                teamShort = "",
-                isGoalkeeper = player.position == 1
-            )
-        } else {
+        val largeIconBitmap = try {
+            if (USE_SAFE_KITS && player != null) {
+                NotificationKitBitmapGenerator.getKitBitmap(
+                    context = context,
+                    teamCode = player.teamCode,
+                    teamShort = "",
+                    isGoalkeeper = player.position == 1
+                )
+            } else null
+        } catch (e: Exception) {
+            android.util.Log.e("FawrikaWorker", "Kit bitmap failed: ${e.message}")
             null
         }
 
@@ -277,8 +283,8 @@ object FplNotificationHelper {
             .setAutoCancel(true)
 
         NotificationManagerCompat.from(context).notify(Random.nextInt(1000, 999999), builder.build())
-    }
-}
+        android.util.Log.d("FawrikaWorker", "Notification sent: $title")
+    }}
 
 fun evaluateAndSendNotifications(
     context: Context,

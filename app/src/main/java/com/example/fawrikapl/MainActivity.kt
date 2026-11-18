@@ -98,6 +98,7 @@ fun FplMainScreen() {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         ThemeState.init(context)
+
     }
     val prefs = remember { context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -415,6 +416,7 @@ fun FplMainScreen() {
 
     LaunchedEffect(Unit) {
         loadInitialData()
+        ensureNotificationPermission()
     }
 
     // --- Main UI Content ---

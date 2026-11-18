@@ -92,9 +92,10 @@ fun HomeScreen(
     onSelectMode: (SquadDisplayMode) -> Unit,
     onGoToAccount: () -> Unit,
     onSearchClick: () -> Unit = {},
+    showSquadsPage: Boolean,
+    onShowSquadsPageChange: (Boolean) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    var showSquadsPage by remember { mutableStateOf(false) }
     val baseGwId = currentGw?.id ?: 1
 
     var fixturesByGw by remember {
@@ -247,7 +248,7 @@ fun HomeScreen(
         GameweekBanner(
             gw = currentGw,
             manager = managerInfo,
-            onYourPointsClick = { showSquadsPage = true }
+            onYourPointsClick = { onShowSquadsPageChange(true) }
         )
 
         Spacer(modifier = Modifier.height(14.dp))

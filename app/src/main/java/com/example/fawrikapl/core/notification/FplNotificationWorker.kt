@@ -184,7 +184,7 @@ object FplNotificationHelper {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "fpl_live_monitor_work",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
 
@@ -269,7 +269,7 @@ object FplNotificationHelper {
                 )
             } else null
         } catch (e: Exception) {
-            android.util.Log.e("FawrikaWorker", "Kit bitmap failed: ${e.message}")
+            android.util.Log.e("FawrikaWorker", "Kit bitmap error: ${e.message}")
             null
         }
 

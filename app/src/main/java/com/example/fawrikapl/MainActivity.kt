@@ -118,6 +118,7 @@ fun FplMainScreen() {
     var pitchLockMessage by remember { mutableStateOf<String?>(null) }
 
     var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
+    var showHomeSquadsPage by remember { mutableStateOf(false) }
 
     var allUpcomingFixtures by remember {
         mutableStateOf<List<FixtureDto>>(emptyList())
@@ -450,6 +451,8 @@ fun FplMainScreen() {
                             managerInfo = managerInfo,
                             managerPicks = managerPicks,
                             activeMode = activeMode,
+                            showSquadsPage = showHomeSquadsPage,
+                            onShowSquadsPageChange = { showHomeSquadsPage = it },
                             onSelectMode = { activeMode = it },
                             onGoToAccount = { currentTab = NavTab.LOGIN },
                             onSearchClick = { currentTab = NavTab.MARKET },
@@ -541,6 +544,7 @@ fun FplMainScreen() {
                                 onClearManager = { clearSavedManager() },
                                 onGoToMyTeamPitch = {
                                     activeMode = SquadDisplayMode.MY_TEAM
+                                    showHomeSquadsPage = true
                                     currentTab = NavTab.HOME
                                 }
                             )
@@ -552,6 +556,8 @@ fun FplMainScreen() {
                             teamStatuses = teamStatuses,
                             currentGw = currentGw,
                             managerInfo = managerInfo,
+                            showSquadsPage = showHomeSquadsPage,
+                            onShowSquadsPageChange = { showHomeSquadsPage = it },
                             managerPicks = managerPicks,
                             activeMode = activeMode,
                             onSelectMode = { activeMode = it },
@@ -574,6 +580,9 @@ fun FplMainScreen() {
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
+                    if (targetTab == NavTab.HOME) {
+                        showHomeSquadsPage = false
+                    }
                     currentTab = targetTab
                 }
             },
@@ -581,7 +590,6 @@ fun FplMainScreen() {
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         )
-
         // --- Dialogs & Bottom Sheets ---
         selectedPlayerForSheet?.let { player ->
             val teamUpcoming = remember(player.teamId, allUpcomingFixtures, teamsMap) {

@@ -613,7 +613,7 @@ fun PlayerVsPlayerDialog(
                         valA = pA.goalsScored.toDouble(),
                         valB = pB.goalsScored.toDouble(),
                         displayA = "${pA.goalsScored}",
-                        displayB = "${pB.goalsScored}" // تصحيح الخطأ المطبعي هنا (كان يقرأ pA)
+                        displayB = "${pB.goalsScored}" //
                     )
                     ComparisonStatBar(
                         label = "Assists",

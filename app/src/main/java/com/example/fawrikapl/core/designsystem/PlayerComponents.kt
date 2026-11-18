@@ -62,7 +62,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 
-const val USE_SAFE_KITS = true
+const val USE_SAFE_KITS = false
 
 internal enum class KitPattern {
     SOLID,

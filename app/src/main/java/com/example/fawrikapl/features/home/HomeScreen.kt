@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
@@ -92,48 +94,40 @@ fun HomeScreen(
     onSearchClick: () -> Unit = {},
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    val modes = remember {
-        listOf(
-            SquadDisplayMode.MY_TEAM,
-            SquadDisplayMode.TEAM_OF_THE_WEEK,
-            SquadDisplayMode.DREAM_TEAM
-        )
-    }
-
-    val pagerState = rememberPagerState(
-        initialPage = modes.indexOf(activeMode).coerceAtLeast(0),
-        pageCount = { modes.size }
-    )
-    val coroutineScope = rememberCoroutineScope()
-
-    var futureGwOffset by remember { mutableIntStateOf(0) }
+    var showSquadsPage by remember { mutableStateOf(false) }
     val baseGwId = currentGw?.id ?: 1
 
     var fixturesByGw by remember {
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
     }
 
-
-
-
-    LaunchedEffect(teamsMap) {
-        if (teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
+    // جلب مباريات الجولات عند فتح صفحة التشكيلات فقط لتسريع الصفحة الرئيسية
+    LaunchedEffect(showSquadsPage, teamsMap) {
+        if (showSquadsPage && teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
             fixturesByGw = fetchAllSeasonFixtures(teamsMap)
         }
     }
 
-    LaunchedEffect(pagerState.currentPage) {
-        val swipedMode = modes[pagerState.currentPage]
-        if (swipedMode != activeMode) {
-            onSelectMode(swipedMode)
-        }
+    // دعم زر الرجوع في نظام أندرويد للعودة من صفحة التشكيلات إلى الرئيسية
+    BackHandler(enabled = showSquadsPage) {
+        showSquadsPage = false
     }
 
-    LaunchedEffect(activeMode) {
-        val targetPage = modes.indexOf(activeMode).coerceAtLeast(0)
-        if (pagerState.currentPage != targetPage) {
-            pagerState.animateScrollToPage(targetPage)
-        }
+    if (showSquadsPage) {
+        SquadsScreen(
+            players = players,
+            teamsMap = teamsMap,
+            teamStatuses = teamStatuses,
+            baseGwId = baseGwId,
+            managerInfo = managerInfo,
+            managerPicks = managerPicks,
+            activeMode = activeMode,
+            fixturesByGw = fixturesByGw,
+            onSelectMode = onSelectMode,
+            onPlayerClick = onPlayerClick,
+            onBack = { showSquadsPage = false }
+        )
+        return
     }
 
     Column(
@@ -247,15 +241,125 @@ fun HomeScreen(
             deadlineIso = upcomingGw?.deadlineTime.orEmpty()
         )
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // الضغط على Your points يفتح صفحة التشكيلات الكاملة
+        GameweekBanner(
+            gw = currentGw,
+            manager = managerInfo,
+            onYourPointsClick = { showSquadsPage = true }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (players.isNotEmpty()) {
+            CaptainRadarCard(
+                players = players,
+                teamsMap = teamsMap,
+                onPlayerClick = onPlayerClick
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+fun SquadsScreen(
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    baseGwId: Int,
+    managerInfo: ManagerDto?,
+    managerPicks: List<PickDto>,
+    activeMode: SquadDisplayMode,
+    fixturesByGw: Map<Int, Map<Int, String>>,
+    onSelectMode: (SquadDisplayMode) -> Unit,
+    onPlayerClick: (PlayerDto) -> Unit,
+    onBack: () -> Unit
+) {
+    val modes = remember {
+        listOf(
+            SquadDisplayMode.MY_TEAM,
+            SquadDisplayMode.TEAM_OF_THE_WEEK,
+            SquadDisplayMode.DREAM_TEAM
+        )
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = modes.indexOf(activeMode).coerceAtLeast(0),
+        pageCount = { modes.size }
+    )
+    val coroutineScope = rememberCoroutineScope()
+    var futureGwOffset by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        val swipedMode = modes[pagerState.currentPage]
+        if (swipedMode != activeMode) {
+            onSelectMode(swipedMode)
+        }
+    }
+
+    LaunchedEffect(activeMode) {
+        val targetPage = modes.indexOf(activeMode).coerceAtLeast(0)
+        if (pagerState.currentPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 110.dp)
+    ) {
+        // شريط عنوان الصفحة مع زر الرجوع
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(FplSurface)
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Home",
+                    tint = FplGreen,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = managerInfo?.teamName ?: "Squads Overview",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (managerInfo != null) {
+                        "GW$baseGwId Points: ${managerInfo.eventPoints} pts"
+                    } else {
+                        "Gameweek $baseGwId Lineups"
+                    },
+                    color = FplGreen,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        GameweekBanner(gw = currentGw, manager = managerInfo)
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-
-        // التبويبات الثلاثة
+        // التبويبات الثلاثة بنفس الترتيب والنصوص
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -351,19 +455,15 @@ fun HomeScreen(
             verticalAlignment = Alignment.Top
         ) { page ->
             val pageMode = modes[page]
-            val squad = remember(pageMode, players, managerPicks) {
-                buildSquadForMode(players, managerPicks, pageMode)
-            }
-            val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
-
-            val builtSquad = remember(players, managerPicks, activeMode, teamStatuses) {
+            val squad = remember(pageMode, players, managerPicks, teamStatuses) {
                 buildSquadForMode(
                     players = players,
                     managerPicks = managerPicks,
-                    mode = activeMode,
+                    mode = pageMode,
                     teamStatuses = teamStatuses
                 )
             }
+            val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 FootballPitchView(
@@ -373,13 +473,14 @@ fun HomeScreen(
                     viceCaptainId = squad.viceCaptainId,
                     currentGwId = baseGwId,
                     futureGwOffset = effectiveOffset,
-                    activeChip = if (activeMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null,
+                    activeChip = if (pageMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null,
                     fixturesByGw = fixturesByGw,
                     onPlayerClick = onPlayerClick
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                // عرض دكة البدلاء كاملة أسفل الملعب
                 if (pageMode == SquadDisplayMode.MY_TEAM && squad.bench.isNotEmpty()) {
                     BenchRowView(
                         benchPlayers = squad.bench,
@@ -395,15 +496,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        if (players.isNotEmpty()) {
-            CaptainRadarCard(
-                players = players,
-                teamsMap = teamsMap,
-                onPlayerClick = onPlayerClick
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-        }
     }
 }
 
@@ -413,9 +505,8 @@ fun DeadlineCountdownBanner(
     deadlineIso: String
 ) {
     var resolvedGwId by remember(gwId) { mutableIntStateOf(gwId) }
-    var resolvedIso by remember(deadlineIso) { androidx.compose.runtime.mutableStateOf(deadlineIso) }
+    var resolvedIso by remember(deadlineIso) { mutableStateOf(deadlineIso) }
 
-    // إذا كان الوقت فارغاً أو قد مضى (لأن nextGw لم تمرر)، نجلب موعد الجولة القادمة تلقائياً من API الفانتازي
     LaunchedEffect(deadlineIso) {
         val initialMillis = parseIsoDeadlineMillis(deadlineIso)
         if (initialMillis <= System.currentTimeMillis()) {
@@ -447,7 +538,6 @@ fun DeadlineCountdownBanner(
     val days = totalSeconds / (24 * 3600)
     val hours = (totalSeconds % (24 * 3600)) / 3600
     val minutes = (totalSeconds % 3600) / 60
-
 
     Row(
         modifier = Modifier
@@ -512,6 +602,7 @@ fun DeadlineCountdownBanner(
         }
     }
 }
+
 @Composable
 private fun TimeUnitPill(
     value: String,
@@ -540,7 +631,6 @@ private fun TimeUnitPill(
     }
 }
 
-
 private fun parseIsoDeadlineMillis(iso: String): Long {
     if (iso.isBlank()) return 0L
     val cleanIso = iso.trim()
@@ -562,7 +652,6 @@ private fun parseIsoDeadlineMillis(iso: String): Long {
     return 0L
 }
 
-// دالة تجلب تلقائياً أول جولة قادمة لم يبدأ الـ Deadline الخاص بها بعد
 private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
@@ -590,6 +679,7 @@ private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? =
             null
         }
     }
+
 @Composable
 fun CaptainRadarCard(
     players: List<PlayerDto>,
@@ -727,9 +817,12 @@ fun CaptainRadarCard(
     }
 }
 
-
 @Composable
-fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
+fun GameweekBanner(
+    gw: GameweekDto?,
+    manager: ManagerDto?,
+    onYourPointsClick: () -> Unit = {}
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -746,43 +839,92 @@ fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
                         )
                     )
                 )
-                .padding(20.dp),
+                .padding(horizontal = 14.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatColumn(label = "Round average", value = "${gw?.averageScore ?: 0}")
-
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(40.dp)
-                    .background(Color.White.copy(alpha = 0.2f))
+            StatColumn(
+                label = "Round average",
+                value = "${gw?.averageScore ?: 0}",
+                modifier = Modifier.weight(1f)
             )
 
-            if (manager != null) {
-                StatColumn(
-                    label = "Your points",
-                    value = "${manager.eventPoints}",
-                    highlight = true
+            // الكارت التفاعلي في المنتصف (Your points / Highest Score)
+            val centerLabel = if (manager != null) "Your points" else "Highest Score"
+            val centerValue = if (manager != null) "${manager.eventPoints}" else "${gw?.highestScore ?: 0}"
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1.3f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                FplGreen.copy(alpha = 0.24f),
+                                FplGreen.copy(alpha = 0.08f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        color = FplGreen.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .clickable { onYourPointsClick() }
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = centerLabel,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
-            } else {
-                StatColumn(
-                    label = "Highest Score",
-                    value = "${gw?.highestScore ?: 0}",
-                    highlight = true
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = centerValue,
+                    color = FplGreen,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 26.sp
                 )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(FplDarkBg.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "View Pitch",
+                        color = FplGreen,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = FplGreen,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
             }
-
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(40.dp)
-                    .background(Color.White.copy(alpha = 0.2f))
-            )
 
             val totalLabel = if (manager != null) "Total points" else "Status"
             val totalValue = if (manager != null) "${manager.overallPoints}" else "Live"
-            StatColumn(label = totalLabel, value = totalValue)
+            StatColumn(
+                label = totalLabel,
+                value = totalValue,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -791,9 +933,11 @@ fun GameweekBanner(gw: GameweekDto?, manager: ManagerDto?) {
 private fun StatColumn(
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
     highlight: Boolean = false
 ) {
     Column(
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -801,7 +945,8 @@ private fun StatColumn(
             text = label,
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -812,7 +957,6 @@ private fun StatColumn(
         )
     }
 }
-
 
 @Composable
 fun SquadModeTab(

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.PlayerListItem
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -831,7 +832,7 @@ fun TeamBadgeIcon(
         mutableStateOf(teamCode?.let { badgeBitmapCache[it] })
     }
 
-    LaunchedEffect(teamCode) {
+    LaunchedEffect(teamCode, USE_SAFE_KITS) {
         if (teamCode != null && imageBitmap == null) {
             val loaded = withContext(Dispatchers.IO) {
                 try {

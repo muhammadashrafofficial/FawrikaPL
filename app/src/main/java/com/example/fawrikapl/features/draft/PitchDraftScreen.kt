@@ -76,9 +76,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -106,6 +108,7 @@ fun PitchDraftScreen(
     teamsMap: Map<Int, TeamDto>,
     currentGwId: Int = 1,
     teamStatuses: Map<Int, MatchStatus> = emptyMap(),
+    upcomingFixtures: List<FixtureDto> = emptyList(),
     onLockNavigationChange: (Boolean, String?) -> Unit = { _, _ -> },
     onPlayerDetailsClick: (PlayerDto) -> Unit = {}
 ) {
@@ -910,7 +913,7 @@ fun PitchDraftScreen(
             player = player,
             team = team,
             teamsMap = teamsMap,
-            currentGwId = currentGwId,
+            upcomingFixtures = upcomingFixtures,
             onDismiss = { statsDialogPlayer = null }
         )
     }
@@ -954,31 +957,23 @@ fun PitchDraftScreen(
     }
 }
 
-
 @Composable
 private fun DraftPlayerStatsWithFdrDialog(
     player: PlayerDto,
     team: TeamDto?,
     teamsMap: Map<Int, TeamDto>,
-    currentGwId: Int,
+    upcomingFixtures: List<FixtureDto>,
     onDismiss: () -> Unit
 ) {
-    // توليد شريط الـ 5 مباريات القادمة (FDR) لفريق اللاعب
-    val upcomingFdrList = remember(player.teamId, teamsMap, currentGwId) {
-        val otherTeams = teamsMap.values.filter { it.id != player.teamId }.sortedBy { it.id }
-        if (otherTeams.isEmpty()) emptyList()
-        else (1..5).map { offset ->
-            val gwNum = currentGwId + offset
-            val opponent = otherTeams[(player.teamId + gwNum) % otherTeams.size]
-            val isHome = (player.teamId + offset) % 2 == 0
-            val difficulty = when (opponent.shortName) {
-                "MCI", "ARS", "LIV" -> if (isHome) 4 else 5
-                "CHE", "NEW", "TOT", "AVL", "MUN" -> if (isHome) 3 else 4
-                "BHA", "FUL", "WHU", "BOU", "NFO", "BRE" -> 3
-                else -> 2
-            }
-            Triple("GW$gwNum", "${opponent.shortName} (${if (isHome) "H" else "A"})", difficulty)
-        }
+
+    // جلب الـ 5 مباريات القادمة الحقيقية وصعوبتها الفعلية من جدول الدوري
+    val upcomingFdrList = remember(player.teamId, upcomingFixtures, teamsMap) {
+        FplNativeNetwork.getNextFixturesForTeam(
+            teamId = player.teamId,
+            allFixtures = upcomingFixtures,
+            teamsMap = teamsMap,
+            limit = 5
+        )
     }
 
     AlertDialog(
@@ -1060,50 +1055,52 @@ private fun DraftPlayerStatsWithFdrDialog(
                     StatMiniBox(label = "Mins", value = "${player.minutes}")
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                if (upcomingFdrList.isNotEmpty()) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
-                // قسم الـ FDR (المباريات الـ 5 القادمة وصعوبتها)
-                Text(
-                    text = "Upcoming Fixtures (FDR)",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                    Text(
+                        text = "Upcoming Fixtures (FDR)",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    upcomingFdrList.forEach { (gwLabel, oppLabel, diff) ->
-                        val fdrBg = when (diff) {
-                            1, 2 -> Color(0xFF01FC7A) // أخضر (سهل)
-                            3 -> Color(0xFFE7E7E7)    // رمادي (متوسط)
-                            4 -> Color(0xFFFF1751)    // أحمر (صعب)
-                            else -> Color(0xFF80072D) // عنابي داكن (صعب جداً)
-                        }
-                        val fdrTextCol = if (diff <= 3) Color.Black else Color.White
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        upcomingFdrList.forEach { fix ->
+                            val fdrBg = when (fix.difficulty) {
+                                1 -> Color(0xFF375523)
+                                2 -> Color(0xFF01FC7A)
+                                3 -> Color(0xFFE7E7E7)
+                                4 -> Color(0xFFFF1751)
+                                else -> Color(0xFF80072D)
+                            }
+                            val fdrTextCol = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else Color.White
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(fdrBg)
-                                .padding(vertical = 6.dp, horizontal = 2.dp)
-                        ) {
-                            Text(
-                                text = gwLabel,
-                                color = fdrTextCol.copy(alpha = 0.75f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = oppLabel,
-                                color = fdrTextCol,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(fdrBg)
+                                    .padding(vertical = 6.dp, horizontal = 2.dp)
+                            ) {
+                                Text(
+                                    text = "GW${fix.event}",
+                                    color = fdrTextCol.copy(alpha = 0.75f),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${fix.opponentShortName} (${if (fix.isHome) "H" else "A"})",
+                                    color = fdrTextCol,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -1119,7 +1116,6 @@ private fun DraftPlayerStatsWithFdrDialog(
         }
     )
 }
-
 @Composable
 private fun StatMiniBox(
     label: String,

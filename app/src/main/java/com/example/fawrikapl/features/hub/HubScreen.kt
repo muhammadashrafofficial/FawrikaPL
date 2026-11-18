@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
@@ -509,7 +510,7 @@ private fun ClubLogoImage(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (teamCode > 0) {
+        if (!USE_SAFE_KITS && teamCode > 0) {
             SubcomposeAsyncImage(
                 model = badgeUrl,
                 contentDescription = teamShortName,
@@ -524,7 +525,6 @@ private fun ClubLogoImage(
         }
     }
 }
-
 @Composable
 private fun FallbackClubShield(teamShortName: String) {
     val (primary, secondary) = remember(teamShortName) {

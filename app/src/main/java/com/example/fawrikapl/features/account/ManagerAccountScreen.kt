@@ -261,7 +261,7 @@ fun ManagerAccountScreen(
                                 } else {
                                     Text(
                                         text = "Save team",
-                                        color = FplCyan,
+                                        color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
                                     )

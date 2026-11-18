@@ -509,6 +509,7 @@ fun FplMainScreen() {
                             teamsMap = teamsMap,
                             currentGwId = currentGw?.id ?: 1,
                             teamStatuses = teamStatuses,
+                            upcomingFixtures = allUpcomingFixtures,
                             onLockNavigationChange = { locked, message ->
                                 isPitchExitLocked = locked
                                 pitchLockMessage = message

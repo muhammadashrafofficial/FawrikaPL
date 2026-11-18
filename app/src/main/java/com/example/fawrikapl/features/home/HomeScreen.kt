@@ -111,7 +111,7 @@ fun HomeScreen(
 
     // دعم زر الرجوع في نظام أندرويد للعودة من صفحة التشكيلات إلى الرئيسية
     BackHandler(enabled = showSquadsPage) {
-        showSquadsPage = false
+        onShowSquadsPageChange(false)
     }
 
     if (showSquadsPage) {
@@ -126,7 +126,7 @@ fun HomeScreen(
             fixturesByGw = fixturesByGw,
             onSelectMode = onSelectMode,
             onPlayerClick = onPlayerClick,
-            onBack = { showSquadsPage = false }
+            onBack = { onShowSquadsPageChange(false) }
         )
         return
     }
@@ -186,11 +186,13 @@ fun HomeScreen(
                 }
             }
         } else {
-            Box(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(FplSurface)
                         .padding(14.dp),

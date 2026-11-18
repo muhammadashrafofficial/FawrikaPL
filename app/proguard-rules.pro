@@ -9,6 +9,18 @@
     public <init>(android.content.Context,androidx.work.WorkerParameters);
 }
 
+# الحفاظ على المعلومات اللازمة لمكتبة Gson لقراءة القوائم والـ TypeToken
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+
+# حماية جميع كلاسات الموديل من تغيير أسماء المتغيرات
+-keep class com.example.fawrikapl.core.model.** { *; }
+
+# حماية كلاس الكاش المحلي في FplRepository
+-keep class com.example.fawrikapl.core.data.SlimBootstrapCache { *; }
+
 # 2. حماية موديلات البيانات واستجابات الشبكة وكلاسات الكاش
 -keep class com.example.fawrikapl.core.model.** { *; }
 -keep class com.example.fawrikapl.core.network.** { *; }

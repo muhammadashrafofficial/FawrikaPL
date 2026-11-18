@@ -96,8 +96,7 @@ class FplNotificationWorker(
                 return Result.success()
             }
 
-
-            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
+            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork(runNotificationCheck = false)
             prefs.edit().putLong("worker_last_full_sync_ms", System.currentTimeMillis()).apply()
 
             val currentGwId = freshGw?.id ?: cachedGwId ?: 1

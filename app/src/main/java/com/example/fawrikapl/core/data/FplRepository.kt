@@ -60,7 +60,9 @@ class FplRepository(private val context: Context) {
         }
     }
 
-    suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
+    suspend fun refreshBootstrapFromNetwork(
+        runNotificationCheck: Boolean = true
+    ): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
         withContext(Dispatchers.IO) {
             val response = RetrofitClient.api.getBootstrap()
 
@@ -68,7 +70,7 @@ class FplRepository(private val context: Context) {
             val currentGw = response.events.find { it.isCurrent }
                 ?: response.events.find { it.isPrevious }
                 ?: response.events.firstOrNull()
-            // ترتيب اللاعبين مرة واحدة فقط قبل الحفظ
+
             val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
 
             try {
@@ -85,11 +87,12 @@ class FplRepository(private val context: Context) {
             }
 
             // بعد جلب freshPlayers بنجاح للواجهة:
-
+            if (runNotificationCheck) {
                 val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
                 val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", true)
-                val watchedIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
-                    .mapNotNull { it.toIntOrNull() }.toSet()
+                val watchedIds =
+                    (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
+                        .mapNotNull { it.toIntOrNull() }.toSet()
                 val favIds = (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
                     .mapNotNull { it.toIntOrNull() }.toSet()
 
@@ -101,7 +104,7 @@ class FplRepository(private val context: Context) {
                     favoriteIds = favIds,
                     trackAllPlayersPrices = allPricesEnabled
                 )
-
+            }
 
             val result = Triple(sortedPlayers, teamsMap, currentGw)
             inMemoryCache = result

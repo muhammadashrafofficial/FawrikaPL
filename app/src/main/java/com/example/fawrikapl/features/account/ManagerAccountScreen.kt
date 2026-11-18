@@ -512,7 +512,7 @@ fun ThemeSelectorCard() {
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "اختر الثيم المفضل لديك وسيتم تطبيقه فوراً",
+                        text = "Choose the theme",
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )

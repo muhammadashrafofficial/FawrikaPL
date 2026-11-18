@@ -15,12 +15,27 @@ data class FixtureDto(
     val finished: Boolean = false,
     @SerializedName("finished_provisional") val finishedProvisional: Boolean = false,
     val started: Boolean? = false,
+    val minutes: Int = 0,
+    @SerializedName("kickoff_time") val kickoffTime: String? = null,
     @SerializedName("team_h") val teamH: Int,
     @SerializedName("team_a") val teamA: Int,
+    @SerializedName("team_h_score") val teamHScore: Int? = null,
+    @SerializedName("team_a_score") val teamAScore: Int? = null,
     @SerializedName("team_h_difficulty") val teamHDifficulty: Int = 3,
-    @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3
+    @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3,
+    val stats: List<FixtureStatGroupDto>? = emptyList()
 )
 
+data class FixtureStatGroupDto(
+    @SerializedName("identifier") val identifier: String = "",
+    @SerializedName("h") val home: List<FixtureStatEntryDto>? = emptyList(),
+    @SerializedName("a") val away: List<FixtureStatEntryDto>? = emptyList()
+)
+
+data class FixtureStatEntryDto(
+    @SerializedName("value") val value: Int = 0,
+    @SerializedName("element") val element: Int = 0
+)
 data class UpcomingFixtureUi(
     val event: Int,
     val opponentShortName: String,

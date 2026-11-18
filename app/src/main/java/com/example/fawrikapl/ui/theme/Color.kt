@@ -54,7 +54,7 @@ val FplPurple: Color
     get() = when (ThemeState.currentMode) {
         AppThemeMode.DEFAULT -> Color(0xFF37003C)
         AppThemeMode.DARK -> Color(0xFF0D1117)
-        AppThemeMode.LIGHT -> Color(0xFF0F172A)
+        AppThemeMode.LIGHT -> Color(0xFF24293F)
     }
 
 

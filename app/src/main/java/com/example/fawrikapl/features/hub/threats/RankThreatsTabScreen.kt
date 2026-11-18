@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
@@ -461,31 +462,12 @@ private fun ClubShirtImage(
     teamShortName: String,
     modifier: Modifier = Modifier
 ) {
-    val shirtSuffix = if (isGoalkeeper) "_1-66" else "-66"
-    val shirtUrl = "https://fantasy.premierleague.com/dist/img/shirts/standard/shirt_${teamCode}${shirtSuffix}.png"
-
-    Box(
+    TeamKitIcon(
+        teamCode = teamCode.takeIf { it > 0 },
+        teamShort = teamShortName,
+        isGoalkeeper = isGoalkeeper,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(FplDarkBg)
-            .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-            .padding(4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (teamCode > 0) {
-            SubcomposeAsyncImage(
-                model = shirtUrl,
-                contentDescription = "$teamShortName Shirt",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-                error = {
-                    FallbackClubShirt(teamShortName = teamShortName)
-                }
-            )
-        } else {
-            FallbackClubShirt(teamShortName = teamShortName)
-        }
-    }
+    )
 }
 
 @Composable

@@ -57,6 +57,7 @@ import coil.compose.AsyncImage
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
@@ -497,7 +498,7 @@ fun PlayerDetailDialog(
                             ) {
                                 Text(
                                     text = if (inBoard) "✓ ${board.name}" else "+ ${board.name}",
-                                    color = if (inBoard) FplPurple else FplText,
+                                    color = if (inBoard) FplPurple else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -598,7 +599,7 @@ fun PlayerDetailDialog(
 fun MiniStatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = label, color = FplText.copy(alpha = 0.6f), fontSize = 11.sp)
-        Text(text = value, color = FplCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(text = value, color = FplText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 

@@ -835,7 +835,8 @@ fun TeamBadgeIcon(
     }
 
     LaunchedEffect(teamCode, USE_SAFE_KITS) {
-        if (teamCode != null && imageBitmap == null) {
+        // تحميل اللوجو الرسمي فقط لو USE_SAFE_KITS = false
+        if (!USE_SAFE_KITS && teamCode != null && imageBitmap == null) {
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     val url = URL("https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png")
@@ -859,7 +860,8 @@ fun TeamBadgeIcon(
     }
 
     val bmp = imageBitmap
-    if (bmp != null) {
+    if (!USE_SAFE_KITS && bmp != null) {
+        // عرض اللوجو الرسمي عندما تكون USE_SAFE_KITS = false
         Image(
             bitmap = bmp,
             contentDescription = teamShort,
@@ -867,17 +869,18 @@ fun TeamBadgeIcon(
             contentScale = ContentScale.Fit
         )
     } else {
+        // عرض البادج العادية الآمنة عندما تكون USE_SAFE_KITS = true (أو أثناء التحميل)
         Box(
             modifier = modifier
                 .clip(CircleShape)
                 .background(FplDarkBg)
-                .border(1.dp, FplText.copy(alpha = 0.2f), CircleShape),
+                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = teamShort.take(3),
                 color = FplCyan,
-                fontSize = 9.sp,
+                fontSize = 7.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         }

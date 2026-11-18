@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -31,7 +32,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.ErrorView
+import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
@@ -41,6 +45,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -168,14 +173,14 @@ fun LeaguesScreen(
                 ) {
                     Text(
                         text = "لم يتم ربط كود الفريق",
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "يرجى إدخال كود فريقك (Manager ID) في قسم (حسابي) أولاً لعرض الدوريات المشترك بها وترتيبك فيها.",
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = FplText.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
@@ -226,7 +231,7 @@ fun LeaguesScreen(
                     Column {
                         Text(
                             text = currentLeague.name,
-                            color = Color.White,
+                            color = FplText,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 17.sp,
                             maxLines = 1,
@@ -285,7 +290,7 @@ fun LeaguesScreen(
                     ) {
                         Text(
                             text = mode.title,
-                            color = if (isSelected) FplPurple else Color.White.copy(alpha = 0.7f),
+                            color = if (isSelected) FplPurple else FplText.copy(alpha = 0.7f),
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
                         )
@@ -320,7 +325,7 @@ fun LeaguesScreen(
                                 selectedContainerColor = FplCyan,
                                 selectedLabelColor = FplPurple,
                                 containerColor = FplSurface,
-                                labelColor = Color.White
+                                labelColor = FplText
                             )
                         )
                     }
@@ -338,7 +343,7 @@ fun LeaguesScreen(
                     placeholder = {
                         Text(
                             text = "Search manager or team...",
-                            color = Color.White.copy(alpha = 0.5f),
+                            color = FplText.copy(alpha = 0.5f),
                             fontSize = 13.sp
                         )
                     },
@@ -356,7 +361,7 @@ fun LeaguesScreen(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear",
-                                    tint = Color.White.copy(alpha = 0.7f),
+                                    tint = FplText.copy(alpha = 0.7f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -368,9 +373,9 @@ fun LeaguesScreen(
                         focusedContainerColor = FplSurface,
                         unfocusedContainerColor = FplSurface,
                         focusedBorderColor = FplGreen,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        unfocusedBorderColor = FplText.copy(alpha = 0.12f),
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
                         cursorColor = FplGreen
                     )
                 )
@@ -380,7 +385,7 @@ fun LeaguesScreen(
 
             if (isLoadingStandings) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = FplGreen)
+                    FplHomeSkeleton()
                 }
             } else if (standingsError != null) {
                 ErrorView(
@@ -388,21 +393,15 @@ fun LeaguesScreen(
                     onRetry = { loadLeagueData(currentLeague.id, sortMode, selectedMonth) }
                 )
             } else if (displayedStandings.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "لا توجد نقاط مسجلة في هذه الفترة حتى الآن.",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 14.sp
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Default.EmojiEvents,
+                    title = "لا توجد نقاط مسجلة في هذه الفترة حتى الآن."
+                )
             } else if (filteredStandings.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No matching manager or team found.",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 14.sp
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Default.Search,
+                    title = "No matching manager or team found."
+                )
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
@@ -447,7 +446,7 @@ fun LeaguesScreen(
                         )
                         Text(
                             text = "Click on league to more",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = FplText.copy(alpha = 0.6f),
                             fontSize = 12.sp
                         )
                     }
@@ -482,14 +481,14 @@ fun LeaguesScreen(
                         ) {
                             Text(
                                 text = "لم يتم العثور على دوريات محملة",
-                                color = Color.White,
+                                color = FplText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "اذهب إلى تبويب (حسابي) واضغط على حفظ الكود مرة أخرى لتحديث قائمة الدوريات الخاصة بك.",
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = FplText.copy(alpha = 0.7f),
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -534,7 +533,7 @@ fun LeagueCardItem(
     val indicatorColor = when {
         rankDiff > 0 -> FplGreen
         rankDiff < 0 -> FplPink
-        else -> Color.White.copy(alpha = 0.85f)
+        else -> FplText.copy(alpha = 0.85f)
     }
 
     Card(
@@ -554,7 +553,7 @@ fun LeagueCardItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = league.name,
-                    color = Color.White,
+                    color = FplText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                     maxLines = 1,
@@ -563,7 +562,7 @@ fun LeagueCardItem(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (league.entryLastRank > 0) "Last rank: #${league.entryLastRank}" else "Classic league",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = FplText.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
             }
@@ -597,7 +596,7 @@ fun LeagueCardItem(
                 Icon(
                     imageVector = Icons.Default.ArrowForward,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.4f),
+                    tint = FplText.copy(alpha = 0.4f),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -623,7 +622,7 @@ fun StandingRowItem(
     val rankColor = when {
         rankDiff > 0 -> FplGreen
         rankDiff < 0 -> FplPink
-        else -> Color.White.copy(alpha = 0.6f)
+        else -> FplText.copy(alpha = 0.6f)
     }
 
     Card(
@@ -653,7 +652,7 @@ fun StandingRowItem(
                 ) {
                     Text(
                         text = "$displayRank",
-                        color = if (isCurrentUser) FplGreen else Color.White,
+                        color = if (isCurrentUser) FplGreen else FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
                     )
@@ -672,7 +671,7 @@ fun StandingRowItem(
                 Column {
                     Text(
                         text = entry.teamName.ifEmpty { "FPL Team" },
-                        color = if (isCurrentUser) FplGreen else Color.White,
+                        color = if (isCurrentUser) FplGreen else FplText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         maxLines = 1,
@@ -680,7 +679,7 @@ fun StandingRowItem(
                     )
                     Text(
                         text = entry.playerName.ifEmpty { "Manager" },
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -699,7 +698,7 @@ fun StandingRowItem(
                         )
                         Text(
                             text = "Total points: ${entry.totalPoints}",
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
                     }
@@ -712,7 +711,7 @@ fun StandingRowItem(
                         )
                         Text(
                             text = "Month $monthName GW: ${entry.eventPoints}",
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
                     }
@@ -725,7 +724,7 @@ fun StandingRowItem(
                         )
                         Text(
                             text = "GW: ${entry.eventPoints}",
-                            color = Color.White.copy(alpha = 0.75f),
+                            color = FplText.copy(alpha = 0.75f),
                             fontSize = 12.sp
                         )
                     }

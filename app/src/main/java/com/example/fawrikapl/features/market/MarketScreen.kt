@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.PlayerListItem
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -70,6 +71,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -142,13 +144,13 @@ fun MarketScreen(
             Column {
                 Text(
                     text = "Players Market",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text = "Search stats or compare\n2 players head-to-head",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = FplText.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
             }
@@ -180,14 +182,14 @@ fun MarketScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search player or club...", color = Color.White.copy(alpha = 0.5f)) },
+            placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = FplText,
+                unfocusedTextColor = FplText,
                 focusedBorderColor = FplGreen,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                unfocusedBorderColor = FplText.copy(alpha = 0.2f),
                 focusedContainerColor = FplSurface,
                 unfocusedContainerColor = FplSurface
             ),
@@ -220,7 +222,7 @@ fun MarketScreen(
                         .background(if (isPosFiltered) FplGreen else FplSurface)
                         .border(
                             width = 1.dp,
-                            color = if (isPosFiltered) FplGreen else Color.White.copy(alpha = 0.15f),
+                            color = if (isPosFiltered) FplGreen else FplText.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(12.dp)
                         )
                         .clickable { positionMenuExpanded = true }
@@ -238,7 +240,7 @@ fun MarketScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = activePosLabel,
-                            color = if (isPosFiltered) FplPurple else Color.White,
+                            color = if (isPosFiltered) FplPurple else FplText,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -248,7 +250,7 @@ fun MarketScreen(
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = if (isPosFiltered) FplPurple else Color.White.copy(alpha = 0.7f),
+                        tint = if (isPosFiltered) FplPurple else FplText.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -264,7 +266,7 @@ fun MarketScreen(
                             text = {
                                 Text(
                                     text = label,
-                                    color = if (isSelected) FplGreen else Color.White,
+                                    color = if (isSelected) FplGreen else FplText,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                     fontSize = 13.sp
                                 )
@@ -295,7 +297,7 @@ fun MarketScreen(
                         .background(if (isTeamActive) FplCyan else FplSurface)
                         .border(
                             width = 1.dp,
-                            color = if (isTeamActive) FplCyan else Color.White.copy(alpha = 0.15f),
+                            color = if (isTeamActive) FplCyan else FplText.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(12.dp)
                         )
                         .clickable { teamMenuExpanded = true }
@@ -321,7 +323,7 @@ fun MarketScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = activeTeamLabel,
-                            color = if (isTeamActive) FplPurple else Color.White,
+                            color = if (isTeamActive) FplPurple else FplText,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -331,7 +333,7 @@ fun MarketScreen(
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = if (isTeamActive) FplPurple else Color.White.copy(alpha = 0.7f),
+                        tint = if (isTeamActive) FplPurple else FplText.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -347,7 +349,7 @@ fun MarketScreen(
                         text = {
                             Text(
                                 text = "All Teams (By Points)",
-                                color = if (selectedTeamFilter == 0) FplGreen else Color.White,
+                                color = if (selectedTeamFilter == 0) FplGreen else FplText,
                                 fontWeight = if (selectedTeamFilter == 0) FontWeight.ExtraBold else FontWeight.Medium,
                                 fontSize = 13.sp
                             )
@@ -362,7 +364,7 @@ fun MarketScreen(
                         text = {
                             Text(
                                 text = "Sort All by Team (A - Z)",
-                                color = if (selectedTeamFilter == -1) FplCyan else Color.White,
+                                color = if (selectedTeamFilter == -1) FplCyan else FplText,
                                 fontWeight = if (selectedTeamFilter == -1) FontWeight.ExtraBold else FontWeight.Medium,
                                 fontSize = 13.sp
                             )
@@ -387,7 +389,7 @@ fun MarketScreen(
                             text = {
                                 Text(
                                     text = "${team.name}",
-                                    color = if (isSelected) FplGreen else Color.White,
+                                    color = if (isSelected) FplGreen else FplText,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                     fontSize = 13.sp
                                 )
@@ -467,7 +469,7 @@ fun PlayerVsPlayerDialog(
             title = {
                 Text(
                     text = "Select Player $pickingSlot",
-                    color = Color.White,
+                    color = FplText,
                     fontWeight = FontWeight.ExtraBold
                 )
             },
@@ -476,14 +478,14 @@ fun PlayerVsPlayerDialog(
                     OutlinedTextField(
                         value = pickerQuery,
                         onValueChange = { pickerQuery = it },
-                        placeholder = { Text("Search player...", color = Color.White.copy(alpha = 0.5f)) },
+                        placeholder = { Text("Search player...", color = FplText.copy(alpha = 0.5f)) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = FplText,
+                            unfocusedTextColor = FplText,
                             focusedBorderColor = FplGreen,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                            unfocusedBorderColor = FplText.copy(alpha = 0.2f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -515,8 +517,8 @@ fun PlayerVsPlayerDialog(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
-                                        Text(p.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text("${team?.shortName ?: "PL"} • £${p.price}m", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
+                                        Text(p.name, color = FplText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("${team?.shortName ?: "PL"} • £${p.price}m", color = FplText.copy(alpha = 0.6f), fontSize = 10.sp)
                                     }
                                 }
                                 Text("${p.totalPoints} pts", color = FplGreen, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
@@ -547,7 +549,7 @@ fun PlayerVsPlayerDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Head-to-Head Comparison",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -707,7 +709,7 @@ private fun ComparePlayerHeaderSlot(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = player.name,
-                color = Color.White,
+                color = FplText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -721,7 +723,7 @@ private fun ComparePlayerHeaderSlot(
             )
         } else {
             Icon(Icons.Default.Add, contentDescription = null, tint = accentColor)
-            Text("Select Player", color = Color.White, fontSize = 11.sp)
+            Text("Select Player", color = FplText, fontSize = 11.sp)
         }
     }
 }
@@ -759,15 +761,15 @@ private fun ComparisonStatBar(
                 text = displayA,
                 color = when {
                     aWins -> FplGreen
-                    isTie -> Color.White
-                    else -> Color.White.copy(alpha = 0.6f)
+                    isTie -> FplText
+                    else -> FplText.copy(alpha = 0.6f)
                 },
                 fontWeight = if (aWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
                 fontSize = 12.sp
             )
             Text(
                 text = label,
-                color = Color.White.copy(alpha = 0.7f),
+                color = FplText.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -776,8 +778,8 @@ private fun ComparisonStatBar(
                 text = displayB,
                 color = when {
                     bWins -> FplCyan
-                    isTie -> Color.White
-                    else -> Color.White.copy(alpha = 0.6f)
+                    isTie -> FplText
+                    else -> FplText.copy(alpha = 0.6f)
                 },
                 fontWeight = if (bWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
                 fontSize = 12.sp
@@ -869,7 +871,7 @@ fun TeamBadgeIcon(
             modifier = modifier
                 .clip(CircleShape)
                 .background(FplDarkBg)
-                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                .border(1.dp, FplText.copy(alpha = 0.2f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(

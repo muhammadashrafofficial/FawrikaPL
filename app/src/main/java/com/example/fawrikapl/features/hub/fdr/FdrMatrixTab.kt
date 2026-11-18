@@ -43,6 +43,7 @@ import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -72,7 +73,7 @@ private fun FdrTeamRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(FplSurface)
-            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
+            .border(1.dp, FplText.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -89,14 +90,14 @@ private fun FdrTeamRow(
             Column {
                 Text(
                     text = rowData.team.shortName,
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
                 Text(
                     text = "Avg: ${String.format("%.1f", rowData.averageDifficulty)}",
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = FplText.copy(alpha = 0.55f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -124,7 +125,7 @@ private fun FdrTeamRow(
                     ) {
                         Text(
                             text = "-",
-                            color = Color.White.copy(alpha = 0.3f),
+                            color = FplText.copy(alpha = 0.3f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -199,7 +200,7 @@ fun ClubCrestBadge(
         }
         Text(
             text = teamShortName.take(3),
-            color = Color.White,
+            color = FplText,
             fontSize = 9.sp,
             fontWeight = FontWeight.ExtraBold
         )
@@ -217,7 +218,7 @@ private fun getFdrBgColor(difficulty: Int): Color = when (difficulty) {
 
 private fun getFdrTextColor(difficulty: Int): Color = when (difficulty) {
     1, 2, 3 -> Color(0xFF1A0028)
-    else -> Color.White
+    else -> FplText
 }
 
 private fun getClubColors(shortName: String): Pair<Color, Color> = when (shortName.uppercase()) {

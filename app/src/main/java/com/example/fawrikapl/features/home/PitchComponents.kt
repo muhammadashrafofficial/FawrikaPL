@@ -70,6 +70,7 @@ import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,11 +158,11 @@ fun FootballPitchView(
                 drawLayer(pitchGraphicsLayer)
             }
             .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
-            .border(2.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+            .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
 
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeColor = Color.White.copy(alpha = 0.25f)
+            val strokeColor = FplText.copy(alpha = 0.25f)
             val strokeWidth = 3f
 
             drawLine(
@@ -282,7 +283,7 @@ fun FootballPitchView(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share My Pitch",
-                    tint = Color.White,
+                    tint = FplText,
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -312,7 +313,7 @@ fun BenchRowView(
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 text = benchTitle,
-                color = Color.White.copy(alpha = 0.7f),
+                color = FplText.copy(alpha = 0.7f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
@@ -443,7 +444,7 @@ fun ActiveChipPitchBadge(
         )
         Text(
             text = labelText,
-            color = Color.White.copy(alpha = 0.8f),
+            color = FplText.copy(alpha = 0.8f),
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp
         )
@@ -529,7 +530,7 @@ fun PitchPlayerNode(
                 ) {
                     Text(
                         text = badge,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 10.sp,
                         lineHeight = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -563,7 +564,7 @@ fun PitchPlayerNode(
             ) {
                 Text(
                     text = player.name,
-                    color = Color.White,
+                    color = FplText,
                     fontSize = if (isFiveInRow) 9.sp else 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,

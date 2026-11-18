@@ -2,33 +2,26 @@ package com.example.fawrikapl.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+private fun TextStyle.fpl() = copy(fontFamily = CairoFontFamily, letterSpacing = 0.sp)
+
+private val base = Typography()
+
+val FplTypography = Typography(
+    displayLarge = base.displayLarge.fpl(),
+    displayMedium = base.displayMedium.fpl(),
+    displaySmall = base.displaySmall.fpl(),
+    headlineLarge = base.headlineLarge.fpl(),
+    headlineMedium = base.headlineMedium.fpl(),
+    headlineSmall = base.headlineSmall.fpl(),
+    titleLarge = base.titleLarge.fpl(),
+    titleMedium = base.titleMedium.fpl(),
+    titleSmall = base.titleSmall.fpl(),
+    bodyLarge = base.bodyLarge.fpl(),
+    bodyMedium = base.bodyMedium.fpl(),
+    bodySmall = base.bodySmall.fpl(),
+    labelLarge = base.labelLarge.fpl(),
+    labelMedium = base.labelMedium.fpl(),
+    labelSmall = base.labelSmall.fpl()
 )

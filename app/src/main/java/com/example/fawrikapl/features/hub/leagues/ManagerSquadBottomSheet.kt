@@ -65,6 +65,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -224,7 +225,7 @@ fun ManagerSquadBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = FplSurface,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
+        dragHandle = { BottomSheetDefaults.DragHandle(color = FplText.copy(alpha = 0.3f)) }
     ) {
         Column(
             modifier = Modifier
@@ -244,7 +245,7 @@ fun ManagerSquadBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = entryName,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -278,7 +279,7 @@ fun ManagerSquadBottomSheet(
                         )
                         Text(
                             text = "GW PTS",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = FplText.copy(alpha = 0.6f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -294,7 +295,7 @@ fun ManagerSquadBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = Color.White,
+                            tint = FplText,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -321,7 +322,7 @@ fun ManagerSquadBottomSheet(
                 ) {
                     Text(
                         text = "Unable to load manager picks for GW $currentGwId",
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = FplText.copy(alpha = 0.6f),
                         fontSize = 13.sp
                     )
                 }
@@ -349,7 +350,7 @@ fun ManagerSquadBottomSheet(
                         ) {
                             Text(
                                 text = "Squad Pitch",
-                                color = if (pitchSelected) FplPurple else Color.White,
+                                color = if (pitchSelected) FplPurple else FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp
                             )
@@ -366,7 +367,7 @@ fun ManagerSquadBottomSheet(
                         ) {
                             Text(
                                 text = "VS My Team ",
-                                color = if (showRivalComparison) FplPurple else Color.White,
+                                color = if (showRivalComparison) FplPurple else FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp
                             )
@@ -443,7 +444,7 @@ private fun RivalBenchSection(
             .background(FplDarkBg)
             .border(
                 width = 1.dp,
-                color = if (isBenchBoost) FplCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f),
+                color = if (isBenchBoost) FplCyan.copy(alpha = 0.6f) else FplText.copy(alpha = 0.08f),
                 shape = RoundedCornerShape(14.dp)
             )
             .padding(12.dp),
@@ -456,7 +457,7 @@ private fun RivalBenchSection(
         ) {
             Text(
                 text = if (isBenchBoost) "Substitutes Bench (Bench Boost ⚡)" else "Substitutes Bench",
-                color = if (isBenchBoost) FplCyan else Color.White.copy(alpha = 0.8f),
+                color = if (isBenchBoost) FplCyan else FplText.copy(alpha = 0.8f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -480,7 +481,7 @@ private fun RivalBenchSection(
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        HorizontalDivider(color = FplText.copy(alpha = 0.08f))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -505,7 +506,7 @@ private fun RivalBenchSection(
                 }
                 val ptsTextColor = when {
                     player.gwPoints >= 6 || status == MatchStatus.LIVE -> FplPurple
-                    else -> Color.White
+                    else -> FplText
                 }
 
                 Column(
@@ -519,7 +520,7 @@ private fun RivalBenchSection(
                 ) {
                     Text(
                         text = subLabel,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = FplText.copy(alpha = 0.55f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -533,7 +534,7 @@ private fun RivalBenchSection(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -623,7 +624,7 @@ fun RivalComparisonContent(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(FplDarkBg)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -634,7 +635,7 @@ fun RivalComparisonContent(
             ) {
                 Text(
                     text = "Squad Similarity",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = FplText.copy(alpha = 0.7f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -656,7 +657,7 @@ fun RivalComparisonContent(
                 trackColor = FplSurface
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = FplText.copy(alpha = 0.08f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -667,7 +668,7 @@ fun RivalComparisonContent(
                     Text("My Captain", color = FplGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = "${myCaptain?.name ?: "-"} (${(myCaptain?.gwPoints ?: 0) * 2} pts)",
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -676,7 +677,7 @@ fun RivalComparisonContent(
                 }
                 Text(
                     text = if (myCaptain?.id == rivalCaptain?.id) "SAME (C)" else "VS (C)",
-                    color = if (myCaptain?.id == rivalCaptain?.id) Color.White.copy(alpha = 0.5f) else FplPink,
+                    color = if (myCaptain?.id == rivalCaptain?.id) FplText.copy(alpha = 0.5f) else FplPink,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 6.dp)
@@ -688,7 +689,7 @@ fun RivalComparisonContent(
                     Text("Rival Captain", color = FplCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = "${rivalCaptain?.name ?: "-"} (${(rivalCaptain?.gwPoints ?: 0) * 2} pts)",
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -761,7 +762,7 @@ fun RivalComparisonContent(
                             ) {
                                 Text(
                                     text = p.name,
-                                    color = Color.White,
+                                    color = FplText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -813,12 +814,12 @@ private fun DifferentialColumn(
             )
             Text(
                 text = subTitle,
-                color = Color.White.copy(alpha = 0.7f),
+                color = FplText.copy(alpha = 0.7f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        HorizontalDivider(color = FplText.copy(alpha = 0.08f))
 
         playerIds.mapNotNull { playersById[it] }
             .sortedWith(
@@ -846,7 +847,7 @@ private fun DifferentialColumn(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = p.name,
-                                color = if (isBench) Color.White.copy(alpha = 0.6f) else Color.White,
+                                color = if (isBench) FplText.copy(alpha = 0.6f) else FplText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -864,7 +865,7 @@ private fun DifferentialColumn(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "BENCH",
-                                    color = Color.White.copy(alpha = 0.45f),
+                                    color = FplText.copy(alpha = 0.45f),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -872,13 +873,13 @@ private fun DifferentialColumn(
                         }
                         Text(
                             text = "${team?.shortName ?: ""} • ${p.positionName}",
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = FplText.copy(alpha = 0.55f),
                             fontSize = 10.sp
                         )
                     }
                     Text(
                         text = "$effectivePts pts",
-                        color = if (isBench) Color.White.copy(alpha = 0.5f) else accentColor,
+                        color = if (isBench) FplText.copy(alpha = 0.5f) else accentColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold
                     )

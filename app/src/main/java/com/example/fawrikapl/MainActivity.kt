@@ -1,6 +1,7 @@
 package com.example.fawrikapl
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -20,10 +21,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.fawrikapl.core.data.FplRepository
@@ -68,13 +74,19 @@ import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
+import com.example.fawrikapl.core.designsystem.AppThemeMode
 import com.example.fawrikapl.core.designsystem.FplDimens
+import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
+import com.example.fawrikapl.ui.theme.FplGradientTop
+import com.example.fawrikapl.ui.theme.FplPink
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,6 +97,30 @@ class MainActivity : ComponentActivity() {
         // تحميل الثيم قبل أول frame لتفادي الوميض (الجدولة تتم في FawrikaApp.onCreate)
         ThemeState.init(applicationContext)
         setContent {
+            val isLight = ThemeState.currentMode == AppThemeMode.LIGHT
+            val colorScheme = if (isLight) {
+                lightColorScheme(
+                    primary = FplGreen, secondary = FplCyan, tertiary = FplPink,
+                    background = FplDarkBg, surface = FplSurface,
+                    onPrimary = FplPurple, onBackground = FplText, onSurface = FplText
+                )
+            } else {
+                darkColorScheme(
+                    primary = FplGreen, secondary = FplCyan, tertiary = FplPink,
+                    background = FplDarkBg, surface = FplSurface,
+                    onPrimary = FplPurple, onBackground = FplText, onSurface = FplText
+                )
+            }
+
+            // أيقونات شريط الحالة تتبع ثيم التطبيق مش ثيم النظام
+            val view = LocalView.current
+            SideEffect {
+                val window = (view.context as Activity).window
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = isLight
+                    isAppearanceLightNavigationBars = isLight
+                }
+            }
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = FplGreen,
@@ -98,7 +134,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FplMainScreen() {
 
@@ -408,6 +444,40 @@ fun FplMainScreen() {
         }
     }
 
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    fun refreshData() {
+        scope.launch {
+            isRefreshing = true
+            try {
+                val (p, t, gw) = repository.refreshBootstrapFromNetwork(runNotificationCheck = false)
+                players = p
+                teamsMap = t
+                currentGw = gw
+                val gwId = gw?.id ?: 1
+                val (statuses, upcoming) = FplNativeNetwork.fetchFixturesBundle(gwId)
+                teamStatuses = statuses
+                allUpcomingFixtures = upcoming
+                savedManagerId?.let { id ->
+                    try {
+                        val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
+                        managerInfo = mgr
+                        managerPicks = picks
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, "تعذر التحديث، تحقق من الاتصال", Toast.LENGTH_SHORT).show()
+            } finally {
+                isRefreshing = false
+            }
+        }
+    }
+
     fun loadManager(codeText: String, navigateHomeOnSuccess: Boolean = true) {
         val id = codeText.trim().toIntOrNull()
         if (id == null || id <= 0) {
@@ -460,14 +530,14 @@ fun FplMainScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(colors = listOf(FplPurple, FplDarkBg)))
+            .background(Brush.verticalGradient(colors = listOf(FplGradientTop, FplDarkBg)))
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             FplTopAppBar(currentGwName = currentGw?.name ?: "FPL Hub")
 
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = FplGreen)
+                    FplHomeSkeleton()
                 }
             } else if (errorMessage != null) {
                 ErrorView(message = errorMessage!!, onRetry = { loadInitialData() })
@@ -477,133 +547,138 @@ fun FplMainScreen() {
                     BackHandler(enabled = currentTab == NavTab.MARKET) {
                         currentTab = NavTab.HOME
                     }
-
-                    when (currentTab) {
-                        NavTab.HOME -> HomeScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            teamStatuses = teamStatuses,
-                            currentGw = currentGw,
-                            managerInfo = managerInfo,
-                            managerPicks = managerPicks,
-                            activeMode = activeMode,
-                            showSquadsPage = showHomeSquadsPage,
-                            onShowSquadsPageChange = { showHomeSquadsPage = it },
-                            onSelectMode = { activeMode = it },
-                            onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onSearchClick = { currentTab = NavTab.MARKET },
-                            onPlayerClick = { selectedPlayerForSheet = it }
-                        )
-
-                        NavTab.HUB -> HubScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            upcomingFixtures = allUpcomingFixtures,
-                            managerInfo = managerInfo,
-                            onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onLeagueClick = { clickedManagerId ->
-                                if (clickedManagerId > 0) {
-                                    selectedExternalManagerId = clickedManagerId
-                                }
-                            },
-                            onPlayerClick = { selectedPlayerForSheet = it }
-                        )
-
-                        NavTab.BOARDS -> {
-                            val favoritesBoard = PlayerBoardDto(
-                                id = "board_favorites",
-                                name = "Favorite Players \u2764\uFE0F",
-                                playerIds = favoriteIds.toList()
-                            )
-                            val combinedBoards = listOf(favoritesBoard) + playerBoards
-
-                            BoardsScreen(
-                                boards = combinedBoards,
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { refreshData() },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        when (currentTab) {
+                            NavTab.HOME -> HomeScreen(
                                 players = players,
                                 teamsMap = teamsMap,
-                                favoriteIds = favoriteIds,
-                                onToggleFav = { toggleFav(it) },
-                                onCreateBoard = { createBoard(it) },
-                                onDeleteBoard = { boardId ->
-                                    if (boardId != "board_favorites") {
-                                        deleteBoard(boardId)
-                                    }
-                                },
-                                onTogglePlayerInBoard = { boardId, playerId ->
-                                    if (boardId == "board_favorites") {
-                                        toggleFav(playerId)
-                                    } else {
-                                        togglePlayerInBoard(boardId, playerId)
-                                    }
-                                },
-                                onPlayerClick = { selectedPlayerForSheet = it }
-                            )
-                        }
-
-                        NavTab.PITCH -> PitchDraftScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            currentGwId = currentGw?.id ?: 1,
-                            teamStatuses = teamStatuses,
-                            upcomingFixtures = allUpcomingFixtures,
-                            onLockNavigationChange = { locked, message ->
-                                isPitchExitLocked = locked
-                                pitchLockMessage = message
-                            },
-                            onPlayerDetailsClick = { clickedPlayer ->
-                                selectedPlayerForSheet = clickedPlayer
-                            }
-                        )
-
-                        NavTab.MARKET -> {
-                            MarketScreen(
-                                players = players,
-                                teamsMap = teamsMap,
-                                onPlayerClick = { selectedPlayerForSheet = it }
-                            )
-                        }
-
-
-                        NavTab.LOGIN -> {
-                            ManagerAccountScreen(
-                                savedManagerId = savedManagerId,
+                                teamStatuses = teamStatuses,
+                                currentGw = currentGw,
                                 managerInfo = managerInfo,
-                                isManagerLoading = isManagerLoading,
-                                managerError = managerError,
-                                myTeamNotificationsEnabled = myTeamNotificationsEnabled,
-                                onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
-                                priceAlertsEnabled = allPricesNotificationsEnabled,
-                                onTogglePriceAlerts = { toggleAllPricesNotifications() },
-                                onLoadManager = { code ->
-                                    loadManager(
-                                        code,
-                                        navigateHomeOnSuccess = true
-                                    )
+                                managerPicks = managerPicks,
+                                activeMode = activeMode,
+                                showSquadsPage = showHomeSquadsPage,
+                                onShowSquadsPageChange = { showHomeSquadsPage = it },
+                                onSelectMode = { activeMode = it },
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onSearchClick = { currentTab = NavTab.MARKET },
+                                onPlayerClick = { selectedPlayerForSheet = it }
+                            )
+
+                            NavTab.HUB -> HubScreen(
+                                players = players,
+                                teamsMap = teamsMap,
+                                upcomingFixtures = allUpcomingFixtures,
+                                managerInfo = managerInfo,
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onLeagueClick = { clickedManagerId ->
+                                    if (clickedManagerId > 0) {
+                                        selectedExternalManagerId = clickedManagerId
+                                    }
                                 },
-                                onClearManager = { clearSavedManager() },
-                                onGoToMyTeamPitch = {
-                                    activeMode = SquadDisplayMode.MY_TEAM
-                                    showHomeSquadsPage = true
-                                    currentTab = NavTab.HOME
+                                onPlayerClick = { selectedPlayerForSheet = it }
+                            )
+
+                            NavTab.BOARDS -> {
+                                val favoritesBoard = PlayerBoardDto(
+                                    id = "board_favorites",
+                                    name = "Favorite Players \u2764\uFE0F",
+                                    playerIds = favoriteIds.toList()
+                                )
+                                val combinedBoards = listOf(favoritesBoard) + playerBoards
+
+                                BoardsScreen(
+                                    boards = combinedBoards,
+                                    players = players,
+                                    teamsMap = teamsMap,
+                                    favoriteIds = favoriteIds,
+                                    onToggleFav = { toggleFav(it) },
+                                    onCreateBoard = { createBoard(it) },
+                                    onDeleteBoard = { boardId ->
+                                        if (boardId != "board_favorites") {
+                                            deleteBoard(boardId)
+                                        }
+                                    },
+                                    onTogglePlayerInBoard = { boardId, playerId ->
+                                        if (boardId == "board_favorites") {
+                                            toggleFav(playerId)
+                                        } else {
+                                            togglePlayerInBoard(boardId, playerId)
+                                        }
+                                    },
+                                    onPlayerClick = { selectedPlayerForSheet = it }
+                                )
+                            }
+
+                            NavTab.PITCH -> PitchDraftScreen(
+                                players = players,
+                                teamsMap = teamsMap,
+                                currentGwId = currentGw?.id ?: 1,
+                                teamStatuses = teamStatuses,
+                                upcomingFixtures = allUpcomingFixtures,
+                                onLockNavigationChange = { locked, message ->
+                                    isPitchExitLocked = locked
+                                    pitchLockMessage = message
+                                },
+                                onPlayerDetailsClick = { clickedPlayer ->
+                                    selectedPlayerForSheet = clickedPlayer
                                 }
                             )
-                        }
 
-                        else -> HomeScreen(
-                            players = players,
-                            teamsMap = teamsMap,
-                            teamStatuses = teamStatuses,
-                            currentGw = currentGw,
-                            managerInfo = managerInfo,
-                            showSquadsPage = showHomeSquadsPage,
-                            onShowSquadsPageChange = { showHomeSquadsPage = it },
-                            managerPicks = managerPicks,
-                            activeMode = activeMode,
-                            onSelectMode = { activeMode = it },
-                            onGoToAccount = { currentTab = NavTab.LOGIN },
-                            onSearchClick = { currentTab = NavTab.MARKET },
-                            onPlayerClick = { selectedPlayerForSheet = it }
-                        )
+                            NavTab.MARKET -> {
+                                MarketScreen(
+                                    players = players,
+                                    teamsMap = teamsMap,
+                                    onPlayerClick = { selectedPlayerForSheet = it }
+                                )
+                            }
+
+
+                            NavTab.LOGIN -> {
+                                ManagerAccountScreen(
+                                    savedManagerId = savedManagerId,
+                                    managerInfo = managerInfo,
+                                    isManagerLoading = isManagerLoading,
+                                    managerError = managerError,
+                                    myTeamNotificationsEnabled = myTeamNotificationsEnabled,
+                                    onToggleMyTeamNotifications = { toggleMyTeamNotifications() },
+                                    priceAlertsEnabled = allPricesNotificationsEnabled,
+                                    onTogglePriceAlerts = { toggleAllPricesNotifications() },
+                                    onLoadManager = { code ->
+                                        loadManager(
+                                            code,
+                                            navigateHomeOnSuccess = true
+                                        )
+                                    },
+                                    onClearManager = { clearSavedManager() },
+                                    onGoToMyTeamPitch = {
+                                        activeMode = SquadDisplayMode.MY_TEAM
+                                        showHomeSquadsPage = true
+                                        currentTab = NavTab.HOME
+                                    }
+                                )
+                            }
+
+                            else -> HomeScreen(
+                                players = players,
+                                teamsMap = teamsMap,
+                                teamStatuses = teamStatuses,
+                                currentGw = currentGw,
+                                managerInfo = managerInfo,
+                                showSquadsPage = showHomeSquadsPage,
+                                onShowSquadsPageChange = { showHomeSquadsPage = it },
+                                managerPicks = managerPicks,
+                                activeMode = activeMode,
+                                onSelectMode = { activeMode = it },
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onSearchClick = { currentTab = NavTab.MARKET },
+                                onPlayerClick = { selectedPlayerForSheet = it }
+                            )
+                        }
                     }
                 }
             }

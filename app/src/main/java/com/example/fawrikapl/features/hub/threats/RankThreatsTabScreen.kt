@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,12 +50,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.example.fawrikapl.core.designsystem.EmptyState
+import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -74,7 +80,7 @@ private data class MyThreatContext(
 //               (Rank Threats)
 // ==============================================
 @Composable
- fun RankThreatsTabScreen(
+fun RankThreatsTabScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     managerInfo: ManagerDto?,
@@ -155,7 +161,7 @@ private data class MyThreatContext(
                             "Players NOT in your squad &\nhow many places they dropped you"
                         else
                             "Most owned FPL players\ncapable of dropping your rank",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
                 }
@@ -197,7 +203,7 @@ private data class MyThreatContext(
                 ) {
                     Text(
                         text = "Highest Ownership",
-                        color = Color.White,
+                        color = if (filterMode == 0) Color.White else FplText, // أبيض فوق الوردي المحدد
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -214,7 +220,7 @@ private data class MyThreatContext(
                 ) {
                     Text(
                         text = "Scoring Big This GW 🔥",
-                        color = if (filterMode == 1) FplPurple else Color.White,
+                        color = if (filterMode == 1) FplPurple else FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -226,17 +232,13 @@ private data class MyThreatContext(
 
         if (isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = FplCyan)
+                FplHomeSkeleton()
             }
         } else if (threatPlayers.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No active rank threats found for this filter.",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
+            EmptyState(
+                icon = Icons.Default.Shield,
+                title = "No active rank threats found for this filter."
+            )
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
@@ -297,7 +299,7 @@ private fun RankThreatPlayerCard(
             .clickable { onClick() }
             .border(
                 width = 1.dp,
-                color = if (isSevereThreat) FplPink.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.07f),
+                color = if (isSevereThreat) FplPink.copy(alpha = 0.5f) else FplText.copy(alpha = 0.07f),
                 shape = RoundedCornerShape(16.dp)
             ),
         shape = RoundedCornerShape(16.dp),
@@ -344,7 +346,7 @@ private fun RankThreatPlayerCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = player.name,
-                            color = Color.White,
+                            color = FplText,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp,
                             maxLines = 1,
@@ -370,7 +372,7 @@ private fun RankThreatPlayerCard(
 
                     Text(
                         text = "${team?.shortName ?: ""} • ${player.positionName} • £${player.price}m • Form ${player.form}",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -410,7 +412,7 @@ private fun RankThreatPlayerCard(
                     .background(FplDarkBg)
                     .border(
                         1.dp,
-                        if (player.gwPoints >= 6) FplPink.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
+                        if (player.gwPoints >= 6) FplPink.copy(alpha = 0.5f) else FplText.copy(alpha = 0.08f),
                         RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -424,7 +426,7 @@ private fun RankThreatPlayerCard(
                 )
                 Text(
                     text = "Loss: -${String.format("%.1f", rankPainPoints)} P",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = FplText.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -433,7 +435,7 @@ private fun RankThreatPlayerCard(
                         .clip(RoundedCornerShape(5.dp))
                         .background(
                             if (estimatedPlacesLost > 0) FplPink.copy(alpha = 0.16f)
-                            else Color.White.copy(alpha = 0.06f)
+                            else FplText.copy(alpha = 0.06f)
                         )
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
@@ -442,7 +444,7 @@ private fun RankThreatPlayerCard(
                             "▼ -${formatRankPlaces(estimatedPlacesLost)}"
                         else
                             "0 ranks",
-                        color = if (estimatedPlacesLost > 0) FplPink else Color.White.copy(alpha = 0.5f),
+                        color = if (estimatedPlacesLost > 0) FplPink else FplText.copy(alpha = 0.5f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -466,7 +468,7 @@ private fun ClubShirtImage(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(FplDarkBg)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -488,6 +490,7 @@ private fun ClubShirtImage(
 
 @Composable
 private fun FallbackClubShirt(teamShortName: String) {
+    // ألوان ثابتة فوق قميص ملون: أبيض في كل الثيمات
     val (primary, secondary) = remember(teamShortName) {
         when (teamShortName.uppercase()) {
             "ARS" -> Color(0xFFEF0107) to Color.White

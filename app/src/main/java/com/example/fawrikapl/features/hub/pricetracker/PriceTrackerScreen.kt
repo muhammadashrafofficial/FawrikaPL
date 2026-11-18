@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -50,7 +51,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.RetrofitClient
@@ -60,6 +63,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -227,14 +231,14 @@ fun PriceTrackerScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Live Price Predictor",
-                                color = Color.White,
+                                color = FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp
                             )
                         }
                         Text(
                             text = "Last live sync: $lastSyncTime • Target ±100%",
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = FplText.copy(alpha = 0.6f),
                             fontSize = 11.sp
                         )
                     }
@@ -298,7 +302,11 @@ fun PriceTrackerScreen(
                 ) {
                     Text(
                         text = title,
-                        color = if (isSelected && idx != 2) FplPurple else Color.White,
+                        color = when {
+                            !isSelected -> FplText
+                            idx == 2 -> Color.White // نص أبيض فوق الوردي المحدد في كل الثيمات
+                            else -> FplPurple
+                        },
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp,
                         maxLines = 1
@@ -325,7 +333,7 @@ fun PriceTrackerScreen(
                 placeholder = {
                     Text(
                         text = "Search player...",
-                        color = Color.White.copy(alpha = 0.45f),
+                        color = FplText.copy(alpha = 0.45f),
                         fontSize = 12.sp
                     )
                 },
@@ -343,9 +351,9 @@ fun PriceTrackerScreen(
                     focusedContainerColor = FplSurface,
                     unfocusedContainerColor = FplSurface,
                     focusedBorderColor = FplCyan,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                    unfocusedBorderColor = FplText.copy(alpha = 0.1f),
+                    focusedTextColor = FplText,
+                    unfocusedTextColor = FplText
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -379,7 +387,11 @@ fun PriceTrackerScreen(
                         ) {
                             Text(
                                 text = label,
-                                color = if (active && filterVal != 2) FplPurple else Color.White,
+                                color = when {
+                                    !active -> FplText
+                                    filterVal == 2 -> Color.White // نص أبيض فوق الوردي المحدد
+                                    else -> FplPurple
+                                },
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 11.sp
                             )
@@ -394,13 +406,10 @@ fun PriceTrackerScreen(
         // 3. قائمة اللاعبين
         if (selectedMode == 0) {
             if (predictedItems.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No players matching this live filter.",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 14.sp
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Default.BarChart,
+                    title = "No players matching this live filter."
+                )
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
@@ -417,17 +426,13 @@ fun PriceTrackerScreen(
             }
         } else {
             if (officialChangesList.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (selectedMode == 1)
-                            "No official price rises recorded in this GW yet."
-                        else
-                            "No official price falls recorded in this GW yet.",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Default.BarChart,
+                    title = if (selectedMode == 1)
+                        "No official price rises recorded in this GW yet."
+                    else
+                        "No official price falls recorded in this GW yet."
+                )
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
@@ -473,7 +478,7 @@ private fun LivePredictorCard(
             .clickable { onClick() }
             .border(
                 width = if (isImminent) 1.5.dp else 1.dp,
-                color = if (isImminent) accentColor.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.07f),
+                color = if (isImminent) accentColor.copy(alpha = 0.7f) else FplText.copy(alpha = 0.07f),
                 shape = RoundedCornerShape(16.dp)
             ),
         shape = RoundedCornerShape(16.dp),
@@ -507,7 +512,7 @@ private fun LivePredictorCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = player.name,
-                                color = Color.White,
+                                color = FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp,
                                 maxLines = 1,
@@ -534,7 +539,7 @@ private fun LivePredictorCard(
                         val netSign = if (item.netTransfers >= 0) "+" else ""
                         Text(
                             text = "${team?.shortName ?: ""} • ${player.positionName} • Own ${player.ownership}% • Net: $netSign${formatCompactNumber(item.netTransfers)}",
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -554,7 +559,7 @@ private fun LivePredictorCard(
                 ) {
                     Text(
                         text = "£${String.format(Locale.ENGLISH, "%.1f", player.price)}m",
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp
                     )
@@ -637,13 +642,13 @@ private fun OfficialPriceChangeCard(
                 Column {
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
                     )
                     Text(
                         text = "${team?.shortName ?: ""} • ${player.positionName} • Selected ${player.ownership}%",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
                 }
@@ -656,13 +661,13 @@ private fun OfficialPriceChangeCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "£${String.format(Locale.ENGLISH, "%.1f", player.price)}m",
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp
                     )
                     Text(
                         text = "GW Change",
-                        color = Color.White.copy(alpha = 0.5f),
+                        color = FplText.copy(alpha = 0.5f),
                         fontSize = 10.sp
                     )
                 }

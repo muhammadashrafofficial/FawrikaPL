@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
@@ -88,6 +89,7 @@ import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import com.example.fawrikapl.ui.theme.Pink40
 import java.util.Locale
 
@@ -366,7 +368,7 @@ fun PitchDraftScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "ع النجيله",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -525,7 +527,7 @@ fun PitchDraftScreen(
                 DraftStatColumn(
                     label = "Squad Cost",
                     value = "£${String.format(Locale.US, "%.1f", totalSquadCost)}m",
-                    valueColor = if (totalSquadCost > MAX_BUDGET) FplPink else Color.White
+                    valueColor = if (totalSquadCost > MAX_BUDGET) FplPink else FplText
                 )
 
                 VerticalDividerBox()
@@ -559,7 +561,7 @@ fun PitchDraftScreen(
             ) {
                 Text(
                     text = "Next round (GW$targetGwId)",
-                    color = if (!previewCurrentGwPoints) FplPurple else Color.White,
+                    color = if (!previewCurrentGwPoints) FplPurple else FplText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -575,7 +577,7 @@ fun PitchDraftScreen(
             ) {
                 Text(
                     text = "Current round",
-                    color = if (previewCurrentGwPoints) FplPurple else Color.White,
+                    color = if (previewCurrentGwPoints) FplPurple else FplText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -602,7 +604,7 @@ fun PitchDraftScreen(
                 )
                 Text(
                     text = "Cancel",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.clickable { swapSourceIndex = null }
@@ -625,10 +627,10 @@ fun PitchDraftScreen(
                 .height(510.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
-                .border(2.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeColor = Color.White.copy(alpha = 0.25f)
+                val strokeColor = FplText.copy(alpha = 0.25f)
                 val strokeWidth = 3f
 
                 drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
@@ -762,7 +764,7 @@ fun PitchDraftScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "أكمل تشكيلتك أولاً",
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
@@ -772,7 +774,7 @@ fun PitchDraftScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "لا يمكن حفظ التشكيلة أو مغادرة الملعب قبل استيفاء الشروط التالية:",
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = FplText.copy(alpha = 0.8f),
                         fontSize = 13.sp
                     )
                     errorsList.forEach { err ->
@@ -824,7 +826,7 @@ fun PitchDraftScreen(
                         Column {
                             Text(
                                 text = existingPlayer.name,
-                                color = Color.White,
+                                color = FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 17.sp
                             )
@@ -930,7 +932,7 @@ fun PitchDraftScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { activeSlotIndex = null }) {
-                        Text("Close", color = Color.White.copy(alpha = 0.7f))
+                        Text("Close", color = FplText.copy(alpha = 0.7f))
                     }
                 }
             )
@@ -1022,7 +1024,7 @@ private fun DraftPlayerStatsWithFdrDialog(
                 Column {
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1087,11 +1089,11 @@ private fun DraftPlayerStatsWithFdrDialog(
                 }
 
                 if (upcomingFdrList.isNotEmpty()) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
 
                     Text(
                         text = "Upcoming Fixtures (FDR)",
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1108,7 +1110,7 @@ private fun DraftPlayerStatsWithFdrDialog(
                                 4 -> Color(0xFFFF1751)
                                 else -> Color(0xFF80072D)
                             }
-                            val fdrTextCol = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else Color.White
+                            val fdrTextCol = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else FplText
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1156,13 +1158,13 @@ private fun StatMiniBox(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.65f),
+            color = FplText.copy(alpha = 0.65f),
             fontSize = 10.sp
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            color = if (highlight) FplGreen else Color.White,
+            color = if (highlight) FplGreen else FplText,
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold
         )
@@ -1284,7 +1286,7 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White)
+                        .background(FplText)
                         .padding(vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1351,7 +1353,7 @@ private fun DraftPitchNode(
                     ) {
                         Text(
                             text = badge,
-                            color = Color.White,
+                            color = FplText,
                             fontSize = 10.sp,
                             lineHeight = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -1384,7 +1386,7 @@ private fun DraftPitchNode(
                 ) {
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = if (isFiveInRow) 9.sp else 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -1403,7 +1405,7 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isCaptain) Color(0xFFE7D2EE) else Color.White)
+                        .background(if (isCaptain) Color(0xFFE7D2EE) else FplText)
                         .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1457,7 +1459,7 @@ private fun DraftPlayerPickerDialog(
             Column {
                 Text(
                     text = "Select ${positionLabelOf(requiredPosition)} Player",
-                    color = Color.White,
+                    color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 17.sp
                 )
@@ -1474,14 +1476,14 @@ private fun DraftPlayerPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search player or club...", color = Color.White.copy(alpha = 0.5f)) },
+                    placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
                         focusedBorderColor = FplGreen,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                        unfocusedBorderColor = FplText.copy(alpha = 0.2f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1552,13 +1554,13 @@ private fun DraftPlayerPickerDialog(
                                 Column {
                                     Text(
                                         text = player.name,
-                                        color = if (isSelectable) Color.White else Color.White.copy(alpha = 0.4f),
+                                        color = if (isSelectable) FplText else FplText.copy(alpha = 0.4f),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
                                         text = "${team?.shortName ?: "PL"} ($currentTeamCount/3) • Form: ${player.form}",
-                                        color = if (underClubLimit) Color.White.copy(alpha = 0.6f) else FplPink,
+                                        color = if (underClubLimit) FplText.copy(alpha = 0.6f) else FplPink,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -1588,7 +1590,7 @@ private fun DraftPlayerPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                Text("Cancel", color = FplText.copy(alpha = 0.7f))
             }
         }
     )
@@ -1607,7 +1609,7 @@ private fun VerticalDividerBox() {
         modifier = Modifier
             .width(1.dp)
             .height(34.dp)
-            .background(Color.White.copy(alpha = 0.2f))
+            .background(FplText.copy(alpha = 0.2f))
     )
 }
 
@@ -1624,14 +1626,14 @@ private fun DraftStatColumn(
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.75f),
+            color = FplText.copy(alpha = 0.75f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
-            color = valueColor ?: if (highlight) FplGreen else Color.White,
+            color = valueColor ?: if (highlight) FplGreen else FplText,
             fontSize = 16.sp,
             fontWeight = FontWeight.ExtraBold
         )

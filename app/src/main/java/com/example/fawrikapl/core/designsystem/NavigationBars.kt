@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplText
 
 enum class NavTab(
     val title: String,
@@ -80,7 +81,7 @@ fun FplTopAppBar(currentGwName: String) {
             Column {
                 Text(
                     text = "FAWRIKA",
-                    color = Color.White,
+                    color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp,
                     letterSpacing = 1.sp
@@ -95,7 +96,7 @@ fun FplTopAppBar(currentGwName: String) {
         }
 
         Surface(
-            color = Color.White.copy(alpha = 0.1f),
+            color = FplText.copy(alpha = 0.1f),
             shape = RoundedCornerShape(50),
             border = androidx.compose.foundation.BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
         ) {

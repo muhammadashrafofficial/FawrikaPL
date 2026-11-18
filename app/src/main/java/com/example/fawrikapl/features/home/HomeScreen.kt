@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
@@ -72,6 +73,7 @@ import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 import com.example.fawrikapl.ui.theme.Pink40
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -147,7 +149,7 @@ fun HomeScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = managerInfo.teamName,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -176,7 +178,7 @@ fun HomeScreen(
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(FplSurface)
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                        .border(1.dp, FplText.copy(alpha = 0.15f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -204,7 +206,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = "Enter your team ID to view your squad",
-                            color = Color.White,
+                            color = FplText,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -225,7 +227,7 @@ fun HomeScreen(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(FplSurface)
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                        .border(1.dp, FplText.copy(alpha = 0.15f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -328,7 +330,7 @@ fun SquadsScreen(
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(FplSurface)
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                    .border(1.dp, FplText.copy(alpha = 0.15f), CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -341,7 +343,7 @@ fun SquadsScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = managerInfo?.teamName ?: "Squads Overview",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -402,7 +404,7 @@ fun SquadsScreen(
                     .background(FplSurface)
                     .border(
                         width = 1.dp,
-                        color = if (futureGwOffset > 0) FplCyan.copy(alpha = 0.6f) else Color.White.copy(
+                        color = if (futureGwOffset > 0) FplCyan.copy(alpha = 0.6f) else FplText.copy(
                             alpha = 0.1f
                         ),
                         shape = RoundedCornerShape(14.dp)
@@ -419,7 +421,7 @@ fun SquadsScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "Previous GW",
-                        tint = if (futureGwOffset > 0) FplGreen else Color.White.copy(alpha = 0.25f)
+                        tint = if (futureGwOffset > 0) FplGreen else FplText.copy(alpha = 0.25f)
                     )
                 }
 
@@ -430,7 +432,7 @@ fun SquadsScreen(
                         } else {
                             "Gameweek ${baseGwId + futureGwOffset} (Upcoming +$futureGwOffset)"
                         },
-                        color = if (futureGwOffset == 0) Color.White else FplSilver,
+                        color = if (futureGwOffset == 0) FplText else FplSilver,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -444,7 +446,7 @@ fun SquadsScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "Next GW",
-                        tint = if (futureGwOffset < 3) FplGreen else Color.White.copy(alpha = 0.25f)
+                        tint = if (futureGwOffset < 3) FplGreen else FplText.copy(alpha = 0.25f)
                     )
                 }
             }
@@ -571,13 +573,13 @@ fun DeadlineCountdownBanner(
             Column {
                 Text(
                     text = "GW$resolvedGwId Deadline",
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text = if (remainingMillis > 0L) "Transfers lock soon" else "Gameweek Locked / Live",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = FplText.copy(alpha = 0.6f),
                     fontSize = 10.sp
                 )
             }
@@ -621,13 +623,13 @@ private fun TimeUnitPill(
     ) {
         Text(
             text = value,
-            color = if (highlight) FplGreen else Color.White,
+            color = if (highlight) FplGreen else FplText,
             fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Text(
             text = unit,
-            color = Color.White.copy(alpha = 0.5f),
+            color = FplText.copy(alpha = 0.5f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold
         )
@@ -725,7 +727,7 @@ fun CaptainRadarCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Captain Radar",
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -801,7 +803,7 @@ fun CaptainRadarCard(
 
                         Text(
                             text = player.name,
-                            color = Color.White,
+                            color = FplText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -880,7 +882,7 @@ fun GameweekBanner(
             ) {
                 Text(
                     text = centerLabel,
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = FplText.copy(alpha = 0.9f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -946,7 +948,7 @@ private fun StatColumn(
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.7f),
+            color = FplText.copy(alpha = 0.7f),
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1
@@ -954,7 +956,7 @@ private fun StatColumn(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = value,
-            color = if (highlight) FplGreen else Color.White,
+            color = if (highlight) FplGreen else FplText,
             fontSize = 18.sp,
             fontWeight = FontWeight.ExtraBold
         )
@@ -978,7 +980,7 @@ fun SquadModeTab(
     ) {
         Text(
             text = title,
-            color = if (isSelected) FplPurple else Color.White,
+            color = if (isSelected) FplPurple else FplText,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             maxLines = 1

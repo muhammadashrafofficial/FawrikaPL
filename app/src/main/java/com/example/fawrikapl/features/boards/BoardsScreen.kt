@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -55,8 +56,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.PlayerListItem
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -66,6 +69,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 
 @Composable
 fun BoardsScreen(
@@ -134,7 +138,7 @@ fun BoardsScreen(
         ) {
             Text(
                 text = "Your boards",
-                color = Color.White,
+                color = FplText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -180,19 +184,19 @@ fun BoardsScreen(
             onDismissRequest = { showCreateDialog = false },
             containerColor = FplSurface,
             title = {
-                Text("Create New Board", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                Text("Create New Board", color = FplText, fontWeight = FontWeight.ExtraBold)
             },
             text = {
                 OutlinedTextField(
                     value = newBoardName,
                     onValueChange = { newBoardName = it },
-                    placeholder = { Text("Name of board", color = Color.White.copy(alpha = 0.4f)) },
+                    placeholder = { Text("Name of board", color = FplText.copy(alpha = 0.4f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
                         focusedBorderColor = FplGreen,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.3f)
+                        unfocusedBorderColor = FplText.copy(alpha = 0.3f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -211,7 +215,7 @@ fun BoardsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                    Text("Cancel", color = FplText.copy(alpha = 0.7f))
                 }
             }
         )
@@ -239,7 +243,7 @@ private fun BoardGridCard(
                 .aspectRatio(0.92f)
                 .clip(RoundedCornerShape(28.dp))
                 .background(FplSurface)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp))
+                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(28.dp))
                 .padding(12.dp)
         ) {
             Column(
@@ -289,7 +293,7 @@ private fun BoardGridCard(
 
         Text(
             text = title,
-            color = Color.White,
+            color = FplText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -297,7 +301,7 @@ private fun BoardGridCard(
         )
         Text(
             text = "$totalCount players",
-            color = Color.White.copy(alpha = 0.5f),
+            color = FplText.copy(alpha = 0.5f),
             fontSize = 11.sp
         )
     }
@@ -335,7 +339,7 @@ private fun MiniPlayerSlot(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = player.name,
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -349,7 +353,7 @@ private fun MiniPlayerSlot(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(FplText.copy(alpha = 0.08f))
             )
         }
     }
@@ -378,7 +382,7 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f), 0f)
                 )
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.35f),
+                    color = FplText.copy(alpha = 0.35f),
                     cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
                     style = stroke
                 )
@@ -387,7 +391,7 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = "New Board",
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = FplText.copy(alpha = 0.85f),
                 modifier = Modifier.size(36.dp)
             )
         }
@@ -396,13 +400,13 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
 
         Text(
             text = "New",
-            color = Color.White,
+            color = FplText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = "Create board",
-            color = Color.White.copy(alpha = 0.5f),
+            color = FplText.copy(alpha = 0.5f),
             fontSize = 11.sp
         )
     }
@@ -448,7 +452,7 @@ private fun BoardDetailView(
                 Column {
                     Text(
                         text = board.name,
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
@@ -486,25 +490,11 @@ private fun BoardDetailView(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (boardPlayers.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "This board is empty",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Tap the + button above or add players from Market",
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 13.sp
-                    )
-                }
-            }
+            EmptyState(
+                icon = Icons.Default.Folder,
+                title = "This board is empty",
+                subtitle = "Tap the + button above or add players from Market"
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -544,21 +534,21 @@ private fun AddPlayersToBoardDialog(
         onDismissRequest = onDismiss,
         containerColor = FplSurface,
         title = {
-            Text("Add to ${board.name}", color = Color.White, fontWeight = FontWeight.ExtraBold)
+            Text("Add to ${board.name}", color = FplText, fontWeight = FontWeight.ExtraBold)
         },
         text = {
             Column(modifier = Modifier.height(380.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search player...", color = Color.White.copy(alpha = 0.5f)) },
+                    placeholder = { Text("Search player...", color = FplText.copy(alpha = 0.5f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
                         focusedBorderColor = FplGreen,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                        unfocusedBorderColor = FplText.copy(alpha = 0.2f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -596,13 +586,13 @@ private fun AddPlayersToBoardDialog(
                                 Column {
                                     Text(
                                         text = player.name,
-                                        color = Color.White,
+                                        color = FplText,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
                                         text = "${team?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
-                                        color = Color.White.copy(alpha = 0.6f),
+                                        color = FplText.copy(alpha = 0.6f),
                                         fontSize = 11.sp
                                     )
                                 }

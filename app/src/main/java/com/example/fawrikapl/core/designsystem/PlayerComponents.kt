@@ -61,6 +61,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 
 const val USE_SAFE_KITS = true
 
@@ -74,7 +75,7 @@ internal data class ClubKitSpec(
     val primary: Color,
     val secondary: Color,
     val pattern: KitPattern = KitPattern.SOLID,
-    val border: Color = Color.White.copy(alpha = 0.25f)
+    val border: Color = FplText.copy(alpha = 0.25f)
 )
 
 internal fun resolveClubKitSpec(
@@ -316,7 +317,7 @@ fun PlayerListItem(
                 Column {
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = FplText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -325,7 +326,7 @@ fun PlayerListItem(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "$teamName • ${player.positionName}",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )
                 }
@@ -344,7 +345,7 @@ fun PlayerListItem(
                     )
                     Text(
                         text = "Form: ${player.form}",
-                        color = Color.White.copy(alpha = 0.5f),
+                        color = FplText.copy(alpha = 0.5f),
                         fontSize = 11.sp
                     )
                 }
@@ -419,7 +420,7 @@ fun PlayerDetailDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = player.name,
-                            color = Color.White,
+                            color = FplText,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
@@ -437,7 +438,7 @@ fun PlayerDetailDialog(
                                 Icons.Outlined.NotificationsNone
                             },
                             contentDescription = "Player Alerts",
-                            tint = if (isNotificationEnabled) FplCyan else Color.White.copy(alpha = 0.5f)
+                            tint = if (isNotificationEnabled) FplCyan else FplText.copy(alpha = 0.5f)
                         )
                     }
 
@@ -445,7 +446,7 @@ fun PlayerDetailDialog(
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
                             contentDescription = "Favorite",
-                            tint = if (isFavorite) FplPink else Color.White
+                            tint = if (isFavorite) FplPink else FplText
                         )
                     }
                 }
@@ -472,10 +473,10 @@ fun PlayerDetailDialog(
                 }
 
                 if (boards.isNotEmpty()) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     Text(
                         text = "Add to Board:",
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = FplText.copy(alpha = 0.8f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -496,7 +497,7 @@ fun PlayerDetailDialog(
                             ) {
                                 Text(
                                     text = if (inBoard) "✓ ${board.name}" else "+ ${board.name}",
-                                    color = if (inBoard) FplPurple else Color.White,
+                                    color = if (inBoard) FplPurple else FplText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -506,7 +507,7 @@ fun PlayerDetailDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                HorizontalDivider(color = FplText.copy(alpha = 0.1f))
 
                 // 3. الإحصائيات الأساسية
                 Row(
@@ -536,16 +537,16 @@ fun PlayerDetailDialog(
 
 
                 if (upcomingFixtures.isNotEmpty()) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     FdrFixturesRow(fixtures = upcomingFixtures)
                 }
 
 
                 if (!isLoadingHistory && recentHistory.isNotEmpty()) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     Text(
                         text = "Recent Gameweeks",
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = FplText.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -557,20 +558,20 @@ fun PlayerDetailDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .background(FplText.copy(alpha = 0.05f))
                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "GW${match.round} vs $oppShort ($venue)",
-                                    color = Color.White,
+                                    color = FplText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = "${match.minutes}' | G:${match.goalsScored} A:${match.assists}",
-                                    color = Color.White.copy(alpha = 0.7f),
+                                    color = FplText.copy(alpha = 0.7f),
                                     fontSize = 11.sp
                                 )
                                 Text(
@@ -596,7 +597,7 @@ fun PlayerDetailDialog(
 @Composable
 fun MiniStatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+        Text(text = label, color = FplText.copy(alpha = 0.6f), fontSize = 11.sp)
         Text(text = value, color = FplCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
@@ -604,11 +605,11 @@ fun MiniStatItem(label: String, value: String) {
 @Composable
 fun StatColumn(label: String, value: String, highlight: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+        Text(text = label, color = FplText.copy(alpha = 0.75f), fontSize = 12.sp)
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = value,
-            color = if (highlight) FplGreen else Color.White,
+            color = if (highlight) FplGreen else FplText,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 20.sp
         )
@@ -619,7 +620,7 @@ fun StatColumn(label: String, value: String, highlight: Boolean = false) {
 fun ErrorView(message: String, onRetry: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = message, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text(text = message, color = FplText, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = onRetry,
@@ -642,7 +643,7 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
     ) {
         Text(
             text = "Upcoming Fixtures (FDR)",
-            color = Color.White.copy(alpha = 0.8f),
+            color = FplText.copy(alpha = 0.8f),
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 8.dp)
@@ -662,7 +663,7 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
                     else -> Color.Gray
                 }
 
-                val textColor = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else Color.White
+                val textColor = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else FplText
 
                 Column(
                     modifier = Modifier
@@ -756,7 +757,7 @@ private fun AllKitsPreview() {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = shortName,
-                            color = Color.White,
+                            color = FplText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )

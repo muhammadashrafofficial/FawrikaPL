@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.AppThemeMode
 import com.example.fawrikapl.core.designsystem.StatColumn
 import com.example.fawrikapl.core.designsystem.ThemeState
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
@@ -68,6 +69,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 
 @Composable
 fun ManagerAccountScreen(
@@ -112,7 +114,7 @@ fun ManagerAccountScreen(
                     ) {
                         Text(
                             text = if (savedManagerId != null && !isEditingCode) "Current account" else "Manager ID",
-                            color = Color.White,
+                            color = FplText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
                         )
@@ -137,7 +139,7 @@ fun ManagerAccountScreen(
                     if (!isEditingCode && savedManagerId != null) {
                         Text(
                             text = "Auto save for code",
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -197,7 +199,7 @@ fun ManagerAccountScreen(
                     } else {
                         Text(
                             text = "Auto save ID",
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -227,9 +229,9 @@ fun ManagerAccountScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = FplGreen,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedBorderColor = FplText.copy(alpha = 0.3f),
+                                focusedTextColor = FplText,
+                                unfocusedTextColor = FplText
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -263,7 +265,7 @@ fun ManagerAccountScreen(
                                 } else {
                                     Text(
                                         text = "Save team",
-                                        color = Color.White,
+                                        color = FplText,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
                                     )
@@ -281,10 +283,10 @@ fun ManagerAccountScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     border = BorderStroke(
                                         1.dp,
-                                        Color.White.copy(alpha = 0.3f)
+                                        FplText.copy(alpha = 0.3f)
                                     )
                                 ) {
-                                    Text("Cancel", color = Color.White)
+                                    Text("Cancel", color = FplText)
                                 }
                             }
                         }
@@ -314,7 +316,7 @@ fun ManagerAccountScreen(
                         .background(if (myTeamNotificationsEnabled) FplGreen.copy(alpha = 0.15f) else FplSurface)
                         .border(
                             width = 1.dp,
-                            color = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(
+                            color = if (myTeamNotificationsEnabled) FplGreen else FplText.copy(
                                 alpha = 0.15f
                             ),
                             shape = RoundedCornerShape(16.dp)
@@ -335,7 +337,7 @@ fun ManagerAccountScreen(
                                 Icons.Default.NotificationsNone
                             },
                             contentDescription = "My Team Alerts",
-                            tint = if (myTeamNotificationsEnabled) FplGreen else Color.White.copy(
+                            tint = if (myTeamNotificationsEnabled) FplGreen else FplText.copy(
                                 alpha = 0.7f
                             ),
                             modifier = Modifier.size(22.dp)
@@ -344,13 +346,13 @@ fun ManagerAccountScreen(
                         Column {
                             Text(
                                 text = if (myTeamNotificationsEnabled) "My Team Alerts: ON 🔔" else "Enable My Team Live Alerts",
-                                color = if (myTeamNotificationsEnabled) FplGreen else Color.White,
+                                color = if (myTeamNotificationsEnabled) FplGreen else FplText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = "Goals, assists, bonus points & injury alerts for your squad",
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = FplText.copy(alpha = 0.65f),
                                 fontSize = 11.sp
                             )
                         }
@@ -377,7 +379,7 @@ fun ManagerAccountScreen(
                     .background(if (priceAlertsEnabled) FplCyan.copy(alpha = 0.15f) else FplSurface)
                     .border(
                         width = 1.dp,
-                        color = if (priceAlertsEnabled) FplCyan else Color.White.copy(alpha = 0.15f),
+                        color = if (priceAlertsEnabled) FplCyan else FplText.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(16.dp)
                     )
                     .clickable { onTogglePriceAlerts() }
@@ -388,13 +390,13 @@ fun ManagerAccountScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (priceAlertsEnabled) "Price Alerts: ON 💰" else "Enable Price Change Alerts",
-                        color = if (priceAlertsEnabled) FplCyan else Color.White,
+                        color = if (priceAlertsEnabled) FplCyan else FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "One summary of all price rises & falls. Your squad, favorites & watched players always alert individually.",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
                 }
@@ -435,7 +437,7 @@ fun ManagerAccountScreen(
                         )
                         Text(
                             text = "Manager: ${manager.playerName}",
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = FplText.copy(alpha = 0.8f),
                             fontSize = 14.sp
                         )
                         Spacer(modifier = Modifier.height(18.dp))
@@ -457,7 +459,7 @@ fun ManagerAccountScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(
+                                containerColor = FplText.copy(
                                     alpha = 0.1f
                                 )
                             )
@@ -489,7 +491,7 @@ fun ThemeSelectorCard() {
             .padding(vertical = 4.dp),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = FplSurface),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        border = BorderStroke(1.dp, FplText.copy(alpha = 0.08f))
     ) {
         Column(
             modifier = Modifier
@@ -505,13 +507,13 @@ fun ThemeSelectorCard() {
                 Column {
                     Text(
                         text = "🎨 App Theme",
-                        color = Color.White,
+                        color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
                     Text(
                         text = "اختر الثيم المفضل لديك وسيتم تطبيقه فوراً",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )
                 }
@@ -537,7 +539,7 @@ fun ThemeSelectorCard() {
                         .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
                         .border(
                             width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) FplGreen else Color.White.copy(alpha = 0.08f),
+                            color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
                             shape = RoundedCornerShape(14.dp)
                         )
                         .clickable {
@@ -572,7 +574,7 @@ fun ThemeSelectorCard() {
                         Column {
                             Text(
                                 text = mode.titleAr,
-                                color = if (isSelected) FplGreen else Color.White,
+                                color = if (isSelected) FplGreen else FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
                             )
@@ -586,7 +588,7 @@ fun ThemeSelectorCard() {
                         },
                         colors = RadioButtonDefaults.colors(
                             selectedColor = FplGreen,
-                            unselectedColor = Color.White.copy(alpha = 0.5f)
+                            unselectedColor = FplText.copy(alpha = 0.5f)
                         )
                     )
                 }

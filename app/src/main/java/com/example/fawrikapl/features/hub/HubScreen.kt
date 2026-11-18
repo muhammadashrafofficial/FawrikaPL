@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,7 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
@@ -58,6 +62,7 @@ import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 
 
 private data class FdrCellUi(
@@ -92,7 +97,7 @@ fun HubScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(FplSurface)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -169,7 +174,7 @@ private fun HubSectionButton(
     ) {
         Text(
             text = title,
-            color = if (isSelected) FplPurple else Color.White.copy(alpha = 0.7f),
+            color = if (isSelected) FplPurple else FplText.copy(alpha = 0.7f),
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.sp,
             maxLines = 1,
@@ -267,7 +272,7 @@ private fun FdrMatrixSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(FplSurface)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -278,7 +283,7 @@ private fun FdrMatrixSection(
             ) {
                 Text(
                     text = "FDR (${allUpcomingGws.size} GWs):",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = FplText.copy(alpha = 0.7f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -348,7 +353,7 @@ private fun FdrMatrixSection(
                     allUpcomingGws.forEach { gw ->
                         Text(
                             text = "GW$gw",
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = FplText.copy(alpha = 0.85f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
@@ -362,13 +367,10 @@ private fun FdrMatrixSection(
         Spacer(modifier = Modifier.height(6.dp))
 
         if (teamSchedules.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No upcoming fixtures available.",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 14.sp
-                )
-            }
+            EmptyState(
+                icon = Icons.Default.CalendarMonth,
+                title = "No upcoming fixtures available."
+            )
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
@@ -398,7 +400,7 @@ private fun FdrTeamScheduleRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(FplSurface)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
+            .border(1.dp, FplText.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -416,7 +418,7 @@ private fun FdrTeamScheduleRow(
             Column {
                 Text(
                     text = row.team.shortName,
-                    color = Color.White,
+                    color = FplText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
@@ -426,7 +428,7 @@ private fun FdrTeamScheduleRow(
                     color = when {
                         row.avgDifficulty <= 2.6 -> FplGreen
                         row.avgDifficulty >= 3.6 -> FplPink
-                        else -> Color.White.copy(alpha = 0.55f)
+                        else -> FplText.copy(alpha = 0.55f)
                     },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -458,7 +460,7 @@ private fun FdrTeamScheduleRow(
                         ) {
                             Text(
                                 text = "BGW",
-                                color = Color.White.copy(alpha = 0.35f),
+                                color = FplText.copy(alpha = 0.35f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -506,7 +508,7 @@ private fun ClubLogoImage(
         modifier = modifier
             .clip(CircleShape)
             .background(FplDarkBg)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .border(1.dp, FplText.copy(alpha = 0.12f), CircleShape)
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -527,6 +529,7 @@ private fun ClubLogoImage(
 }
 @Composable
 private fun FallbackClubShield(teamShortName: String) {
+    // ألوان ثابتة فوق درع ملون: أبيض في كل الثيمات
     val (primary, secondary) = remember(teamShortName) {
         when (teamShortName.uppercase()) {
             "ARS" -> Color(0xFFEF0107) to Color.White
@@ -574,6 +577,6 @@ private fun getFdrCellBg(difficulty: Int): Color = when (difficulty) {
     else -> Color.Gray
 }
 
+// نص خلايا الـ FDR فوق ألوان ثابتة: أسود فوق الفاتح، أبيض فوق الغامق (في كل الثيمات)
 private fun getFdrCellText(difficulty: Int): Color =
     if (difficulty == 2 || difficulty == 3) Color.Black else Color.White
-

@@ -215,41 +215,32 @@ object FplNativeNetwork {
 @Volatile
 private var cachedFixturesByGw: Map<Int, Map<Int, String>>? = null
 
+@Volatile
+private var cachedFixturesAt: Long = 0L
+
+private const val FIXTURES_CACHE_TTL_MS = 30L * 60L * 1000L
+
+// يستخدم Retrofit (نفس الكاش والـ timeouts) بدل HttpURLConnection اليدوي، مع TTL 30 دقيقة
 suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
     withContext(Dispatchers.IO) {
-        cachedFixturesByGw?.let { if (it.isNotEmpty()) return@withContext it }
+        val now = System.currentTimeMillis()
+        cachedFixturesByGw?.let {
+            if (it.isNotEmpty() && now - cachedFixturesAt < FIXTURES_CACHE_TTL_MS) {
+                return@withContext it
+            }
+        }
 
         try {
-            val url = java.net.URL("https://fantasy.premierleague.com/api/fixtures/")
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                setRequestProperty("User-Agent", "Mozilla/5.0")
-            }
-
-            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-            val jsonArray = org.json.JSONArray(jsonText)
-
+            val fixtures = RetrofitClient.api.getFixtures(null)
             val tempMap = mutableMapOf<Int, MutableMap<Int, MutableList<String>>>()
 
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                if (obj.isNull("event")) continue
-
-                val gw = obj.getInt("event")
-                val teamH = obj.getInt("team_h")
-                val teamA = obj.getInt("team_a")
-
-                val shortH = teamsMap[teamH]?.shortName ?: "PL"
-                val shortA = teamsMap[teamA]?.shortName ?: "PL"
-
+            fixtures.forEach { fix ->
+                val gw = fix.event ?: return@forEach
+                val shortH = teamsMap[fix.teamH]?.shortName ?: "PL"
+                val shortA = teamsMap[fix.teamA]?.shortName ?: "PL"
                 val gwMap = tempMap.getOrPut(gw) { mutableMapOf() }
-
-
-                gwMap.getOrPut(teamH) { mutableListOf() }.add("$shortA (H)")
-
-                gwMap.getOrPut(teamA) { mutableListOf() }.add("$shortH (A)")
+                gwMap.getOrPut(fix.teamH) { mutableListOf() }.add("$shortA (H)")
+                gwMap.getOrPut(fix.teamA) { mutableListOf() }.add("$shortH (A)")
             }
 
             val finalMap = tempMap.mapValues { (_, teamMap) ->
@@ -257,9 +248,12 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
             }
 
             cachedFixturesByGw = finalMap
+            cachedFixturesAt = now
             finalMap
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            emptyMap()
+            cachedFixturesByGw ?: emptyMap()
         }
     }

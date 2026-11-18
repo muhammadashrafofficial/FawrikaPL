@@ -20,7 +20,9 @@
 
 # حماية كلاس الكاش المحلي في FplRepository
 -keep class com.example.fawrikapl.core.data.SlimBootstrapCache { *; }
-
+-keepclassmembers class com.example.fawrikapl.core.model.** { <fields>; }
+-keep class com.example.fawrikapl.core.data.SlimBootstrapCache { *; }
+-keepattributes Signature, *Annotation*
 # 2. حماية موديلات البيانات واستجابات الشبكة وكلاسات الكاش
 -keep class com.example.fawrikapl.core.model.** { *; }
 -keep class com.example.fawrikapl.core.network.** { *; }

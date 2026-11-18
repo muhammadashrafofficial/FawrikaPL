@@ -20,7 +20,7 @@ interface FplApi {
     suspend fun getFixtures(@Query("event") eventId: Int? = null): List<FixtureDto>
 
     @GET("api/entry/{managerId}/")
-    suspend fun getManagerEntry(@Path("managerId") managerId: Int? = null): ManagerEntryResponse
+    suspend fun getManagerEntry(@Path("managerId") managerId: Int): ManagerEntryResponse
 
     @GET("api/entry/{managerId}/event/{eventId}/picks/")
     suspend fun getManagerPicks(

@@ -1,0 +1,1701 @@
+﻿=========================================
+File: LeaguesScreen.kt
+=========================================
+package com.example.fawrikapl.features.hub.leagues
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.ErrorView
+import com.example.fawrikapl.core.model.LeagueSortMode
+import com.example.fawrikapl.core.model.LeagueStandingEntryDto
+import com.example.fawrikapl.core.model.LeagueSummaryDto
+import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Calendar
+import kotlin.math.abs
+
+data class FplMonthPhase(val phaseId: Int, val nameAr: String)
+
+val fplMonthsList = listOf(
+    FplMonthPhase(2, "Aug"),
+    FplMonthPhase(3, "Sep "),
+    FplMonthPhase(4, "Oct"),
+    FplMonthPhase(5, "Nov"),
+    FplMonthPhase(6, "Dec"),
+    FplMonthPhase(7, "Jan"),
+    FplMonthPhase(8, "Feb"),
+    FplMonthPhase(9, "Mar"),
+    FplMonthPhase(10, "Apr"),
+    FplMonthPhase(11, "May ")
+)
+
+fun getCurrentDefaultMonthPhase(): FplMonthPhase {
+    val currentMonth = Calendar.getInstance().get(Calendar.MONTH)
+    val phaseId = when (currentMonth) {
+        Calendar.AUGUST -> 2
+        Calendar.SEPTEMBER -> 3
+        Calendar.OCTOBER -> 4
+        Calendar.NOVEMBER -> 5
+        Calendar.DECEMBER -> 6
+        Calendar.JANUARY -> 7
+        Calendar.FEBRUARY -> 8
+        Calendar.MARCH -> 9
+        Calendar.APRIL -> 10
+        Calendar.MAY -> 11
+        else -> 2
+    }
+    return fplMonthsList.find { it.phaseId == phaseId } ?: fplMonthsList.first()
+}
+
+@Composable
+fun LeaguesScreen(
+    managerInfo: ManagerDto?,
+    onGoToAccount: () -> Unit,
+    onManagerClick: (Int) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
+    var rawStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    BackHandler(enabled = selectedLeague != null) {
+        selectedLeague = null
+        searchQuery = ""
+    }
+
+    var isLoadingStandings by remember { mutableStateOf(false) }
+    var standingsError by remember { mutableStateOf<String?>(null) }
+
+    var sortMode by remember { mutableStateOf(LeagueSortMode.OVERALL) }
+    var selectedMonth by remember { mutableStateOf(getCurrentDefaultMonthPhase()) }
+
+    fun loadLeagueData(leagueId: Int, mode: LeagueSortMode, monthPhase: FplMonthPhase) {
+        scope.launch {
+            isLoadingStandings = true
+            standingsError = null
+            try {
+                val phaseToFetch = if (mode == LeagueSortMode.MONTHLY) monthPhase.phaseId else 1
+                val result = fetchLeagueStandingsByPhase(leagueId, phaseToFetch)
+                rawStandings = result
+                isLoadingStandings = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                isLoadingStandings = false
+                standingsError = "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName})."
+            }
+        }
+    }
+
+    val displayedStandings = remember(rawStandings, sortMode) {
+        if (sortMode == LeagueSortMode.WEEKLY) {
+            rawStandings
+                .sortedWith(
+                    compareByDescending<LeagueStandingEntryDto> { it.eventPoints }
+                        .thenByDescending { it.totalPoints }
+                )
+                .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
+        } else {
+            rawStandings
+        }
+    }
+
+    val filteredStandings = remember(displayedStandings, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            displayedStandings
+        } else {
+            displayedStandings.filter { entry ->
+                entry.teamName.contains(query, ignoreCase = true) ||
+                        entry.playerName.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    if (managerInfo == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = FplSurface),
+                border = BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "لم يتم ربط كود الفريق",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "يرجى إدخال كود فريقك (Manager ID) في قسم (حسابي) أولاً لعرض الدوريات المشترك بها وترتيبك فيها.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onGoToAccount,
+                        colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Go to my account", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val currentLeague = selectedLeague
+    if (currentLeague != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    IconButton(
+                        onClick = {
+                            selectedLeague = null
+                            searchQuery = ""
+                        },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FplSurface)
+                    ) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = currentLeague.name,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subTitle = when (sortMode) {
+                            LeagueSortMode.OVERALL -> if (currentLeague.entryRank > 0) "Overall rank: #${currentLeague.entryRank}" else "الترتيب العام للموسم"
+                            LeagueSortMode.WEEKLY -> "Sort by points for the current rank"
+                            LeagueSortMode.MONTHLY -> "Rank for ${selectedMonth.nameAr}"
+                        }
+                        Text(
+                            text = subTitle,
+                            color = FplGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { loadLeagueData(currentLeague.id, sortMode, selectedMonth) },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(FplSurface)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = FplCyan)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FplSurface)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                LeagueSortMode.entries.forEach { mode ->
+                    val isSelected = sortMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) FplGreen else Color.Transparent)
+                            .clickable {
+                                if (sortMode != mode) {
+                                    val prevMode = sortMode
+                                    sortMode = mode
+                                    if (mode == LeagueSortMode.MONTHLY || prevMode == LeagueSortMode.MONTHLY) {
+                                        loadLeagueData(currentLeague.id, mode, selectedMonth)
+                                    }
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.title,
+                            color = if (isSelected) FplPurple else Color.White.copy(alpha = 0.7f),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            if (sortMode == LeagueSortMode.MONTHLY) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(fplMonthsList, key = { it.phaseId }) { monthItem ->
+                        val isMonthSelected = selectedMonth.phaseId == monthItem.phaseId
+                        FilterChip(
+                            selected = isMonthSelected,
+                            onClick = {
+                                if (!isMonthSelected) {
+                                    selectedMonth = monthItem
+                                    loadLeagueData(currentLeague.id, LeagueSortMode.MONTHLY, monthItem)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = monthItem.nameAr,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = FplCyan,
+                                selectedLabelColor = FplPurple,
+                                containerColor = FplSurface,
+                                labelColor = Color.White
+                            )
+                        )
+                    }
+                }
+            }
+
+            // --- شريط البحث السريع داخل الدوري ---
+            if (!isLoadingStandings && standingsError == null && displayedStandings.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    placeholder = {
+                        Text(
+                            text = "Search manager or team...",
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = FplGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = FplSurface,
+                        unfocusedContainerColor = FplSurface,
+                        focusedBorderColor = FplGreen,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = FplGreen
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (isLoadingStandings) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = FplGreen)
+                }
+            } else if (standingsError != null) {
+                ErrorView(
+                    message = standingsError!!,
+                    onRetry = { loadLeagueData(currentLeague.id, sortMode, selectedMonth) }
+                )
+            } else if (displayedStandings.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "لا توجد نقاط مسجلة في هذه الفترة حتى الآن.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp
+                    )
+                }
+            } else if (filteredStandings.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "No matching manager or team found.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(items = filteredStandings, key = { _, entry -> entry.entryId }) { index, entry ->
+                        val isCurrentUser = entry.entryId == managerInfo.id && entry.entryId > 0
+                        StandingRowItem(
+                            entry = entry,
+                            fallbackRank = index + 1,
+                            isCurrentUser = isCurrentUser,
+                            sortMode = sortMode,
+                            monthName = selectedMonth.nameAr,
+                            onClick = { onManagerClick(entry.entryId) }
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 110.dp, top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Leagues ${managerInfo.teamName}",
+                            color = FplGreen,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp
+                        )
+                        Text(
+                            text = "Click on league to more",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    Surface(
+                        color = FplSurface,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "${managerInfo.classicLeagues.size} league",
+                            color = FplGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (managerInfo.classicLeagues.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = FplSurface)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "لم يتم العثور على دوريات محملة",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "اذهب إلى تبويب (حسابي) واضغط على حفظ الكود مرة أخرى لتحديث قائمة الدوريات الخاصة بك.",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Button(
+                                onClick = onGoToAccount,
+                                colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("تحديث من حسابي", color = FplPurple, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(items = managerInfo.classicLeagues, key = { _, league -> league.id }) { _, league ->
+                    LeagueCardItem(
+                        league = league,
+                        onClick = {
+                            selectedLeague = league
+                            searchQuery = ""
+                            sortMode = LeagueSortMode.OVERALL
+                            loadLeagueData(league.id, LeagueSortMode.OVERALL, selectedMonth)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LeagueCardItem(
+    league: LeagueSummaryDto,
+    onClick: () -> Unit
+) {
+    val rankDiff = if (league.entryLastRank > 0 && league.entryRank > 0) {
+        league.entryLastRank - league.entryRank
+    } else {
+        0
+    }
+    val indicatorColor = when {
+        rankDiff > 0 -> FplGreen
+        rankDiff < 0 -> FplPink
+        else -> Color.White.copy(alpha = 0.85f)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = league.name,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (league.entryLastRank > 0) "Last rank: #${league.entryLastRank}" else "Classic league",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (league.entryRank > 0) "#${league.entryRank}" else "-",
+                        color = indicatorColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp
+                    )
+                    if (rankDiff != 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (rankDiff > 0) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = indicatorColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${abs(rankDiff)}",
+                                color = indicatorColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Icon(
+                    imageVector = Icons.Default.ArrowForward,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StandingRowItem(
+    entry: LeagueStandingEntryDto,
+    fallbackRank: Int,
+    isCurrentUser: Boolean,
+    sortMode: LeagueSortMode,
+    monthName: String,
+    onClick: () -> Unit
+) {
+    val displayRank = if (entry.rank > 0) entry.rank else fallbackRank
+    val rankDiff = if (sortMode != LeagueSortMode.WEEKLY && entry.lastRank > 0 && displayRank > 0) {
+        entry.lastRank - displayRank
+    } else {
+        0
+    }
+    val rankColor = when {
+        rankDiff > 0 -> FplGreen
+        rankDiff < 0 -> FplPink
+        else -> Color.White.copy(alpha = 0.6f)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .then(
+                if (isCurrentUser) Modifier.border(1.5.dp, FplGreen, RoundedCornerShape(14.dp))
+                else Modifier
+            ),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isCurrentUser) FplGreen.copy(alpha = 0.12f) else FplSurface
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(48.dp)
+                ) {
+                    Text(
+                        text = "$displayRank",
+                        color = if (isCurrentUser) FplGreen else Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp
+                    )
+                    if (rankDiff != 0) {
+                        Text(
+                            text = if (rankDiff > 0) "▲$rankDiff" else "▼${abs(rankDiff)}",
+                            color = rankColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Column {
+                    Text(
+                        text = entry.teamName.ifEmpty { "FPL Team" },
+                        color = if (isCurrentUser) FplGreen else Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = entry.playerName.ifEmpty { "Manager" },
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                when (sortMode) {
+                    LeagueSortMode.WEEKLY -> {
+                        Text(
+                            text = "${entry.eventPoints} P",
+                            color = FplCyan,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Total points: ${entry.totalPoints}",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    LeagueSortMode.MONTHLY -> {
+                        Text(
+                            text = "${entry.totalPoints} P",
+                            color = FplGreen,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Month $monthName GW: ${entry.eventPoints}",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    LeagueSortMode.OVERALL -> {
+                        Text(
+                            text = "${entry.totalPoints} P",
+                            color = FplGreen,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "GW: ${entry.eventPoints}",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun fetchLeagueStandingsByPhase(
+    leagueId: Int,
+    phaseId: Int,
+    maxPages: Int = 100
+): List<LeagueStandingEntryDto> =
+    withContext(Dispatchers.IO) {
+        val list = mutableListOf<LeagueStandingEntryDto>()
+        var currentPage = 1
+        var hasNext = true
+
+        while (hasNext && currentPage <= maxPages) {
+            try {
+                val phaseParam = if (phaseId > 1) "&phase=$phaseId" else ""
+                val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=$currentPage$phaseParam")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7_000
+                    readTimeout = 7_000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+
+                val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(jsonText)
+
+                val standingsObj = root.optJSONObject("standings")
+                val newEntriesObj = root.optJSONObject("new_entries")
+
+                val resultsArr = standingsObj?.optJSONArray("results") ?: newEntriesObj?.optJSONArray("results")
+
+                hasNext = standingsObj?.optBoolean("has_next", false) ?: false
+
+                if (resultsArr != null) {
+                    for (i in 0 until resultsArr.length()) {
+                        val item = resultsArr.getJSONObject(i)
+                        val entryId = item.optInt("entry", 0)
+                        val id = item.optInt("id", entryId.takeIf { it > 0 } ?: (list.size + i))
+                        val firstName = item.optString("player_first_name", "")
+                        val lastName = item.optString("player_last_name", "")
+                        val combinedName = "$firstName $lastName".trim()
+                        val playerName = item.optString("player_name", "").ifEmpty { combinedName }
+                        val teamName = item.optString("entry_name", "Team")
+                        val rank = item.optInt("rank", list.size + 1).let { if (it > 0) it else list.size + 1 }
+                        val lastRank = item.optInt("last_rank", 0)
+                        val eventTotal = item.optInt("event_total", 0)
+                        val total = item.optInt("total", 0)
+
+                        list.add(
+                            LeagueStandingEntryDto(
+                                id = id,
+                                entryId = entryId,
+                                playerName = playerName,
+                                teamName = teamName,
+                                rank = rank,
+                                lastRank = lastRank,
+                                eventPoints = eventTotal,
+                                totalPoints = total
+                            )
+                        )
+                    }
+                }
+                currentPage++
+            } catch (e: Exception) {
+                e.printStackTrace()
+                hasNext = false
+            }
+        }
+        list
+    }
+
+=========================================
+File: ManagerSquadBottomSheet.kt
+=========================================
+package com.example.fawrikapl.features.hub.leagues
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.RetrofitClient
+import com.example.fawrikapl.features.home.FootballPitchView
+import com.example.fawrikapl.features.home.buildSquadForMode
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSurface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private fun getSafeSavedManagerId(context: Context): Int? {
+    val prefNames = listOf("fpl_prefs", "fawrika_prefs", "${context.packageName}_preferences")
+    val keys = listOf("saved_manager_id", "manager_id", "account_code", "entry_id", "last_manager_id")
+
+    for (prefName in prefNames) {
+        val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+        val allEntries = prefs.all
+        for (key in keys) {
+            val value = allEntries[key] ?: continue
+            when (value) {
+                is Int -> if (value > 0) return value
+                is Long -> if (value > 0L) return value.toInt()
+                is String -> value.trim().toIntOrNull()?.let { if (it > 0) return it }
+            }
+        }
+    }
+    return null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManagerSquadBottomSheet(
+    managerId: Int,
+    currentGw: GameweekDto?,
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    playersById: Map<Int, PlayerDto>,
+    teamStatuses: Map<Int, MatchStatus> = emptyMap(),
+    onDismiss: () -> Unit,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val context = LocalContext.current
+    val currentGwId = (currentGw?.id ?: 1).coerceAtLeast(1)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isLoading by remember { mutableStateOf(true) }
+    var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
+    var myPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
+    var entryName by remember { mutableStateOf("Team #$managerId") }
+    var playerName by remember { mutableStateOf("Manager") }
+    var activeChip by remember { mutableStateOf<String?>(null) }
+    var showRivalComparison by remember { mutableStateOf(false) }
+
+    val squadData = remember(players, managerPicks, teamStatuses) {
+        try {
+            buildSquadForMode(
+                players = players,
+                managerPicks = managerPicks,
+                mode = SquadDisplayMode.MY_TEAM,
+                teamStatuses = teamStatuses
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    val viceCaptainId = remember(managerPicks) {
+        managerPicks.find { it.isViceCaptain }?.element
+    }
+
+    LaunchedEffect(managerId, currentGwId) {
+        isLoading = true
+        val mySavedId = try {
+            getSafeSavedManagerId(context)
+        } catch (e: Exception) {
+            null
+        }
+
+        coroutineScope {
+            val infoDeferred = async(Dispatchers.IO) {
+                try {
+                    val url = URL("https://fantasy.premierleague.com/api/entry/$managerId/")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 6_000
+                        readTimeout = 6_000
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
+                    }
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val tName = json.optString("name", "Team #$managerId")
+                    val fName = json.optString("player_first_name", "")
+                    val lName = json.optString("player_last_name", "")
+                    val pName = "$fName $lName".trim().ifEmpty { "Manager" }
+                    Pair(tName, pName)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+
+            val picksDeferred = async(Dispatchers.IO) {
+                try {
+                    RetrofitClient.api.getManagerPicks(managerId, currentGwId)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+
+            val myPicksDeferred = async(Dispatchers.IO) {
+                if (mySavedId != null && mySavedId != managerId) {
+                    try {
+                        RetrofitClient.api.getManagerPicks(mySavedId, currentGwId).picks?.map { raw ->
+                            PickDto(
+                                playerId = raw.element,
+                                pitchPosition = raw.position,
+                                multiplier = raw.multiplier,
+                                isCaptain = raw.isCaptain,
+                                isViceCaptain = raw.isViceCaptain
+                            )
+                        } ?: emptyList()
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+
+            infoDeferred.await()?.let { (tName, pName) ->
+                entryName = tName
+                playerName = pName
+            }
+
+            val picksResponse = picksDeferred.await()
+            managerPicks = picksResponse?.picks?.map { raw ->
+                PickDto(
+                    playerId = raw.element,
+                    pitchPosition = raw.position,
+                    multiplier = raw.multiplier,
+                    isCaptain = raw.isCaptain,
+                    isViceCaptain = raw.isViceCaptain
+                )
+            } ?: emptyList()
+            activeChip = picksResponse?.activeChip
+            myPicks = myPicksDeferred.await()
+        }
+        isLoading = false
+    }
+
+    val totalGwPts = remember(managerPicks, players, activeChip) {
+        val playersById = players.associateBy { it.id }
+        val isBenchBoost = activeChip == "bboost"
+        managerPicks
+            .filter { isBenchBoost || it.position <= 11 }
+            .sumOf { pick ->
+                (playersById[pick.playerId]?.gwPoints ?: 0) * pick.multiplier.coerceAtLeast(1)
+            }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = FplSurface,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.3f)) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp)
+        ) {
+            // هيدر معلومات المدرب
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entryName,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$playerName • GW $currentGwId",
+                        color = FplCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FplDarkBg)
+                            .border(1.dp, FplGreen.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "$totalGwPts",
+                            color = FplGreen,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "GW PTS",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(FplDarkBg)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(380.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = FplGreen)
+                }
+            } else if (managerPicks.isEmpty() || squadData == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Unable to load manager picks for GW $currentGwId",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                // (VS My Team)
+                if (myPicks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(FplDarkBg)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val pitchSelected = !showRivalComparison
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (pitchSelected) FplGreen else Color.Transparent)
+                                .clickable { showRivalComparison = false }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Squad Pitch",
+                                color = if (pitchSelected) FplPurple else Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (showRivalComparison) FplCyan else Color.Transparent)
+                                .clickable { showRivalComparison = true }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "VS My Team ",
+                                color = if (showRivalComparison) FplPurple else Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                if (showRivalComparison && myPicks.isNotEmpty()) {
+                    RivalComparisonContent(
+                        myPicks = myPicks,
+                        rivalPicks = managerPicks,
+                        allPlayers = players,
+                        teamsMap = teamsMap,
+                        onPlayerClick = onPlayerClick
+                    )
+                } else {
+                    FootballPitchView(
+                        squad = squadData,
+                        teamsMap = teamsMap,
+                        teamStatuses = teamStatuses,
+                        viceCaptainId = viceCaptainId,
+                        currentGwId = currentGwId,
+                        activeChip = activeChip,
+                        onPlayerClick = onPlayerClick
+                    )
+
+                    // (Bench)
+                    RivalBenchSection(
+                        managerPicks = managerPicks,
+                        allPlayers = players,
+                        teamsMap = teamsMap,
+                        teamStatuses = teamStatuses,
+                        activeChip = activeChip,
+                        onPlayerClick = onPlayerClick
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RivalBenchSection(
+    managerPicks: List<PickDto>,
+    allPlayers: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    activeChip: String?,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
+    val benchList = remember(managerPicks, playersById) {
+        managerPicks
+            .filter { it.position > 11 }
+            .sortedBy { it.position }
+            .mapNotNull { pick ->
+                val player = playersById[pick.element] ?: return@mapNotNull null
+                Pair(pick, player)
+            }
+    }
+
+    if (benchList.isEmpty()) return
+
+    val totalBenchPoints = remember(benchList) {
+        benchList.sumOf { (_, player) -> player.gwPoints }
+    }
+    val isBenchBoost = activeChip == "bboost"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(FplDarkBg)
+            .border(
+                width = 1.dp,
+                color = if (isBenchBoost) FplCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isBenchBoost) "Substitutes Bench (Bench Boost ⚡)" else "Substitutes Bench",
+                color = if (isBenchBoost) FplCyan else Color.White.copy(alpha = 0.8f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(FplSurface)
+                    .border(
+                        1.dp,
+                        if (totalBenchPoints >= 10) FplPink.copy(alpha = 0.5f) else FplGreen.copy(alpha = 0.4f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "Bench Pts: $totalBenchPoints",
+                    color = if (totalBenchPoints >= 10) FplPink else FplGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            benchList.forEachIndexed { index, (_, player) ->
+                val team = teamsMap[player.teamId]
+                val status = teamStatuses[player.teamId] ?: MatchStatus.UPCOMING
+                val subLabel = when (index) {
+                    0 -> "GKP"
+                    1 -> "1st Sub"
+                    2 -> "2nd Sub"
+                    else -> "3rd Sub"
+                }
+
+                val ptsBg = when {
+                    player.gwPoints >= 10 -> FplCyan
+                    player.gwPoints >= 6 -> FplGreen
+                    status == MatchStatus.LIVE -> Color(0xFFFFB703)
+                    else -> FplPurple
+                }
+                val ptsTextColor = when {
+                    player.gwPoints >= 6 || status == MatchStatus.LIVE -> FplPurple
+                    else -> Color.White
+                }
+
+                Column(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FplSurface.copy(alpha = 0.6f))
+                        .clickable { onPlayerClick(player) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = subLabel,
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    TeamKitIcon(
+                        teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
+                        teamShort = team?.shortName ?: "FPL",
+                        isGoalkeeper = player.position == 1,
+                        modifier = Modifier.size(38.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = player.name,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(ptsBg)
+                            .padding(vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${player.gwPoints} pts",
+                            color = ptsTextColor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RivalComparisonContent(
+    myPicks: List<PickDto>,
+    rivalPicks: List<PickDto>,
+    allPlayers: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
+    val myPicksById = remember(myPicks) { myPicks.associateBy { it.element } }
+    val rivalPicksById = remember(rivalPicks) { rivalPicks.associateBy { it.element } }
+
+    val myIds = remember(myPicks) { myPicks.map { it.element }.toSet() }
+    val rivalIds = remember(rivalPicks) { rivalPicks.map { it.element }.toSet() }
+
+    val sharedIds = remember(myIds, rivalIds) { myIds.intersect(rivalIds) }
+    val rivalDiffIds = remember(myIds, rivalIds) { rivalIds.subtract(myIds) }
+    val myDiffIds = remember(myIds, rivalIds) { myIds.subtract(rivalIds) }
+
+    val myCaptain = remember(myPicks, playersById) {
+        myPicks.find { it.isCaptain }?.let { playersById[it.element] }
+    }
+    val rivalCaptain = remember(rivalPicks, playersById) {
+        rivalPicks.find { it.isCaptain }?.let { playersById[it.element] }
+    }
+
+    val similarityPercent = remember(sharedIds) { ((sharedIds.size / 15.0) * 100).toInt() }
+
+    val myDiffPoints = remember(myDiffIds, myPicksById, playersById) {
+        myDiffIds.sumOf { id ->
+            val pick = myPicksById[id]
+            val p = playersById[id]
+            if (pick != null && p != null && pick.position <= 11) {
+                p.gwPoints * pick.multiplier.coerceAtLeast(1)
+            } else 0
+        }
+    }
+
+    val rivalDiffPoints = remember(rivalDiffIds, rivalPicksById, playersById) {
+        rivalDiffIds.sumOf { id ->
+            val pick = rivalPicksById[id]
+            val p = playersById[id]
+            if (pick != null && p != null && pick.position <= 11) {
+                p.gwPoints * pick.multiplier.coerceAtLeast(1)
+            } else 0
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 1. بطاقة نسبة التشابه ومواجهة الكابتن
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(FplDarkBg)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Squad Similarity",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$similarityPercent% (${sharedIds.size}/15 Shared)",
+                    color = FplGreen,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { (similarityPercent / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape),
+                color = FplGreen,
+                trackColor = FplSurface
+            )
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("My Captain", color = FplGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${myCaptain?.name ?: "-"} (${(myCaptain?.gwPoints ?: 0) * 2} pts)",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = if (myCaptain?.id == rivalCaptain?.id) "SAME (C)" else "VS (C)",
+                    color = if (myCaptain?.id == rivalCaptain?.id) Color.White.copy(alpha = 0.5f) else FplPink,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text("Rival Captain", color = FplCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${rivalCaptain?.name ?: "-"} (${(rivalCaptain?.gwPoints ?: 0) * 2} pts)",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 2. جدول الفروقات جنباً إلى جنب (فروقاتي vs مخاطر المنافس)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DifferentialColumn(
+                title = "My Differentials (${myDiffIds.size})",
+                subTitle = "XI Pts: $myDiffPoints",
+                accentColor = FplGreen,
+                playerIds = myDiffIds.toList(),
+                picksById = myPicksById,
+                playersById = playersById,
+                teamsMap = teamsMap,
+                onPlayerClick = onPlayerClick,
+                modifier = Modifier.weight(1f)
+            )
+
+            DifferentialColumn(
+                title = "Rival Threats (${rivalDiffIds.size})",
+                subTitle = "XI Pts: $rivalDiffPoints",
+                accentColor = FplPink,
+                playerIds = rivalDiffIds.toList(),
+                picksById = rivalPicksById,
+                playersById = playersById,
+                teamsMap = teamsMap,
+                onPlayerClick = onPlayerClick,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 3. قائمة اللاعبين المشتركين بين الفريقين
+        if (sharedIds.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FplDarkBg)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Shared Players (${sharedIds.size})",
+                    color = FplCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sharedIds.mapNotNull { playersById[it] }
+                        .sortedByDescending { it.gwPoints }
+                        .forEach { p ->
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(FplSurface)
+                                    .clickable { onPlayerClick(p) }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = p.name,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${p.gwPoints}pts",
+                                    color = FplGreen,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DifferentialColumn(
+    title: String,
+    subTitle: String,
+    accentColor: Color,
+    playerIds: List<Int>,
+    picksById: Map<Int, PickDto>,
+    playersById: Map<Int, PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    onPlayerClick: (PlayerDto) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(FplDarkBg)
+            .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = accentColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = subTitle,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+        playerIds.mapNotNull { playersById[it] }
+            .sortedWith(
+                compareBy<PlayerDto> { (picksById[it.id]?.position ?: 15) > 11 }
+                    .thenByDescending { it.gwPoints }
+            )
+            .forEach { p ->
+                val team = teamsMap[p.teamId]
+                val pick = picksById[p.id]
+                val isBench = (pick?.position ?: 12) > 11
+                val isCap = pick?.isCaptain == true
+                val effectivePts = if (isCap) p.gwPoints * 2 else p.gwPoints
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isBench) FplSurface.copy(alpha = 0.35f) else FplSurface.copy(alpha = 0.75f))
+                        .clickable { onPlayerClick(p) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = p.name,
+                                color = if (isBench) Color.White.copy(alpha = 0.6f) else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isCap) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "(C)",
+                                    color = FplGreen,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            } else if (isBench) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "BENCH",
+                                    color = Color.White.copy(alpha = 0.45f),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${team?.shortName ?: ""} • ${p.positionName}",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 9.sp
+                        )
+                    }
+                    Text(
+                        text = "$effectivePts pts",
+                        color = if (isBench) Color.White.copy(alpha = 0.5f) else accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+    }
+}
+

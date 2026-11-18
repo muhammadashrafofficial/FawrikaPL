@@ -1,7 +1,9 @@
 package com.example.fawrikapl.core.model
 
+import com.google.gson.annotations.SerializedName
+
 data class PlayerBoardDto(
-    val id: String,
-    val name: String,
-    val playerIds: List<Int> = emptyList()
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("playerIds") val playerIds: List<Int> = emptyList()
 )

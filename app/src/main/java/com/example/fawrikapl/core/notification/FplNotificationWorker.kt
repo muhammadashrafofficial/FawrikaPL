@@ -47,10 +47,17 @@ class FplNotificationWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        // لو المستخدم رفض صلاحية الإشعارات مفيش داعي نعمل polling ونستهلك بطارية/شبكة
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return Result.success()
+        }
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
 
-        val allPricesAlertsEnabled = prefs.getBoolean("notify_all_prices_enabled", true)
+        val allPricesAlertsEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
 
         val watchedPlayerIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
             .mapNotNull { it.toIntOrNull() }
@@ -314,6 +321,10 @@ fun evaluateAndSendNotifications(
         ?.coerceAtLeast(35_000) ?: 50_000
 
     val todayDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())
+    // لاعبين غير مهمّين (مش في فريقك/مراقبة/مفضلة) تتجمع تغييرات أسعارهم في إشعار واحد
+    val risers = mutableListOf<PlayerDto>()
+    val fallers = mutableListOf<PlayerDto>()
+
     snapPrefs.edit {
 
         targetPlayers.forEach { player ->
@@ -349,7 +360,11 @@ fun evaluateAndSendNotifications(
                 lastPriceAlertDate = oldObj.optString("priceAlertDate", "")
                 val wasInjured = oldNews.isNotEmpty()
 
-                if (player.nowCost != oldNowCost && oldNowCost > 0) {
+                if (player.nowCost != oldNowCost && oldNowCost > 0 && !isPriorityPlayer) {
+                    if (player.nowCost > oldNowCost) risers.add(player) else fallers.add(player)
+                }
+
+                if (player.nowCost != oldNowCost && oldNowCost > 0 && isPriorityPlayer) {
                     val oldPrice = oldNowCost / 10.0
                     val newPrice = player.nowCost / 10.0
                     val diff = abs(newPrice - oldPrice)
@@ -472,7 +487,7 @@ fun evaluateAndSendNotifications(
                         FplNotificationHelper.sendNotification(
                             context = context,
                             title = "⭐ نقاط بونص لـ ${player.name}!",
-                            message = "حصل ${player.name} على ${player.bonus} نقاط بونص! إجمالي نقاط الجولة: ${player.gwPoints} pts",
+                            message = "حصل ${player.name} على +${player.bonus - oldBonus} نقاط بونص! إجمالي نقاط الجولة: ${player.gwPoints} pts",
                             player = player
                         )
                     } else if (player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
@@ -499,5 +514,36 @@ fun evaluateAndSendNotifications(
             putString(key, newSnapshot.toString())
         }
 
+        sendPriceSummary(context, risers, fallers)
+    }
+}
+
+private fun sendPriceSummary(
+    context: Context,
+    risers: List<PlayerDto>,
+    fallers: List<PlayerDto>
+) {
+    fun describe(list: List<PlayerDto>): String {
+        val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
+        val names = top.joinToString("، ") {
+            "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
+        }
+        val rest = list.size - top.size
+        return if (rest > 0) "$names + $rest آخرين" else names
+    }
+
+    if (risers.isNotEmpty()) {
+        FplNotificationHelper.sendNotification(
+            context = context,
+            title = "📈 ارتفع سعر ${risers.size} لاعب",
+            message = describe(risers)
+        )
+    }
+    if (fallers.isNotEmpty()) {
+        FplNotificationHelper.sendNotification(
+            context = context,
+            title = "📉 انخفض سعر ${fallers.size} لاعب",
+            message = describe(fallers)
+        )
     }
 }

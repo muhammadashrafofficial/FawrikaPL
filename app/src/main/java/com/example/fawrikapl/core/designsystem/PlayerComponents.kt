@@ -121,6 +121,7 @@ internal fun resolveClubKitSpec(
         6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
         96 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID)
         2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES)
+        40 -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
         88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
         else -> when (teamShort.uppercase()) {
             "ARS" -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
@@ -142,6 +143,7 @@ internal fun resolveClubKitSpec(
             "TOT" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
             "COV" -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFFFFFFFF), KitPattern.STRIPES)
             "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
+            "IPS" -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
 // Coventry
          else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
         }
@@ -723,6 +725,7 @@ private fun AllKitsPreview() {
         Triple(111, "SUN", false),
         Triple(21, "COV", false),
         Triple(2, "LEE", false),
+        Triple(40, "IPS", false),
         Triple(88, "HUL", false),
         Triple(14, "GK 1", true),
         Triple(43, "GK 2", true),

@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,9 +93,13 @@ fun TeamProfileBottomSheet(
     teamsMap: Map<Int, TeamDto>,
     players: List<PlayerDto>,
     myTeamPlayerIds: Set<Int> = emptySet(),
+    onTeamClick: (TeamDto) -> Unit = {},
     onPlayerClick: (PlayerDto) -> Unit,
+    canGoBack: Boolean = false,
+    onBack: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 0 = Upcoming Matches, 1 = League Table, 2 = Squad
     var selectedTab by remember(team.id) { mutableIntStateOf(0) }
@@ -104,7 +110,7 @@ fun TeamProfileBottomSheet(
     }
     var isLoading by remember { mutableStateOf(FixturesRepository.peekSeason() == null) }
 
-    LaunchedEffect(team.id) {
+    LaunchedEffect(Unit) {
         try {
             allSeasonFixtures = FixturesRepository.getSeason()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -153,6 +159,10 @@ fun TeamProfileBottomSheet(
             )
         }
     ) {
+        BackHandler(enabled = canGoBack) {
+            onBack()
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,26 +182,45 @@ fun TeamProfileBottomSheet(
                         .size(38.dp)
                         .clip(CircleShape)
                         .background(FplSurface)
-                        .border(1.dp, FplText.copy(alpha = 0.12f), CircleShape)
-                        .clickable { onDismiss() },
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .clickable { if (canGoBack) onBack() else onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = FplText,
+                        imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                        contentDescription = if (canGoBack) "Back" else "Close",
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Text(
                     text = "Club Profile",
-                    color = FplText,
+                    color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
 
-                Spacer(modifier = Modifier.size(38.dp))
+                if (canGoBack) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(FplSurface)
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(38.dp))
+                }
             }
 
             // 2. بطاقة النادي الرئيسية (الشعار + الترتيب + النقاط + الفورم)
@@ -343,7 +372,8 @@ fun TeamProfileBottomSheet(
                     0 -> TeamUpcomingFixturesSection(
                         teamId = team.id,
                         upcomingMatches = upcomingMatches,
-                        teamsMap = teamsMap
+                        teamsMap = teamsMap,
+                        onTeamClick = onTeamClick
                     )
 
                     1 -> TeamStandingsTableSection(
@@ -402,7 +432,8 @@ private fun TeamProfilePillTab(
 private fun TeamUpcomingFixturesSection(
     teamId: Int,
     upcomingMatches: List<FixtureDto>,
-    teamsMap: Map<Int, TeamDto>
+    teamsMap: Map<Int, TeamDto>,
+    onTeamClick: (TeamDto) -> Unit
 ) {
     if (upcomingMatches.isEmpty()) {
         Box(
@@ -441,7 +472,10 @@ private fun TeamUpcomingFixturesSection(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(FplSurface)
-                    .border(1.dp, FplText.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+                    .clickable(enabled = opponent != null) {
+                        opponent?.let { onTeamClick(it) }
+                    }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween

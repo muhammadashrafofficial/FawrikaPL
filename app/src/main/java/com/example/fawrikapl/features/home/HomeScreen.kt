@@ -76,7 +76,9 @@ import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.FixtureDto
+import com.example.fawrikapl.core.model.FixtureStatEntryDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
@@ -119,8 +121,9 @@ fun HomeScreen(
     onShowSquadsPageChange: (Boolean) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    val baseGwId = currentGw?.id ?: 1
 
+    val baseGwId = currentGw?.id ?: 1
+    val strings = LocalAppStrings.current
     var fixturesByGw by remember {
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
     }
@@ -179,7 +182,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Overall Rank: ${
+                            text = "${strings.overallRank}: ${
                                 String.format(
                                     Locale.US,
                                     "%,d",
@@ -226,7 +229,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Enter your team ID to view your squad",
+                            text = strings.idBadge,
                             color = FplText,
                             fontSize = 13.sp
                         )
@@ -545,6 +548,9 @@ fun DeadlineCountdownBanner(
     gwId: Int,
     deadlineIso: String
 ) {
+
+    val strings = LocalAppStrings.current
+
     var resolvedGwId by remember(gwId) { mutableIntStateOf(gwId) }
     var resolvedIso by remember(deadlineIso) { mutableStateOf(deadlineIso) }
 
@@ -633,7 +639,7 @@ fun DeadlineCountdownBanner(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    text = "LIVE NOW",
+                    text = strings.liveNowBadge,
                     color = FplGreen,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -727,6 +733,9 @@ fun CaptainRadarCard(
     teamsMap: Map<Int, TeamDto>,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
+
+    val strings = LocalAppStrings.current
+
     val topCaptains = remember(players) {
         players
             .asSequence()
@@ -762,14 +771,14 @@ fun CaptainRadarCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Captain Radar",
+                        text = strings.captainRadarTitle,
                         color = FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
-                    text = "Based on Form & Pts",
+                    text = strings.captainRadarSubtitle,
                     color = FplCyan,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
@@ -864,6 +873,8 @@ fun GameweekBanner(
     manager: ManagerDto?,
     onYourPointsClick: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -945,7 +956,7 @@ fun GameweekBanner(
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "View Pitch",
+                        text = strings.displayTeam,
                         color = FplGreen,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -1035,14 +1046,16 @@ fun LiveMatchCenterCard(
     myTeamPlayerIds: Set<Int> = emptySet(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val playersById = remember(players) { players.associateBy { it.id } }
 
     var selectedGwId by remember(currentGwId) { mutableIntStateOf(currentGwId.coerceIn(1, 38)) }
     var fixtures by remember { mutableStateOf<List<FixtureDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+
     var selectedFixtureId by remember { mutableStateOf<Int?>(null) }
-    var selectedProfileTeam by remember { mutableStateOf<TeamDto?>(null) }
+    var profileTeamStack by remember { mutableStateOf<List<TeamDto>>(emptyList()) }
     var showAllMatches by remember { mutableStateOf(false) }
 
     suspend fun loadFixtures(gw: Int, showSpinner: Boolean = true, force: Boolean = false) {
@@ -1096,23 +1109,29 @@ fun LiveMatchCenterCard(
             myTeamPlayerIds = myTeamPlayerIds,
             onPlayerClick = onPlayerClick,
             onDismiss = { selectedFixtureId = null },
-            onTeamClick = { selectedProfileTeam = it }
+            onTeamClick = { profileTeamStack = listOf(it) }
         )
     }
 
     // عرض بروفايل النادي عند الضغط على أي فريق داخل المباراة
-    val profileTeam = selectedProfileTeam
-    if (profileTeam != null) {
+    val currentProfileTeam = profileTeamStack.lastOrNull()
+    if (currentProfileTeam != null) {
         TeamProfileBottomSheet(
-            team = profileTeam,
+            team = currentProfileTeam,
             teamsMap = teamsMap,
             players = players,
             myTeamPlayerIds = myTeamPlayerIds,
+            canGoBack = profileTeamStack.size > 1,
+            onBack = { profileTeamStack = profileTeamStack.dropLast(1) },
             onPlayerClick = onPlayerClick,
-            onDismiss = { selectedProfileTeam = null }
+            onTeamClick = { clickedTeam ->
+                if (profileTeamStack.lastOrNull()?.id != clickedTeam.id) {
+                    profileTeamStack = profileTeamStack + clickedTeam
+                }
+            },
+            onDismiss = { profileTeamStack = emptyList() }
         )
     }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -1136,7 +1155,7 @@ fun LiveMatchCenterCard(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Match Center & BPS",
+                                text = strings.matchCenterTitle,
                                 color = FplText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -1150,7 +1169,7 @@ fun LiveMatchCenterCard(
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                 ) {
                                     Text(
-                                        text = "LIVE",
+                                        text = strings.liveBadge,
                                         color = FplGreen,
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.ExtraBold
@@ -1159,7 +1178,7 @@ fun LiveMatchCenterCard(
                             }
                         }
                         Text(
-                            text = "Tap any match for Events & Live Bonus",
+                            text = strings.matchCenterSubtitle,
                             color = FplText.copy(alpha = 0.6f),
                             fontSize = 10.sp
                         )
@@ -1237,7 +1256,7 @@ fun LiveMatchCenterCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No fixtures available for GW$selectedGwId",
+                        text = strings.noFixturesAvailable(selectedGwId),
                         color = FplText.copy(alpha = 0.6f),
                         fontSize = 12.sp
                     )
@@ -1266,7 +1285,7 @@ fun LiveMatchCenterCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (showAllMatches) "Show Less" else "Show All ${fixtures.size} Matches",
+                                text = if (showAllMatches) strings.showLess else strings.showAllMatches(fixtures.size),
                                 color = FplCyan,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -1294,6 +1313,7 @@ private fun FixtureMatchItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val isFinished = fixture.finished || fixture.finishedProvisional
     val isLive = fixture.started == true && !isFinished
 
@@ -1321,7 +1341,7 @@ private fun FixtureMatchItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = homeTeam?.shortName ?: "HOME",
+                text = homeTeam?.shortName ?: strings.homeTitle,
                 color = FplText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -1358,7 +1378,7 @@ private fun FixtureMatchItem(
                 }
                 Text(
                     text = when {
-                        isLive -> "${fixture.minutes}' LIVE"
+                        isLive -> "${fixture.minutes}' ${strings.liveBadge}"
                         fixture.finishedProvisional && !fixture.finished -> "FT (Prov.)"
                         else -> "FT"
                     },
@@ -1397,7 +1417,7 @@ private fun FixtureMatchItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = awayTeam?.shortName ?: "AWAY",
+                text = awayTeam?.shortName ?: strings.awayTitle,
                 color = FplText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -1418,6 +1438,7 @@ private fun MatchDetailBottomSheet(
     onDismiss: () -> Unit,
     onTeamClick: (TeamDto) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isFinished = fixture.finished || fixture.finishedProvisional
     val isLive = fixture.started == true && !isFinished
@@ -1475,7 +1496,7 @@ private fun MatchDetailBottomSheet(
                 }
 
                 Text(
-                    text = if (isLive) "Live Match" else "Match Center",
+                    text = if (isLive) strings.oneMatchCenterTitle else strings.oneElseMatchCenterTitle,
                     color = FplText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -1537,7 +1558,7 @@ private fun MatchDetailBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "View Club ›",
+                            text = strings.viewTeamDetails,
                             color = FplCyan.copy(alpha = 0.8f),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
@@ -1564,9 +1585,9 @@ private fun MatchDetailBottomSheet(
                             }
                             Text(
                                 text = when {
-                                    isLive -> "LIVE"
-                                    isFinished -> "FINAL"
-                                    else -> "UPCOMING"
+                                    isLive -> strings.liveBadge
+                                    isFinished -> strings.finalBadge
+                                    else -> strings.upcomingBadge
                                 },
                                 color = when {
                                     isLive -> FplGreen
@@ -1663,7 +1684,7 @@ private fun MatchDetailBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "View Club ›",
+                            text = strings.viewTeamDetails,
                             color = FplCyan.copy(alpha = 0.8f),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
@@ -1790,7 +1811,11 @@ private fun MatchDetailBottomSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(FplSurface)
-                                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                                .border(
+                                    1.dp,
+                                    FplText.copy(alpha = 0.08f),
+                                    RoundedCornerShape(20.dp)
+                                )
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -2767,8 +2792,8 @@ private fun FixtureMatchItem(
 @Composable
 private fun FixtureStatSectionRow(
     label: String,
-    homeEntries: List<com.example.fawrikapl.core.model.FixtureStatEntryDto>,
-    awayEntries: List<com.example.fawrikapl.core.model.FixtureStatEntryDto>,
+    homeEntries: List<FixtureStatEntryDto>,
+    awayEntries: List<FixtureStatEntryDto>,
     playersById: Map<Int, PlayerDto>,
     myTeamPlayerIds: Set<Int>,
     onPlayerClick: (PlayerDto) -> Unit
@@ -2842,7 +2867,7 @@ private fun FixtureStatSectionRow(
 }
 
 private fun computeProjectedBonusList(
-    sortedBps: List<com.example.fawrikapl.core.model.FixtureStatEntryDto>
+    sortedBps: List<FixtureStatEntryDto>
 ): List<Triple<Int, Int, Int>> {
     if (sortedBps.isEmpty()) return emptyList()
     val result = mutableListOf<Triple<Int, Int, Int>>()

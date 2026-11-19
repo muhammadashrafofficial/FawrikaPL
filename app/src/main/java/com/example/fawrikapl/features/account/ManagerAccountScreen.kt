@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,6 +61,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.AppThemeMode
+import com.example.fawrikapl.core.designsystem.FdrPalette
+import com.example.fawrikapl.core.designsystem.FdrPaletteMode
 import com.example.fawrikapl.core.designsystem.StatColumn
 import com.example.fawrikapl.core.designsystem.ThemeState
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
@@ -67,12 +70,12 @@ import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import androidx.compose.material.icons.filled.Timer
-import com.example.fawrikapl.ui.theme.FplOrange
+
 @Composable
 fun ManagerAccountScreen(
     savedManagerId: Int?,
@@ -457,10 +460,9 @@ fun ManagerAccountScreen(
                 )
             }
         }
+        item { ThemeSelectorCard() }
 
-        item {
-            ThemeSelectorCard()
-        }
+        item { FdrPaletteCard() }
 
         managerInfo?.let { manager ->
             item {
@@ -636,6 +638,79 @@ fun ThemeSelectorCard() {
                             unselectedColor = FplText.copy(alpha = 0.5f)
                         )
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FdrPaletteCard() {
+    val context = LocalContext.current
+    val current = FdrPalette.mode
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "FDR Colors",
+            color = FplText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp
+        )
+        Text(
+            text = "Palette for fixture difficulty. The color-blind option also shows the difficulty number inside FDR cells.",
+            color = FplText.copy(alpha = 0.6f),
+            fontSize = 12.sp
+        )
+
+        FdrPaletteMode.entries.forEach { mode ->
+            val selected = current == mode
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) FplGreen.copy(alpha = 0.12f) else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (selected) FplGreen else FplText.copy(alpha = 0.12f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { FdrPalette.setMode(context, mode) }
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = mode.title,
+                    color = FplText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..5).forEach { d ->
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FdrPalette.bgFor(mode, d)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$d",
+                                color = FdrPalette.textFor(mode, d),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
             }
         }

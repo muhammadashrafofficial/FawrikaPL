@@ -17,9 +17,6 @@ val FplSilver = Color(0xFFB0BEC5)
 val FplOrange = Color(0xFFFF9800)
 
 
-
-
-
 val FplDarkBg: Color
     get() = when (ThemeState.currentMode) {
         AppThemeMode.DEFAULT -> Color(0xFF140021)
@@ -33,9 +30,6 @@ val FplSurface: Color
         AppThemeMode.DARK -> Color(0xFF161B22)
         AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
     }
-
-
-
 
 val FplText: Color
     get() = when (ThemeState.currentMode) {

@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.draft
+package com.example.fawrikapl.features.alanejila
 
 import android.content.Context
 import android.widget.Toast
@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
@@ -84,6 +85,7 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
@@ -832,7 +834,7 @@ fun PitchDraftScreen(
                             )
                             Text(
                                 text = "£${existingPlayer.price}m • ${existingPlayer.positionName}",
-                                color = FplCyan,
+                                color = FplText,
                                 fontSize = 12.sp
                             )
                         }
@@ -1103,15 +1105,8 @@ private fun DraftPlayerStatsWithFdrDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         upcomingFdrList.forEach { fix ->
-                            val fdrBg = when (fix.difficulty) {
-                                1 -> Color(0xFF375523)
-                                2 -> Color(0xFF01FC7A)
-                                3 -> Color(0xFFE7E7E7)
-                                4 -> Color(0xFFFF1751)
-                                else -> Color(0xFF80072D)
-                            }
-                            val fdrTextCol = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else FplText
-
+                            val fdrBg = FdrPalette.bg(fix.difficulty)
+                            val fdrTextCol = FdrPalette.text(fix.difficulty)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -1405,13 +1400,13 @@ private fun DraftPitchNode(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isCaptain) Color(0xFFE7D2EE) else FplText)
+                        .background(if (isCaptain) FplText.copy(0.7f) else FplText)
                         .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "$displayedPoints pts • £${player.price}m",
-                        color = Color(0xFF25082B),
+                        color = FplGradientTop,
                         fontSize = if (isFiveInRow) 8.sp else 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

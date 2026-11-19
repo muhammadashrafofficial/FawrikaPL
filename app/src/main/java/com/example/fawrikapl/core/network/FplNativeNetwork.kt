@@ -1,5 +1,6 @@
 package com.example.fawrikapl.core.network
 
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
@@ -49,7 +50,7 @@ object FplNativeNetwork {
     suspend fun fetchFixturesBundle(currentEventId: Int): FixturesBundle =
         withContext(Dispatchers.IO) {
             try {
-                val allFixtures = RetrofitClient.api.getFixtures(null)
+                val allFixtures = FixturesRepository.getSeason()
                 val statusMap = mutableMapOf<Int, MatchStatus>()
 
                 allFixtures.filter { it.event == currentEventId }.forEach { fixture ->
@@ -78,7 +79,7 @@ object FplNativeNetwork {
             val statusMap = mutableMapOf<Int, MatchStatus>()
             try {
 
-                val fixtures = RetrofitClient.api.getFixtures(eventId)
+                val fixtures = FixturesRepository.getGameweek(eventId)
 
                 fixtures.forEach { fixture ->
                     val isFinished = fixture.finished || fixture.finishedProvisional
@@ -125,7 +126,7 @@ object FplNativeNetwork {
         withContext(Dispatchers.IO) {
             try {
 
-                RetrofitClient.api.getFixtures(null).filter { !it.finished && it.event != null }
+                FixturesRepository.getSeason().filter { !it.finished && it.event != null }
             } catch (_: Exception) {
                 emptyList()
             }
@@ -212,6 +213,7 @@ object FplNativeNetwork {
             Pair(managerDto, picksList)
         }}
 
+
 @Volatile
 private var cachedFixturesByGw: Map<Int, Map<Int, String>>? = null
 
@@ -223,18 +225,10 @@ private const val FIXTURES_CACHE_TTL_MS = 30L * 60L * 1000L
 // يستخدم Retrofit (نفس الكاش والـ timeouts) بدل HttpURLConnection اليدوي، مع TTL 30 دقيقة
 suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
     withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        cachedFixturesByGw?.let {
-            if (it.isNotEmpty() && now - cachedFixturesAt < FIXTURES_CACHE_TTL_MS) {
-                return@withContext it
-            }
-        }
-
         try {
-            val fixtures = RetrofitClient.api.getFixtures(null)
             val tempMap = mutableMapOf<Int, MutableMap<Int, MutableList<String>>>()
 
-            fixtures.forEach { fix ->
+            FixturesRepository.getSeason().forEach { fix ->
                 val gw = fix.event ?: return@forEach
                 val shortH = teamsMap[fix.teamH]?.shortName ?: "PL"
                 val shortA = teamsMap[fix.teamA]?.shortName ?: "PL"
@@ -243,17 +237,13 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
                 gwMap.getOrPut(fix.teamA) { mutableListOf() }.add("$shortH (A)")
             }
 
-            val finalMap = tempMap.mapValues { (_, teamMap) ->
+            tempMap.mapValues { (_, teamMap) ->
                 teamMap.mapValues { (_, matches) -> matches.joinToString(", ") }
             }
-
-            cachedFixturesByGw = finalMap
-            cachedFixturesAt = now
-            finalMap
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            cachedFixturesByGw ?: emptyMap()
+            emptyMap()
         }
     }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.EmptyState
+import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
@@ -288,8 +289,8 @@ private fun FdrMatrixSection(
                     fontWeight = FontWeight.Bold
                 )
                 (1..5).forEach { diff ->
-                    val bg = getFdrCellBg(diff)
-                    val txt = getFdrCellText(diff)
+                    val bg = FdrPalette.bg(diff)
+                    val txt = FdrPalette.text(diff)
                     Box(
                         modifier = Modifier
                             .size(20.dp)
@@ -467,18 +468,16 @@ private fun FdrTeamScheduleRow(
                         }
                     } else {
                         val firstFix = cellList.first()
-                        val bg = getFdrCellBg(firstFix.difficulty)
-                        val txt = getFdrCellText(firstFix.difficulty)
+                        val bg = FdrPalette.bg(firstFix.difficulty)
+                        val txt = FdrPalette.text(firstFix.difficulty)
 
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(bg)
-                                .padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .background(bg),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = firstFix.opponentShort + if (cellList.size > 1) "DGW (${cellList.size})"
@@ -488,6 +487,17 @@ private fun FdrTeamScheduleRow(
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1
                             )
+                            if (FdrPalette.showNumbers) {
+                                Text(
+                                    text = "${firstFix.difficulty}",
+                                    color = txt.copy(alpha = 0.85f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -567,16 +577,3 @@ private fun FallbackClubShield(teamShortName: String) {
         )
     }
 }
-
-private fun getFdrCellBg(difficulty: Int): Color = when (difficulty) {
-    1 -> Color(0xFF375523)
-    2 -> Color(0xFF01FC7A)
-    3 -> Color(0xFFE7E7E7)
-    4 -> Color(0xFFFF1751)
-    5 -> Color(0xFF80072D)
-    else -> Color.Gray
-}
-
-// نص خلايا الـ FDR فوق ألوان ثابتة: أسود فوق الفاتح، أبيض فوق الغامق (في كل الثيمات)
-private fun getFdrCellText(difficulty: Int): Color =
-    if (difficulty == 2 || difficulty == 3) Color.Black else Color.White

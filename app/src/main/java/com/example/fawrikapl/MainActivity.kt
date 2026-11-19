@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -64,7 +63,7 @@ import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
-import com.example.fawrikapl.features.draft.PitchDraftScreen
+import com.example.fawrikapl.features.alanejila.PitchDraftScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.hub.HubScreen
 import com.example.fawrikapl.features.hub.leagues.ManagerSquadBottomSheet
@@ -82,11 +81,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.AppThemeMode
+import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.FplDimens
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplTypography
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // تحميل الثيم قبل أول frame لتفادي الوميض (الجدولة تتم في FawrikaApp.onCreate)
         ThemeState.init(applicationContext)
+        FdrPalette.init(applicationContext)
         setContent {
             val isLight = ThemeState.currentMode == AppThemeMode.LIGHT
             val colorScheme = if (isLight) {
@@ -122,15 +125,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = FplGreen,
-                    secondary = FplCyan,
-                    background = FplDarkBg,
-                    surface = FplSurface
-                )
-            ) {
-                FplMainScreen()
-            }
+                colorScheme = colorScheme,
+                typography = FplTypography
+            ) { FplMainScreen() }
         }
     }
 }
@@ -152,9 +149,6 @@ fun FplMainScreen() {
     var teamsMap by remember { mutableStateOf(mapOf<Int, TeamDto>()) }
     var currentGw by remember { mutableStateOf<GameweekDto?>(null) }
     var teamStatuses by remember { mutableStateOf(mapOf<Int, MatchStatus>()) }
-
-    var isPitchExitLocked by remember { mutableStateOf(false) }
-    var pitchLockMessage by remember { mutableStateOf<String?>(null) }
 
     var activeMode by remember { mutableStateOf(SquadDisplayMode.MY_TEAM) }
     var showHomeSquadsPage by rememberSaveable { mutableStateOf(false) }
@@ -473,6 +467,7 @@ fun FplMainScreen() {
         scope.launch {
             isRefreshing = true
             try {
+                FixturesRepository.invalidate()   // ⟵ سطر جديد: الـ pull-to-refresh يجيب بيانات طازجة
                 val (p, t, gw) = repository.refreshBootstrapFromNetwork(runNotificationCheck = false)
                 players = p
                 teamsMap = t
@@ -643,10 +638,6 @@ fun FplMainScreen() {
                                 currentGwId = currentGw?.id ?: 1,
                                 teamStatuses = teamStatuses,
                                 upcomingFixtures = allUpcomingFixtures,
-                                onLockNavigationChange = { locked, message ->
-                                    isPitchExitLocked = locked
-                                    pitchLockMessage = message
-                                },
                                 onPlayerDetailsClick = { clickedPlayer ->
                                     selectedPlayerForSheet = clickedPlayer
                                 }
@@ -708,12 +699,7 @@ fun FplMainScreen() {
         FloatingTranslucentBottomBar(
             currentTab = currentTab,
             onTabSelected = { targetTab ->
-                if (currentTab == NavTab.PITCH && targetTab != NavTab.PITCH && isPitchExitLocked) {
-                    Toast.makeText(
-                        context,
-                        pitchLockMessage ?: "يرجى إكمال التشكيلة وتحديد الكابتن والنائب ثم الضغط على Save Team أولاً!",
-                        Toast.LENGTH_LONG
-                    ).show()
+                if (currentTab == NavTab.PITCH && targetTab != NavTab.PITCH) {
                 } else {
                     if (targetTab == NavTab.HOME) {
                         showHomeSquadsPage = false

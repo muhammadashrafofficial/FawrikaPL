@@ -247,30 +247,6 @@ fun AlaNejilaScreen(
     val currentErrors = getValidationErrors()
     val isSquadComplete = !isTeamCompletelyEmpty && currentErrors.isEmpty()
 
-    // لم يعد هناك قفل للخروج: التقدم بيتحفظ تلقائياً، والتحقق الكامل يحصل عند زر Save Team
-    val shouldLockExit = false
-
-    val lockReasonMessage = remember(currentErrors, hasUnsavedChanges, isTeamCompletelyEmpty) {
-        when {
-            isTeamCompletelyEmpty -> null
-            currentErrors.isNotEmpty() -> (listOf("لا يمكن الخروج قبل إكمال التشكيلة:") + currentErrors).joinToString("\n")
-            hasUnsavedChanges -> "لديك تعديلات غير محفوظة! اضغط على زر (Save Team) أولاً لحفظ تشكيلتك قبل الخروج."
-            else -> null
-        }
-    }
-
-    LaunchedEffect(shouldLockExit, lockReasonMessage) {
-        onLockNavigationChange(shouldLockExit, lockReasonMessage)
-    }
-
-    BackHandler(enabled = shouldLockExit) {
-        if (currentErrors.isNotEmpty()) {
-            validationDialogErrors = currentErrors
-        } else if (hasUnsavedChanges) {
-            validationDialogErrors = listOf("• قمت بتعديل التشكيلة، يرجى الضغط على زر (Save Team) لحفظ الفريق أولاً.")
-        }
-    }
-
     fun attemptSaveSquad() {
         val errors = getValidationErrors()
         if (errors.isNotEmpty()) {

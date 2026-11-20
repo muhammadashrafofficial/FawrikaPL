@@ -10,6 +10,8 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerHistoryRawDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
+import com.example.fawrikapl.core.model.isFinished
+import com.example.fawrikapl.core.model.toPickDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,7 +29,7 @@ object FplNativeNetwork {
                 val statusMap = mutableMapOf<Int, MatchStatus>()
 
                 allFixtures.filter { it.event == currentEventId }.forEach { fixture ->
-                    val isFinished = fixture.finished || fixture.finishedProvisional
+                    val isFinished = fixture.isFinished
                     val status = when {
                         fixture.started == true && !isFinished -> MatchStatus.LIVE
                         isFinished -> MatchStatus.FINISHED
@@ -40,7 +42,7 @@ object FplNativeNetwork {
                     }
                 }
 
-                val upcoming = allFixtures.filter { !it.finished && it.event != null }
+                val upcoming = allFixtures.filter { !it.isFinished && it.event != null }
                 FixturesBundle(statuses = statusMap, upcoming = upcoming)
 
             } catch (e: CancellationException) {
@@ -59,7 +61,7 @@ object FplNativeNetwork {
                 val fixtures = FixturesRepository.getGameweek(eventId)
 
                 fixtures.forEach { fixture ->
-                    val isFinished = fixture.finished || fixture.finishedProvisional
+                    val isFinished = fixture.isFinished
                     val currentStatus = when {
                         fixture.started == true && !isFinished -> MatchStatus.LIVE
                         isFinished -> MatchStatus.FINISHED
@@ -86,7 +88,7 @@ object FplNativeNetwork {
             try {
 
                 FixturesRepository.getSeason()
-                    .filter { !it.finished && !it.finishedProvisional && it.event != null }
+                    .filter { !it.isFinished && it.event != null }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -172,15 +174,7 @@ object FplNativeNetwork {
                 activeChip = picksRes?.activeChip
             )
 
-            val picksList = picksRes?.picks?.map {
-                PickDto(
-                    playerId = it.element,
-                    pitchPosition = it.position,
-                    multiplier = it.multiplier,
-                    isCaptain = it.isCaptain,
-                    isViceCaptain = it.isViceCaptain
-                )
-            } ?: emptyList()
+            val picksList = picksRes?.picks?.map { it.toPickDto() } ?: emptyList()
             Pair(managerDto, picksList)
         }}
 

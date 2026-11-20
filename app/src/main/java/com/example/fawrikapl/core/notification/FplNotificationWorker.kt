@@ -21,9 +21,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.data.FplRepository
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.core.network.RetrofitClient
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -356,7 +355,7 @@ object FplNotificationHelper {
         }
 
         val largeIconBitmap = try {
-            if (USE_SAFE_KITS && player != null) {
+            if (USE_SAFE_MODE && player != null) {
                 NotificationKitBitmapGenerator.getKitBitmap(
                     context = context,
                     teamCode = player.teamCode,

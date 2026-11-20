@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FdrPalette
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
@@ -522,7 +522,7 @@ private fun ClubLogoImage(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (!USE_SAFE_KITS && teamCode > 0) {
+        if (!USE_SAFE_MODE && teamCode > 0) {
             SubcomposeAsyncImage(
                 model = badgeUrl,
                 contentDescription = teamShortName,

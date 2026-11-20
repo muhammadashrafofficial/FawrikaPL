@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,18 +41,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -61,15 +61,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import com.example.fawrikapl.core.model.ManagerDto
-import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.core.network.RetrofitClient
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlin.coroutines.cancellation.CancellationException
 
 
 private data class MyThreatContext(
@@ -543,24 +535,19 @@ private fun getSafeSavedId(context: Context): Int? {
     return null
 }
 
-private suspend fun fetchMyThreatContext(managerId: Int): MyThreatContext = withContext(Dispatchers.IO) {
-    try {
-        val entryUrl = URL("https://fantasy.premierleague.com/api/entry/$managerId/")
-        val conn = (entryUrl.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 6_000
-            readTimeout = 6_000
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-        }
-        val entryJson = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-        val currentEvent = entryJson.optInt("current_event", 1).coerceAtLeast(1)
-        val overallRank = entryJson.optInt("summary_overall_rank", 1_500_000).takeIf { it > 0 } ?: 1_500_000
+private suspend fun fetchMyThreatContext(managerId: Int): MyThreatContext = try {
+    val entry = RetrofitClient.api.getManagerEntry(managerId)
+    val currentEvent = entry.currentEvent.coerceAtLeast(1)
+    val overallRank = entry.overallRank.takeIf { it > 0 } ?: 1_500_000
 
-        val picksResponse = RetrofitClient.api.getManagerPicks(managerId, currentEvent)
-        val ids = picksResponse.picks?.map { it.element }?.toSet() ?: emptySet()
-        MyThreatContext(playerIds = ids, overallRank = overallRank)
-    } catch (e: Exception) {
-        e.printStackTrace()
-        MyThreatContext()
-    }
+    val picks = RetrofitClient.api.getManagerPicks(managerId, currentEvent)
+    MyThreatContext(
+        playerIds = picks.picks?.map { it.element }?.toSet().orEmpty(),
+        overallRank = overallRank
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    android.util.Log.e("Threats", "failed to load threat context", e)
+    MyThreatContext()
 }

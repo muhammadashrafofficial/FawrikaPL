@@ -1,7 +1,5 @@
 package com.example.fawrikapl.features.market
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +39,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,17 +48,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.fawrikapl.core.designsystem.PlayerListItem
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -72,11 +70,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun MarketScreen(
@@ -822,7 +815,27 @@ private fun ComparisonStatBar(
         }
     }
 }
-private val badgeBitmapCache = ConcurrentHashMap<Int, ImageBitmap>()
+
+@Composable
+private fun SafeTeamBadge(
+    teamShort: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(FplDarkBg)
+            .border(1.dp, FplText.copy(alpha = 0.2f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = teamShort.take(3),
+            color = FplCyan,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
 
 @Composable
 fun TeamBadgeIcon(
@@ -830,59 +843,27 @@ fun TeamBadgeIcon(
     teamShort: String,
     modifier: Modifier = Modifier
 ) {
-    var imageBitmap by remember(teamCode) {
-        mutableStateOf(teamCode?.let { badgeBitmapCache[it] })
+    // الوضع الآمن (أو مفيش كود): بادج بسيطة ومفيش أي طلب شبكة للشعارات الرسمية
+    if (USE_SAFE_MODE || teamCode == null || teamCode <= 0) {
+        SafeTeamBadge(teamShort, modifier)
+        return
     }
 
-    LaunchedEffect(teamCode, USE_SAFE_KITS) {
-        // تحميل اللوجو الرسمي فقط لو USE_SAFE_KITS = false
-        if (!USE_SAFE_KITS && teamCode != null && imageBitmap == null) {
-            val loaded = withContext(Dispatchers.IO) {
-                try {
-                    val url = URL("https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 7_000
-                        readTimeout = 7_000
-                        setRequestProperty("User-Agent", "Mozilla/5.0")
-                    }
-                    conn.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            if (loaded != null) {
-                badgeBitmapCache[teamCode] = loaded
-                imageBitmap = loaded
-            }
-        }
+    val context = LocalContext.current
+    val request = remember(teamCode) {
+        ImageRequest.Builder(context)
+            .data("https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png")
+            .addHeader("User-Agent", "Mozilla/5.0")
+            .crossfade(true)
+            .build()
     }
 
-    val bmp = imageBitmap
-    if (!USE_SAFE_KITS && bmp != null) {
-        // عرض اللوجو الرسمي عندما تكون USE_SAFE_KITS = false
-        Image(
-            bitmap = bmp,
-            contentDescription = teamShort,
-            modifier = modifier,
-            contentScale = ContentScale.Fit
-        )
-    } else {
-        // عرض البادج العادية الآمنة عندما تكون USE_SAFE_KITS = true (أو أثناء التحميل)
-        Box(
-            modifier = modifier
-                .clip(CircleShape)
-                .background(FplDarkBg)
-                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = teamShort.take(3),
-                color = FplCyan,
-                fontSize = 7.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
+    SubcomposeAsyncImage(
+        model = request,
+        contentDescription = teamShort,
+        contentScale = ContentScale.Fit,
+        modifier = modifier,
+        loading = { SafeTeamBadge(teamShort, Modifier.fillMaxSize()) },
+        error = { SafeTeamBadge(teamShort, Modifier.fillMaxSize()) }
+    )
 }

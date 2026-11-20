@@ -38,8 +38,11 @@ import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
+import com.example.fawrikapl.core.model.LeagueStandingsResponse
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.StandingResultRawDto
+import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
@@ -48,13 +51,18 @@ import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import retrofit2.HttpException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 data class FplMonthPhase(val phaseId: Int, val nameAr: String)
 
@@ -108,24 +116,34 @@ fun LeaguesScreen(
     var isLoadingStandings by remember { mutableStateOf(false) }
     var standingsError by remember { mutableStateOf<String?>(null) }
 
+    var standingsComplete by remember { mutableStateOf(true) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+
     var sortMode by remember { mutableStateOf(LeagueSortMode.OVERALL) }
     var selectedMonth by remember { mutableStateOf(getCurrentDefaultMonthPhase()) }
 
     fun loadLeagueData(leagueId: Int, mode: LeagueSortMode, monthPhase: FplMonthPhase) {
-        scope.launch {
+        loadJob?.cancel() // نلغي أي تحميل قديم عشان ما يكتبش فوق الجديد
+        loadJob = scope.launch {
             isLoadingStandings = true
             standingsError = null
             try {
                 val phaseToFetch = if (mode == LeagueSortMode.MONTHLY) monthPhase.phaseId else 1
                 val result = fetchLeagueStandingsByPhase(leagueId, phaseToFetch)
-                rawStandings = result
-                isLoadingStandings = false
+                if (result.entries.isEmpty() && !result.isComplete) {
+                    standingsError = "تعذر تحميل ترتيب الدوري."
+                } else {
+                    rawStandings = result.entries
+                    standingsComplete = result.isComplete
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                e.printStackTrace()
-                isLoadingStandings = false
+                android.util.Log.e("Leagues", "standings failed", e)
                 standingsError = "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName})."
+            } finally {
+                // لو اتلغينا بطلب أحدث، هو اللي بيتحكم في الـ loading
+                if (isActive) isLoadingStandings = false
             }
         }
     }
@@ -237,14 +255,16 @@ fun LeaguesScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val subTitle = when (sortMode) {
+                        val subTitle = if (!standingsComplete) {
+                            "⚠ Partial list: some pages failed to load"
+                        } else when (sortMode) {
                             LeagueSortMode.OVERALL -> if (currentLeague.entryRank > 0) "Overall rank: #${currentLeague.entryRank}" else "الترتيب العام للموسم"
                             LeagueSortMode.WEEKLY -> "Sort by points for the current rank"
                             LeagueSortMode.MONTHLY -> "Rank for ${selectedMonth.nameAr}"
                         }
                         Text(
                             text = subTitle,
-                            color = FplGreen,
+                            color = if (standingsComplete) FplGreen else FplPink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -734,71 +754,70 @@ fun StandingRowItem(
     }
 }
 
+
+
+private data class StandingsLoadResult(
+    val entries: List<LeagueStandingEntryDto>,
+    /** false لو صفحة فشلت أو الليج أكبر من maxPages: يعني ممكن الأول الحقيقي مش في القايمة */
+    val isComplete: Boolean
+)
+
+private fun StandingResultRawDto.toEntryDto() = LeagueStandingEntryDto(
+    id = id.toInt(),
+    entryId = entry.toInt(),
+    playerName = playerName.orEmpty(),
+    teamName = teamName.orEmpty(),
+    rank = rank,
+    lastRank = lastRank,
+    eventPoints = eventPoints,
+    totalPoints = total
+)
+
+private suspend fun fetchStandingsPage(
+    leagueId: Int,
+    page: Int,
+    phaseId: Int,
+    attempts: Int = 3
+): LeagueStandingsResponse? {
+    repeat(attempts) { attempt ->
+        try {
+            return RetrofitClient.api.getLeagueStandings(leagueId, page, phaseId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            android.util.Log.w("Leagues", "page $page HTTP ${e.code()}", e)
+            // أخطاء العميل (زي 404) مفيش فايدة من إعادتها، ما عدا 429 (ضغط على السيرفر)
+            if (e.code() in 400..499 && e.code() != 429) return null
+        } catch (e: Exception) {
+            android.util.Log.w("Leagues", "page $page attempt ${attempt + 1} failed", e)
+        }
+        if (attempt < attempts - 1) delay((500L * (attempt + 1)).milliseconds)
+    }
+    return null
+}
+
 private suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int,
     maxPages: Int = 100
-): List<LeagueStandingEntryDto> =
-    withContext(Dispatchers.IO) {
-        val list = mutableListOf<LeagueStandingEntryDto>()
-        var currentPage = 1
-        var hasNext = true
+): StandingsLoadResult {
+    val list = ArrayList<LeagueStandingEntryDto>()
+    var page = 1
+    var hasNext = true
+    var failed = false
 
-        while (hasNext && currentPage <= maxPages) {
-            try {
-                val phaseParam = if (phaseId > 1) "&phase=$phaseId" else ""
-                val url = URL("https://fantasy.premierleague.com/api/leagues-classic/$leagueId/standings/?page_standings=$currentPage$phaseParam")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 7_000
-                    readTimeout = 7_000
-                    setRequestProperty("User-Agent", "Mozilla/5.0")
-                }
-
-                val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                val root = JSONObject(jsonText)
-
-                val standingsObj = root.optJSONObject("standings")
-                val newEntriesObj = root.optJSONObject("new_entries")
-
-                val resultsArr = standingsObj?.optJSONArray("results") ?: newEntriesObj?.optJSONArray("results")
-
-                hasNext = standingsObj?.optBoolean("has_next", false) ?: false
-
-                if (resultsArr != null) {
-                    for (i in 0 until resultsArr.length()) {
-                        val item = resultsArr.getJSONObject(i)
-                        val entryId = item.optInt("entry", 0)
-                        val id = item.optInt("id", entryId.takeIf { it > 0 } ?: (list.size + i))
-                        val firstName = item.optString("player_first_name", "")
-                        val lastName = item.optString("player_last_name", "")
-                        val combinedName = "$firstName $lastName".trim()
-                        val playerName = item.optString("player_name", "").ifEmpty { combinedName }
-                        val teamName = item.optString("entry_name", "Team")
-                        val rank = item.optInt("rank", list.size + 1).let { if (it > 0) it else list.size + 1 }
-                        val lastRank = item.optInt("last_rank", 0)
-                        val eventTotal = item.optInt("event_total", 0)
-                        val total = item.optInt("total", 0)
-
-                        list.add(
-                            LeagueStandingEntryDto(
-                                id = id,
-                                entryId = entryId,
-                                playerName = playerName,
-                                teamName = teamName,
-                                rank = rank,
-                                lastRank = lastRank,
-                                eventPoints = eventTotal,
-                                totalPoints = total
-                            )
-                        )
-                    }
-                }
-                currentPage++
-            } catch (e: Exception) {
-                e.printStackTrace()
-                hasNext = false
-            }
+    while (hasNext && page <= maxPages) {
+        val response = fetchStandingsPage(leagueId, page, phaseId)
+        if (response == null) {
+            failed = true
+            break
         }
-        list
+        val results = response.standings?.results ?: response.newEntries?.results
+        if (results == null) break
+
+        results.mapTo(list) { it.toEntryDto() }
+        hasNext = response.standings?.hasNext ?: false
+        page++
     }
+    return StandingsLoadResult(entries = list, isComplete = !failed && !hasNext)
+}

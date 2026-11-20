@@ -56,7 +56,9 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.network.RetrofitClient
+import com.example.fawrikapl.core.network.safeApiCall
 import com.example.fawrikapl.features.home.FootballPitchView
 import com.example.fawrikapl.features.home.buildSquadForMode
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -142,69 +144,29 @@ fun ManagerSquadBottomSheet(
         }
 
         coroutineScope {
-            val infoDeferred = async(Dispatchers.IO) {
-                try {
-                    val url = URL("https://fantasy.premierleague.com/api/entry/$managerId/")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 6_000
-                        readTimeout = 6_000
-                        setRequestProperty("User-Agent", "Mozilla/5.0")
-                    }
-                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val tName = json.optString("name", "Team #$managerId")
-                    val fName = json.optString("player_first_name", "")
-                    val lName = json.optString("player_last_name", "")
-                    val pName = "$fName $lName".trim().ifEmpty { "Manager" }
-                    Pair(tName, pName)
-                } catch (e: Exception) {
-                    null
-                }
+            val infoDeferred = async {
+                safeApiCall("entry $managerId") { RetrofitClient.api.getManagerEntry(managerId) }
             }
-
-            val picksDeferred = async(Dispatchers.IO) {
-                try {
-                    RetrofitClient.api.getManagerPicks(managerId, currentGwId)
-                } catch (e: Exception) {
-                    null
-                }
+            val picksDeferred = async {
+                safeApiCall("picks $managerId") { RetrofitClient.api.getManagerPicks(managerId, currentGwId) }
             }
-
-            val myPicksDeferred = async(Dispatchers.IO) {
+            val myPicksDeferred = async {
                 if (mySavedId != null && mySavedId != managerId) {
-                    try {
-                        RetrofitClient.api.getManagerPicks(mySavedId, currentGwId).picks?.map { raw ->
-                            PickDto(
-                                playerId = raw.element,
-                                pitchPosition = raw.position,
-                                multiplier = raw.multiplier,
-                                isCaptain = raw.isCaptain,
-                                isViceCaptain = raw.isViceCaptain
-                            )
-                        } ?: emptyList()
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
+                    safeApiCall("my picks") { RetrofitClient.api.getManagerPicks(mySavedId, currentGwId) }
+                        ?.picks?.map { it.toPickDto() }.orEmpty()
                 } else {
                     emptyList()
                 }
             }
 
-            infoDeferred.await()?.let { (tName, pName) ->
-                entryName = tName
-                playerName = pName
+            infoDeferred.await()?.let { entry ->
+                entryName = entry.teamName ?: "Team #$managerId"
+                playerName = "${entry.firstName.orEmpty()} ${entry.lastName.orEmpty()}"
+                    .trim().ifEmpty { "Manager" }
             }
 
             val picksResponse = picksDeferred.await()
-            managerPicks = picksResponse?.picks?.map { raw ->
-                PickDto(
-                    playerId = raw.element,
-                    pitchPosition = raw.position,
-                    multiplier = raw.multiplier,
-                    isCaptain = raw.isCaptain,
-                    isViceCaptain = raw.isViceCaptain
-                )
-            } ?: emptyList()
+            managerPicks = picksResponse?.picks?.map { it.toPickDto() }.orEmpty()
             activeChip = picksResponse?.activeChip
             myPicks = myPicksDeferred.await()
         }

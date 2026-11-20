@@ -26,6 +26,9 @@ data class FixtureDto(
     val stats: List<FixtureStatGroupDto>? = emptyList()
 )
 
+val FixtureDto.isFinished: Boolean
+    get() = finished || finishedProvisional
+
 data class FixtureStatGroupDto(
     @SerializedName("identifier") val identifier: String = "",
     @SerializedName("h") val home: List<FixtureStatEntryDto>? = emptyList(),
@@ -92,7 +95,8 @@ data class LeagueStandingsResponse(
 )
 
 data class StandingsPageWrapper(
-    val results: List<StandingResultRawDto>?
+    val results: List<StandingResultRawDto>?,
+    @SerializedName("has_next") val hasNext: Boolean = false
 )
 
 data class StandingResultRawDto(

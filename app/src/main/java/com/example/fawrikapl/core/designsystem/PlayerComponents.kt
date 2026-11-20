@@ -57,14 +57,13 @@ import coil.compose.AsyncImage
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.ui.theme.FplCyan
-import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 
-const val USE_SAFE_KITS = false
+const val USE_SAFE_MODE = false
 
 internal enum class KitPattern {
     SOLID,
@@ -249,7 +248,7 @@ fun TeamKitIcon(
     isGoalkeeper: Boolean,
     modifier: Modifier = Modifier
 ) {
-    if (USE_SAFE_KITS) {
+    if (USE_SAFE_MODE) {
         SafeVectorKitIcon(
             teamCode = teamCode,
             teamShort = teamShort,

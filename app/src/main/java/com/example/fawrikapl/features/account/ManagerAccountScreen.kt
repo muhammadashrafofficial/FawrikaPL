@@ -278,7 +278,7 @@ fun ManagerAccountScreen(
                                 } else {
                                     Text(
                                         text = strings.saveTeam,
-                                        color = FplText,
+                                        color = FplPurple,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
                                     )
@@ -319,13 +319,14 @@ fun ManagerAccountScreen(
             }
         }
 
+        // ─── بطاقة اختيار اللغة (مُصححة للوضع النهاري والليلي) ───
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(FplSurface)
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                    .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -340,13 +341,13 @@ fun ManagerAccountScreen(
                     Column {
                         Text(
                             text = strings.appLanguage,
-                            color = Color.White,
+                            color = FplText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = strings.appLanguageSubtitle,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
                     }
@@ -364,11 +365,11 @@ fun ManagerAccountScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (isSelected) FplGreen.copy(alpha = 0.2f)
-                                    else Color.White.copy(alpha = 0.05f)
+                                    else FplText.copy(alpha = 0.05f)
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = if (isSelected) FplGreen else Color.White.copy(alpha = 0.12f),
+                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.12f),
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .clickable { onLanguageSelected(lang) }
@@ -377,7 +378,7 @@ fun ManagerAccountScreen(
                         ) {
                             Text(
                                 text = lang.displayName,
-                                color = if (isSelected) FplGreen else Color.White.copy(alpha = 0.75f),
+                                color = if (isSelected) FplGreen else FplText.copy(alpha = 0.75f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -387,6 +388,7 @@ fun ManagerAccountScreen(
             }
         }
 
+        // ─── إشعارات فريقي ───
         if (managerInfo != null) {
             item {
                 Row(
@@ -425,7 +427,11 @@ fun ManagerAccountScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = if (myTeamNotificationsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
+                                text = if (myTeamNotificationsEnabled) {
+                                    "My Team Alerts: ON"
+                                } else {
+                                    "My Team Alerts: OFF"
+                                },
                                 color = if (myTeamNotificationsEnabled) FplGreen else FplText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -445,6 +451,7 @@ fun ManagerAccountScreen(
             }
         }
 
+        // ─── تنبيه تغير الأسعار (مُصحح لون الأيقونة والوصف) ───
         item {
             Row(
                 modifier = Modifier
@@ -463,8 +470,8 @@ fun ManagerAccountScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.MonetizationOn,
-                    contentDescription = "Deadline Alert",
-                    tint = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.7f),
+                    contentDescription = "Price Alert",
+                    tint = if (priceAlertsEnabled) FplCyan else FplText.copy(alpha = 0.7f),
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -488,6 +495,7 @@ fun ManagerAccountScreen(
             }
         }
 
+        // ─── تنبيه الديدلاين (مُصحح نص الإيقاف وحدود الوضع النهاري) ───
         item {
             Row(
                 modifier = Modifier
@@ -496,7 +504,7 @@ fun ManagerAccountScreen(
                     .background(if (deadlineAlertsEnabled) FplOrange.copy(alpha = 0.15f) else FplSurface)
                     .border(
                         width = 1.dp,
-                        color = if (deadlineAlertsEnabled) FplOrange else Color.White.copy(alpha = 0.15f),
+                        color = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(16.dp)
                     )
                     .clickable { onToggleDeadlineAlerts() }
@@ -517,7 +525,7 @@ fun ManagerAccountScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.priceAlertsReminderOff,
+                            text = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
                             color = if (deadlineAlertsEnabled) FplOrange else FplText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold

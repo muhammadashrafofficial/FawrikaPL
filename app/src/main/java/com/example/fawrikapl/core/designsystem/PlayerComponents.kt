@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -34,7 +35,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,8 +57,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.PlayerHistoryRawDto
+import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
+import com.example.fawrikapl.core.network.FplNativeNetwork.fetchPlayerRecentHistory
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
@@ -374,24 +381,27 @@ fun PlayerListItem(
 fun PlayerDetailDialog(
     player: PlayerDto,
     teamName: String,
-    teamsMap: Map<Int, com.example.fawrikapl.core.model.TeamDto> = emptyMap(),
+    teamsMap: Map<Int, TeamDto> = emptyMap(),
     isFavorite: Boolean,
+    onRemoveFromBoard: (() -> Unit)? = null,
     isNotificationEnabled: Boolean = false,
     upcomingFixtures: List<UpcomingFixtureUi> = emptyList(),
-    boards: List<com.example.fawrikapl.core.model.PlayerBoardDto> = emptyList(),
+    boards: List<PlayerBoardDto> = emptyList(),
     onTogglePlayerInBoard: (String, Int) -> Unit = { _, _ -> },
     onToggleFavorite: () -> Unit,
     onToggleNotification: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    var recentHistory by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<List<com.example.fawrikapl.core.model.PlayerHistoryRawDto>>(emptyList())
-    }
-    var isLoadingHistory by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    var showRemoveConfirmDialog by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(player.id) {
+    var recentHistory by remember {
+        mutableStateOf<List<PlayerHistoryRawDto>>(emptyList())
+    }
+    var isLoadingHistory by remember { mutableStateOf(true) }
+
+    LaunchedEffect(player.id) {
         isLoadingHistory = true
-        recentHistory = com.example.fawrikapl.core.network.FplNativeNetwork.fetchPlayerRecentHistory(player.id)
+        recentHistory = fetchPlayerRecentHistory(player.id)
         isLoadingHistory = false
     }
 
@@ -583,12 +593,76 @@ fun PlayerDetailDialog(
                 }
             }
         },
+        dismissButton = {
+            if (onRemoveFromBoard != null) {
+                TextButton(onClick = { showRemoveConfirmDialog = true }) {
+                    Text(
+                        text = "Remove",
+                        color = FplPink,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FplGreen, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Close",
+                    color = FplGreen,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     )
+
+    if (showRemoveConfirmDialog && onRemoveFromBoard != null) {
+        AlertDialog(
+            onDismissRequest = { showRemoveConfirmDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Remove Player?",
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to remove ${player.name} from this board?",
+                    color = FplText.copy(alpha = 0.8f),
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRemoveConfirmDialog = false
+                        onRemoveFromBoard()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FplPink)
+                ) {
+                    Text(
+                        text = "Remove",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveConfirmDialog = false }) {
+                    Text(
+                        text = "Cancel",
+                        color = FplText.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable

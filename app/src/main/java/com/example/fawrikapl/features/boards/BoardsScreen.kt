@@ -1,6 +1,5 @@
 package com.example.fawrikapl.features.boards
 
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +58,7 @@ import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.PlayerListItem
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -81,7 +80,7 @@ fun BoardsScreen(
     onCreateBoard: (String) -> Unit,
     onDeleteBoard: (String) -> Unit,
     onTogglePlayerInBoard: (String, Int) -> Unit,
-    onPlayerClick: (PlayerDto) -> Unit
+    onPlayerClick: (PlayerDto, String?) -> Unit
 ) {
     val playersById = remember(players) { players.associateBy { it.id } }
     var selectedBoardId by remember { mutableStateOf<String?>(null) }
@@ -106,7 +105,6 @@ fun BoardsScreen(
                 selectedBoardId = null
             },
             onOpenAddPlayers = { showAddPlayersModal = true },
-            onRemovePlayer = { playerId -> onTogglePlayerInBoard(activeBoard.id, playerId) },
             onToggleFav = onToggleFav,
             onPlayerClick = onPlayerClick
         )
@@ -123,7 +121,7 @@ fun BoardsScreen(
         return
     }
 
-    // الشاشة الرئيسية للمجموعات (مطابقة للصورة)
+    // الشاشة الرئيسية للمجموعات
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -168,7 +166,7 @@ fun BoardsScreen(
                 )
             }
 
-            // بطاقة (+ New) ذات الإطار المتقطع مثل الصورة تماماً
+            // بطاقة (+ New) ذات الإطار المتقطع
             item {
                 NewBoardDashedCard(onClick = {
                     newBoardName = ""
@@ -236,7 +234,6 @@ private fun BoardGridCard(
             .fillMaxWidth()
             .clickable { onClick() }
     ) {
-        // المربع الكبير للحافظة
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,7 +247,6 @@ private fun BoardGridCard(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // الصف الأول (مربعان)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -268,7 +264,6 @@ private fun BoardGridCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                // الصف الثاني (مربعان)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -329,7 +324,6 @@ private fun MiniPlayerSlot(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.padding(4.dp)
             ) {
-                // عرض صورة تيشيرت النادي بدلاً من المربع الملون
                 TeamKitIcon(
                     teamCode = team?.code,
                     teamShort = teamShort,
@@ -348,7 +342,6 @@ private fun MiniPlayerSlot(
                 )
             }
         } else {
-            // خانة فارغة أنيقة إذا كان عدد اللاعبين أقل من 4
             Box(
                 modifier = Modifier
                     .size(8.dp)
@@ -358,6 +351,7 @@ private fun MiniPlayerSlot(
         }
     }
 }
+
 @Composable
 private fun NewBoardDashedCard(onClick: () -> Unit) {
     Column(
@@ -375,7 +369,6 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
                 .padding(14.dp),
             contentAlignment = Alignment.Center
         ) {
-            // رسم الإطار المتقطع الداخلي كما في الصورة
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val stroke = Stroke(
                     width = 3.dp.toPx(),
@@ -421,9 +414,8 @@ private fun BoardDetailView(
     onBack: () -> Unit,
     onDeleteBoard: () -> Unit,
     onOpenAddPlayers: () -> Unit,
-    onRemovePlayer: (Int) -> Unit,
+    onPlayerClick: (PlayerDto, String?) -> Unit,
     onToggleFav: (Int) -> Unit,
-    onPlayerClick: (PlayerDto) -> Unit
 ) {
     val boardPlayers = board.playerIds.mapNotNull { playersById[it] }
 
@@ -475,7 +467,7 @@ private fun BoardDetailView(
                 }
 
                 // إخفاء زر الحذف إذا كانت هذه هي مجموعة المفضلة الأساسية
-                if (board.id != "board_favorites") {
+                if (board.id != FAVORITES_BOARD_ID) {
                     IconButton(
                         onClick = onDeleteBoard,
                         modifier = Modifier
@@ -485,7 +477,8 @@ private fun BoardDetailView(
                         Icon(Icons.Default.Delete, contentDescription = "Delete Board", tint = FplPink)
                     }
                 }
-            }        }
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -506,8 +499,8 @@ private fun BoardDetailView(
                     PlayerListItem(
                         player = player,
                         teamName = team?.name ?: "PL",
-                        teamCode = team?.code, // <-- تمرير كود الفريق لعرض التيشيرت
-                        onClick = { onPlayerClick(player) }
+                        teamCode = team?.code,
+                        onClick = { onPlayerClick(player, board.id) }
                     )
                 }
             }
@@ -575,7 +568,6 @@ private fun AddPlayersToBoardDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                // صورة تيشيرت النادي بجانب اسم اللاعب
                                 TeamKitIcon(
                                     teamCode = team?.code,
                                     teamShort = team?.shortName ?: "PL",

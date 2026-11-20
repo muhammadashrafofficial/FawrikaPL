@@ -89,6 +89,7 @@ import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.AppLanguageManager
 import com.example.fawrikapl.core.localization.ProvideAppLocalization
+import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
 import com.example.fawrikapl.core.notification.NotificationCoordinator
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplPink
@@ -187,6 +188,7 @@ class MainActivity : ComponentActivity() {
         // --- Navigation & UI State ---
         var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
         var selectedPlayerForSheet by remember { mutableStateOf<PlayerDto?>(null) }
+        var selectedPlayerBoardId by remember { mutableStateOf<String?>(null) }
         var selectedExternalManagerId by remember { mutableStateOf<Int?>(null) }
 
         // --- User (Manager) State ---
@@ -201,9 +203,6 @@ class MainActivity : ComponentActivity() {
         }
         var managerInfo by remember { mutableStateOf<ManagerDto?>(null) }
         var managerPicks by remember { mutableStateOf<List<PickDto>>(emptyList()) }
-        var selectedSquadMode by remember {
-            mutableStateOf(if (savedManagerId != null) SquadDisplayMode.MY_TEAM else SquadDisplayMode.DREAM_TEAM)
-        }
         var isManagerLoading by remember { mutableStateOf(false) }
         var managerError by remember { mutableStateOf<String?>(null) }
 
@@ -470,9 +469,6 @@ class MainActivity : ComponentActivity() {
                             managerInfo = mgr
                             managerPicks = picks
                             cacheMyTeamIds(context, storedId, freshGw?.id ?: 1, picks)
-                            if (picks.isNotEmpty()) {
-                                selectedSquadMode = SquadDisplayMode.MY_TEAM
-                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -509,7 +505,7 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 isRefreshing = true
                 try {
-                    FixturesRepository.invalidate()   // ⟵ سطر جديد: الـ pull-to-refresh يجيب بيانات طازجة
+                    FixturesRepository.invalidate()
                     val (p, t, gw) = repository.refreshBootstrapFromNetwork()
                     players = p
                     teamsMap = t
@@ -523,6 +519,7 @@ class MainActivity : ComponentActivity() {
                             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
                             managerInfo = mgr
                             managerPicks = picks
+                            cacheMyTeamIds(context, id, gwId, picks)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -557,9 +554,6 @@ class MainActivity : ComponentActivity() {
                     managerPicks = picks
                     cacheMyTeamIds(context, id, currentGw?.id ?: 1, picks)
                     isManagerLoading = false
-                    if (picks.isNotEmpty()) {
-                        selectedSquadMode = SquadDisplayMode.MY_TEAM
-                    }
                     if (navigateHomeOnSuccess) {
                         currentTab = NavTab.HOME
                     }
@@ -579,7 +573,6 @@ class MainActivity : ComponentActivity() {
             managerInfo = null
             managerPicks = emptyList()
             managerError = null
-            selectedSquadMode = SquadDisplayMode.DREAM_TEAM
         }
 
         LaunchedEffect(Unit) {
@@ -650,12 +643,15 @@ class MainActivity : ComponentActivity() {
                                             selectedExternalManagerId = clickedManagerId
                                         }
                                     },
-                                    onPlayerClick = { selectedPlayerForSheet = it }
+                                    onPlayerClick = {
+                                        selectedPlayerBoardId = null
+                                        selectedPlayerForSheet = it
+                                    }
                                 )
 
                                 NavTab.BOARDS -> {
                                     val favoritesBoard = PlayerBoardDto(
-                                        id = "board_favorites",
+                                        id = FAVORITES_BOARD_ID,
                                         name = "Favorite Players \u2764\uFE0F",
                                         playerIds = favoriteIds.toList()
                                     )
@@ -669,18 +665,21 @@ class MainActivity : ComponentActivity() {
                                         onToggleFav = { toggleFav(it) },
                                         onCreateBoard = { createBoard(it) },
                                         onDeleteBoard = { boardId ->
-                                            if (boardId != "board_favorites") {
+                                            if (boardId != FAVORITES_BOARD_ID) {
                                                 deleteBoard(boardId)
                                             }
                                         },
                                         onTogglePlayerInBoard = { boardId, playerId ->
-                                            if (boardId == "board_favorites") {
+                                            if (boardId == FAVORITES_BOARD_ID) {
                                                 toggleFav(playerId)
                                             } else {
                                                 togglePlayerInBoard(boardId, playerId)
                                             }
                                         },
-                                        onPlayerClick = { selectedPlayerForSheet = it }
+                                        onPlayerClick = { clickedPlayer, bId ->
+                                            selectedPlayerForSheet = clickedPlayer
+                                            selectedPlayerBoardId = bId
+                                        }
                                     )
                                 }
 
@@ -691,6 +690,7 @@ class MainActivity : ComponentActivity() {
                                     teamStatuses = teamStatuses,
                                     upcomingFixtures = allUpcomingFixtures,
                                     onPlayerDetailsClick = { clickedPlayer ->
+                                        selectedPlayerBoardId = null
                                         selectedPlayerForSheet = clickedPlayer
                                     }
                                 )
@@ -699,7 +699,10 @@ class MainActivity : ComponentActivity() {
                                     MarketScreen(
                                         players = players,
                                         teamsMap = teamsMap,
-                                        onPlayerClick = { selectedPlayerForSheet = it }
+                                        onPlayerClick = {
+                                            selectedPlayerBoardId = null
+                                            selectedPlayerForSheet = it
+                                        }
                                     )
                                 }
 
@@ -731,22 +734,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 }
-
-                                else -> HomeScreen(
-                                    players = players,
-                                    teamsMap = teamsMap,
-                                    teamStatuses = teamStatuses,
-                                    currentGw = currentGw,
-                                    managerInfo = managerInfo,
-                                    showSquadsPage = showHomeSquadsPage,
-                                    onShowSquadsPageChange = { showHomeSquadsPage = it },
-                                    managerPicks = managerPicks,
-                                    activeMode = activeMode,
-                                    onSelectMode = { activeMode = it },
-                                    onGoToAccount = { currentTab = NavTab.LOGIN },
-                                    onSearchClick = { currentTab = NavTab.MARKET },
-                                    onPlayerClick = { selectedPlayerForSheet = it }
-                                )
                             }
                         }
                     }
@@ -768,28 +755,40 @@ class MainActivity : ComponentActivity() {
             )
 
             selectedPlayerForSheet?.let { player ->
-                val teamUpcoming = remember(player.teamId, allUpcomingFixtures, teamsMap) {
-                    FplNativeNetwork.getNextFixturesForTeam(
-                        player.teamId,
-                        allUpcomingFixtures,
-                        teamsMap
-                    )
+                val team = teamsMap[player.teamId]
+                val upcomingFixs = remember(player.teamId, allUpcomingFixtures) {
+                    FplNativeNetwork.getNextFixturesForTeam(player.teamId, allUpcomingFixtures, teamsMap)
                 }
+                val isFav = favoriteIds.contains(player.id)
+                val isNotifOn = watchedPlayerIds.contains(player.id)
+                val activeBoardId = selectedPlayerBoardId
 
                 PlayerDetailDialog(
                     player = player,
-                    teamName = teamsMap[player.teamId]?.name ?: "",
+                    teamName = team?.name ?: "PL",
                     teamsMap = teamsMap,
-                    isFavorite = favoriteIds.contains(player.id),
-                    isNotificationEnabled = watchedPlayerIds.contains(player.id),
-                    upcomingFixtures = teamUpcoming,
+                    isFavorite = isFav,
+                    isNotificationEnabled = isNotifOn,
+                    upcomingFixtures = upcomingFixs,
                     boards = playerBoards,
-                    onTogglePlayerInBoard = { boardId, playerId ->
-                        togglePlayerInBoard(boardId, playerId)
-                    },
+                    onTogglePlayerInBoard = { boardId, pId -> togglePlayerInBoard(boardId, pId) },
                     onToggleFavorite = { toggleFav(player.id) },
                     onToggleNotification = { toggleWatchPlayer(player) },
-                    onDismiss = { selectedPlayerForSheet = null }
+                    onRemoveFromBoard = if (activeBoardId != null) {
+                        {
+                            if (activeBoardId == FAVORITES_BOARD_ID) {
+                                toggleFav(player.id)
+                            } else {
+                                togglePlayerInBoard(activeBoardId, player.id)
+                            }
+                            selectedPlayerForSheet = null
+                            selectedPlayerBoardId = null
+                        }
+                    } else null,
+                    onDismiss = {
+                        selectedPlayerForSheet = null
+                        selectedPlayerBoardId = null
+                    }
                 )
             }
 
@@ -802,8 +801,9 @@ class MainActivity : ComponentActivity() {
                     playersById = playersById,
                     teamStatuses = teamStatuses,
                     onDismiss = { selectedExternalManagerId = null },
-                    onPlayerClick = { player ->
-                        selectedPlayerForSheet = player
+                    onPlayerClick = {
+                        selectedPlayerBoardId = null
+                        selectedPlayerForSheet = it
                     }
                 )
             }

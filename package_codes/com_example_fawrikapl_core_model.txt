@@ -189,6 +189,21 @@ data class StandingsPageWrapper(
     @SerializedName("has_next") val hasNext: Boolean = false
 )
 
+data class EventLiveResponse(
+    val elements: List<LiveElementDto>? = emptyList()
+)
+
+data class LiveElementDto(
+    val id: Int,
+    val stats: LiveElementStatsDto?
+)
+
+data class LiveElementStatsDto(
+    val minutes: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    val bonus: Int = 0
+)
+
 data class StandingResultRawDto(
     val id: Long = 0,
     val entry: Long = 0,
@@ -265,6 +280,8 @@ package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
 
+const val FAVORITES_BOARD_ID = "board_favorites"
+
 data class PlayerDto(
     val id: Int,
     @SerializedName("web_name") val name: String = "",
@@ -286,6 +303,7 @@ data class PlayerDto(
     @SerializedName("transfers_out_event") val transfersOutEvent: Int = 0,
     @SerializedName("cost_change_event") val priceChangeEvent: Int = 0,
     @SerializedName("team_code") val teamCode: Int = 0,
+    val gwMinutes: Int = 0,
     val status: String = "a",
     val news: String = ""
 ) {

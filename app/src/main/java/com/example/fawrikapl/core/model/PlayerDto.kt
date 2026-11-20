@@ -2,6 +2,8 @@ package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
 
+const val FAVORITES_BOARD_ID = "board_favorites"
+
 data class PlayerDto(
     val id: Int,
     @SerializedName("web_name") val name: String = "",

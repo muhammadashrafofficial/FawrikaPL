@@ -175,7 +175,36 @@ class FplRepository(private val context: Context) {
                     }
             }
 
-            val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
+            // جلب الدقائق والنقاط الحية للجولة الحالية
+            val liveStatsMap = if (currentGw != null && currentGw.id > 0) {
+                try {
+                    RetrofitClient.api.getEventLive(currentGw.id)
+                        .elements
+                        ?.associate { it.id to it.stats }
+                        ?: emptyMap()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+            } else {
+                emptyMap()
+            }
+
+            val sortedPlayers = response.elements
+                .map { player ->
+                    val live = liveStatsMap[player.id]
+                    if (live != null) {
+                        player.copy(
+                            gwMinutes = live.minutes,
+                            gwPoints = live.totalPoints,
+                            bonus = live.bonus
+                        )
+                    } else {
+                        player
+                    }
+                }
+                .sortedByDescending { it.totalPoints }
 
             try {
                 val slim = SlimBootstrapCache(
@@ -183,7 +212,6 @@ class FplRepository(private val context: Context) {
                     teams = response.teams,
                     currentGw = currentGw
                 )
-                // كتابة آمنة: ملف مؤقت ثم rename حتى لا يقرأ التطبيق ملفاً نصف مكتوب
                 val tmpFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
                 tmpFile.bufferedWriter().use { writer ->
                     gson.toJson(slim, writer)
@@ -198,12 +226,10 @@ class FplRepository(private val context: Context) {
                 android.util.Log.e("FplRepository", "cache write failed", e)
             }
 
-
-             val result = Triple(sortedPlayers, teamsMap, currentGw)
+            val result = Triple(sortedPlayers, teamsMap, currentGw)
             inMemoryCache = result
             result
-        }
-}
+        }}
 
 fun cacheMyTeamIds(context: Context, managerId: Int, gwId: Int, picks: List<PickDto>) {
     if (picks.isEmpty()) return

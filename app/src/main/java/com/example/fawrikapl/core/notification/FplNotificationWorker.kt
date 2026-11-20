@@ -20,6 +20,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.fawrikapl.R
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.network.RetrofitClient
@@ -81,8 +82,10 @@ class FplNotificationWorker(
 
             val hasLiveMatch = if (cachedGwId != null && cachedGwId > 0) {
                 try {
-                    val fixtures = RetrofitClient.api.getFixtures(cachedGwId)
+                    val fixtures = FixturesRepository.getGameweek(cachedGwId)
                     fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     false
                 }

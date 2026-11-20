@@ -83,8 +83,26 @@ val StringsAr = AppStrings(
     appLanguage = "لغة التطبيق",
     appLanguageSubtitle = "التبديل بين العربية والإنجليزية",
     deadlineReminderOn = "تنبيه الديدلاين: مُفعّل ⏰",
+    priceAlertsReminderOn = "تنبيه الأسعار: مُفعّل 💰",
     deadlineReminderOff = "تفعيل تنبيه ديدلاين الجولة",
-    deadlineReminderDesc = "تنبيه ذكي قبل إغلاق الجولة بساعة حتى لا تنسى الانتقالات أو اختيار الكابتن.",
+    priceAlertsReminderOff = "تفعيل تنبيه الأسعار ",
     priceAlertsTitle = "تنبيهات تغيّر الأسعار",
-    myTeamAlertsTitle = "تنبيهات لاعبي فريقي"
+    myTeamAlertsTitle = "تنبيهات لاعبي فريقي",
+    themeState = "🎨 مظهر التطبيق",
+    chooseTheme = "اختر مظهر التطبيق",
+    fdrTitle = "FDR الوان",
+    fdrSubtitle = "لوحة تقييم صعوبة التثبيت. كما يعرض خيار «عمى الألوان» رقم الصعوبة داخل خلايا FDR.",
+    stateOfAccount = "الحساب الحالي",
+    stateOfID = "كود المدير",
+    autoSaveState = "كود محفوط تلقائيا",
+    changeID = "تغير الكود",
+    linkState = "الغاء الربط",
+    autoSaveID = "احفظ الكود تلقائيا",
+    saveTeam = "احفظ الفريق",
+    displayMyTeam = "اعرض فريقي",
+    totalPointWord = "النقاط الكلى",
+    gwPointWord = "نقاط الجولة",
+    overallRankWord = "الترتيب الكلى",
+
+
 )

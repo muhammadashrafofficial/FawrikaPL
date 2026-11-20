@@ -83,8 +83,27 @@ val StringsEn = AppStrings(
     appLanguage = "App Language",
     appLanguageSubtitle = "Switch between English and Arabic",
     deadlineReminderOn = "Deadline Reminder: ON ⏰",
+    priceAlertsReminderOn = "Price Alerts: ON 💰",
     deadlineReminderOff = "Enable GW Deadline Reminder",
-    deadlineReminderDesc = "Smart alert 1 hour before each Gameweek deadline so you never miss transfers or captain picks.",
+    priceAlertsReminderOff = "Enable Price Change Alerts",
     priceAlertsTitle = "Price Alerts",
-    myTeamAlertsTitle = "My Team Alerts"
+    myTeamAlertsTitle = "My Team Alerts",
+    themeState = "🎨 App Theme",
+    chooseTheme = "Choose the theme",
+    fdrTitle = "FDR Colors",
+    fdrSubtitle = "Palette for fixture difficulty. The color-blind option also shows the difficulty number inside FDR cells.",
+    stateOfAccount = "Current account",
+    stateOfID = "Manager ID",
+    autoSaveState = "Auto save for code",
+    changeID = "Change ID",
+    linkState = "Unlink",
+    autoSaveID = "Auto save ID",
+    saveTeam = "Save team",
+    displayMyTeam = "Display my team",
+    totalPointWord = "Total points",
+    gwPointWord = "GW points",
+    overallRankWord = "Overall rank",
+
+
+
 )

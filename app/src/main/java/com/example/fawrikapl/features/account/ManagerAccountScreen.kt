@@ -126,7 +126,7 @@ fun ManagerAccountScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (savedManagerId != null && !isEditingCode) "Current account" else "Manager ID",
+                            text = if (savedManagerId != null && !isEditingCode) strings.stateOfAccount else strings.stateOfID,
                             color = FplText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
@@ -151,7 +151,7 @@ fun ManagerAccountScreen(
 
                     if (!isEditingCode && savedManagerId != null) {
                         Text(
-                            text = "Auto save for code",
+                            text = strings.autoSaveState,
                             color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -177,7 +177,7 @@ fun ManagerAccountScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Change ID",
+                                    text = strings.changeID,
                                     color = FplPurple,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp
@@ -202,7 +202,7 @@ fun ManagerAccountScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Unlink",
+                                    text = strings.linkState,
                                     color = FplPink,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
@@ -211,7 +211,7 @@ fun ManagerAccountScreen(
                         }
                     } else {
                         Text(
-                            text = "Auto save ID",
+                            text = strings.autoSaveID,
                             color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -277,7 +277,7 @@ fun ManagerAccountScreen(
                                     )
                                 } else {
                                     Text(
-                                        text = "Save team",
+                                        text = strings.saveTeam,
                                         color = FplText,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
@@ -425,7 +425,7 @@ fun ManagerAccountScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = if (myTeamNotificationsEnabled) "My Team Alerts: ON 🔔" else "Enable My Team Live Alerts",
+                                text = if (myTeamNotificationsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
                                 color = if (myTeamNotificationsEnabled) FplGreen else FplText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -471,7 +471,7 @@ fun ManagerAccountScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (priceAlertsEnabled) "Price Alerts: ON 💰" else "Enable Price Change Alerts",
+                        text = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
                         color = if (priceAlertsEnabled) FplCyan else FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -517,7 +517,7 @@ fun ManagerAccountScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (deadlineAlertsEnabled) "Deadline Reminder: ON ⏰" else "Enable GW Deadline Reminder",
+                            text = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.priceAlertsReminderOff,
                             color = if (deadlineAlertsEnabled) FplOrange else FplText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -568,12 +568,12 @@ fun ManagerAccountScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             StatColumn(
-                                label = "Total points",
+                                label = strings.totalPointWord,
                                 value = "${manager.overallPoints}",
                                 highlight = true
                             )
-                            StatColumn(label = "GW points", value = "${manager.eventPoints}")
-                            StatColumn(label = "Overall rank", value = "#${manager.overallRank}")
+                            StatColumn(label = strings.gwPointWord, value = "${manager.eventPoints}")
+                            StatColumn(label = strings.overallRank, value = "#${manager.overallRank}")
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Button(
@@ -593,7 +593,7 @@ fun ManagerAccountScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Display my team", color = FplGreen, fontWeight = FontWeight.Bold)
+                            Text(strings.displayMyTeam, color = FplGreen, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -604,6 +604,7 @@ fun ManagerAccountScreen(
 
 @Composable
 fun ThemeSelectorCard() {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val currentTheme = ThemeState.currentMode
 
@@ -628,13 +629,13 @@ fun ThemeSelectorCard() {
             ) {
                 Column {
                     Text(
-                        text = "🎨 App Theme",
+                        text = strings.themeState,
                         color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "Choose the theme",
+                        text = strings.chooseTheme,
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )
@@ -721,6 +722,8 @@ fun ThemeSelectorCard() {
 
 @Composable
 fun FdrPaletteCard() {
+    val strings = LocalAppStrings.current
+
     val context = LocalContext.current
     val current = FdrPalette.mode
 
@@ -734,13 +737,13 @@ fun FdrPaletteCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "FDR Colors",
+            text = strings.fdrTitle,
             color = FplText,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 15.sp
         )
         Text(
-            text = "Palette for fixture difficulty. The color-blind option also shows the difficulty number inside FDR cells.",
+            text = strings.fdrSubtitle,
             color = FplText.copy(alpha = 0.6f),
             fontSize = 12.sp
         )

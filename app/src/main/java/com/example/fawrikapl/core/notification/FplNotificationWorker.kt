@@ -21,7 +21,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.data.FplRepository
-import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.network.RetrofitClient
 import org.json.JSONObject
@@ -70,8 +69,6 @@ class FplNotificationWorker(
                 .mapNotNull { it.toIntOrNull() }
                 .toSet()
 
-
-
         if (!myTeamAlertsEnabled && !allPricesAlertsEnabled && !deadlineAlertsEnabled &&
             watchedPlayerIds.isEmpty() && favoritePlayerIds.isEmpty()
         ) {
@@ -81,7 +78,6 @@ class FplNotificationWorker(
         return try {
             val repo = FplRepository(appContext)
             val cachedGwId = repo.getCachedBootstrap()?.third?.id
-
 
             val hasLiveMatch = if (cachedGwId != null && cachedGwId > 0) {
                 try {
@@ -94,9 +90,7 @@ class FplNotificationWorker(
                 true
             }
 
-
             val inPriceWindow = isPriceChangeWindowUtc()
-
 
             val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
             val oneHourMs = 60 * 60 * 1000L
@@ -107,25 +101,19 @@ class FplNotificationWorker(
             val isDueForHourlySync =
                 (System.currentTimeMillis() - lastFullSync) >= oneHourMs || needsDeadlineSync
 
-
             if (deadlineAlertsEnabled) {
                 FplNotificationHelper.evaluateAndSendDeadlineAlert(appContext)
                 FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
             }
 
             if (!hasLiveMatch && !inPriceWindow && !isDueForHourlySync) {
-                if (deadlineAlertsEnabled) {
-                    FplNotificationHelper.evaluateAndSendDeadlineAlert(appContext)
-                    FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
-                }
                 return Result.success()
             }
 
             val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
-            prefs.edit().putLong("worker_last_full_sync_ms", System.currentTimeMillis()).apply()
+            prefs.edit { putLong("worker_last_full_sync_ms", System.currentTimeMillis()) }
 
             val currentGwId = freshGw?.id ?: cachedGwId ?: 1
-
 
             NotificationCoordinator.evaluate(
                 context = appContext,
@@ -134,11 +122,9 @@ class FplNotificationWorker(
                 fetchMissingTeamIds = true
             )
 
-
             if (hasLiveMatch || inPriceWindow) {
                 FplNotificationHelper.scheduleNextFastCheck(appContext, delayMinutes = 5)
             }
-
 
             FplNotificationHelper.scheduleDailyPriceWindowCheck(appContext)
 
@@ -148,11 +134,8 @@ class FplNotificationWorker(
         } catch (e: Exception) {
             e.printStackTrace()
             Result.retry()
-        } catch (e: CancellationException) {
-            throw e
         }
     }
-
     private fun isPriceChangeWindowUtc(): Boolean {
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val hour = utcCal.get(Calendar.HOUR_OF_DAY)
@@ -355,7 +338,7 @@ object FplNotificationHelper {
         }
 
         val largeIconBitmap = try {
-            if (USE_SAFE_MODE && player != null) {
+            if (player != null) {
                 NotificationKitBitmapGenerator.getKitBitmap(
                     context = context,
                     teamCode = player.teamCode,

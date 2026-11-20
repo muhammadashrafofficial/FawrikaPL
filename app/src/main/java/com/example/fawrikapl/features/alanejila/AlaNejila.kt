@@ -2,7 +2,6 @@ package com.example.fawrikapl.features.alanejila
 
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,6 +110,7 @@ fun AlaNejilaScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     currentGwId: Int = 1,
+    colorBlind: Boolean = false,
     teamStatuses: Map<Int, MatchStatus> = emptyMap(),
     upcomingFixtures: List<FixtureDto> = emptyList(),
     onLockNavigationChange: (Boolean, String?) -> Unit = { _, _ -> },
@@ -301,15 +301,17 @@ fun AlaNejilaScreen(
         slotPositions[indexA] = slotPositions[indexB]
         slotPositions[indexB] = tempPos
 
-        val newPlayerAtA = slotPlayerIds[indexA]
-        val newPlayerAtB = slotPlayerIds[indexB]
+        // عند خروج لاعب من الملعب (0..10) إلى الدكة (11..14)، نلغي شارة الكابتن/النائب عنه بدلاً من نقلها تلقائياً
+        val playerMovedToB = slotPlayerIds[indexB]
+        val playerMovedToA = slotPlayerIds[indexA]
 
-        if (indexB in 11..14 && newPlayerAtB != null) {
-            if (newPlayerAtB == captainId) captainId = newPlayerAtA
-            if (newPlayerAtB == viceCaptainId) viceCaptainId = newPlayerAtA
-        } else if (indexA in 11..14 && newPlayerAtA != null) {
-            if (newPlayerAtA == captainId) captainId = newPlayerAtB
-            if (newPlayerAtA == viceCaptainId) viceCaptainId = newPlayerAtB
+        if (indexB in 11..14 && playerMovedToB != null) {
+            if (playerMovedToB == captainId) captainId = null
+            if (playerMovedToB == viceCaptainId) viceCaptainId = null
+        }
+        if (indexA in 11..14 && playerMovedToA != null) {
+            if (playerMovedToA == captainId) captainId = null
+            if (playerMovedToA == viceCaptainId) viceCaptainId = null
         }
 
         hasUnsavedChanges = true
@@ -925,6 +927,7 @@ fun AlaNejilaScreen(
             team = team,
             teamsMap = teamsMap,
             upcomingFixtures = upcomingFixtures,
+            colorBlind = colorBlind,
             onDismiss = { statsDialogPlayer = null }
         )
     }
@@ -974,9 +977,9 @@ private fun DraftPlayerStatsWithFdrDialog(
     team: TeamDto?,
     teamsMap: Map<Int, TeamDto>,
     upcomingFixtures: List<FixtureDto>,
+    colorBlind: Boolean = false,
     onDismiss: () -> Unit
 ) {
-
     // جلب الـ 5 مباريات القادمة الحقيقية وصعوبتها الفعلية من جدول الدوري
     val upcomingFdrList = remember(player.teamId, upcomingFixtures, teamsMap) {
         FplNativeNetwork.getNextFixturesForTeam(
@@ -1081,8 +1084,10 @@ private fun DraftPlayerStatsWithFdrDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         upcomingFdrList.forEach { fix ->
+
                             val fdrBg = FdrPalette.bg(fix.difficulty)
                             val fdrTextCol = FdrPalette.text(fix.difficulty)
+
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -1120,6 +1125,7 @@ private fun DraftPlayerStatsWithFdrDialog(
         }
     )
 }
+
 @Composable
 private fun StatMiniBox(
     label: String,
@@ -1319,7 +1325,7 @@ private fun DraftPitchNode(
                             .padding(3.dp)
                             .size(17.dp)
                             .clip(CircleShape)
-                            .background( FplSurface),
+                            .background(FplSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -1334,13 +1340,13 @@ private fun DraftPitchNode(
                                     includeFontPadding = false
                                 )
                             ),
-                            modifier = Modifier.offset(y = (-0.5).dp) // ضبط بصري دقيق في السنتر
+                            modifier = Modifier.offset(y = (-0.5).dp)
                         )
                     }
                 }
             }
 
-            // 2. الكارت المزدوج السفلي (تم حذف .size(54.dp) التي كانت تصغر العرض!)
+            // 2. الكارت المزدوج السفلي
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1394,6 +1400,7 @@ private fun DraftPitchNode(
         }
     }
 }
+
 @Composable
 private fun DraftPlayerPickerDialog(
     requiredPosition: Int,
@@ -1493,13 +1500,13 @@ private fun DraftPlayerPickerDialog(
                                         !canAfford -> {
                                             Toast.makeText(
                                                 context,
-                                                "Player price (£${player.price}m) exceeds remaining budget (£${
+                                                "الميزانية غير كافية! (سعر اللاعب: £${player.price}m - المتاح: £${
                                                     String.format(
                                                         Locale.US,
                                                         "%.1f",
                                                         maxAffordablePrice
                                                     )
-                                                }m)!",
+                                                }m)",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -1508,8 +1515,8 @@ private fun DraftPlayerPickerDialog(
                                     }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1527,11 +1534,11 @@ private fun DraftPlayerPickerDialog(
                                         text = player.name,
                                         color = if (isSelectable) FplText else FplText.copy(alpha = 0.4f),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
+                                        fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "${team?.shortName ?: "PL"} ($currentTeamCount/3) • Form: ${player.form}",
-                                        color = if (underClubLimit) FplText.copy(alpha = 0.6f) else FplPink,
+                                        text = "${team?.shortName ?: "PL"} • £${player.price}m • ${player.totalPoints} pts",
+                                        color = if (isSelectable) FplText.copy(alpha = 0.65f) else FplText.copy(alpha = 0.3f),
                                         fontSize = 11.sp
                                     )
                                 }
@@ -1539,20 +1546,26 @@ private fun DraftPlayerPickerDialog(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "£${player.price}m",
-                                    color = if (isSelectable) FplGreen else FplPink,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp
+                                    text = "Form: ${player.form}",
+                                    color = if (isSelectable) FplGreen else FplText.copy(alpha = 0.3f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = when {
-                                        !underClubLimit -> "Max 3/club"
-                                        !canAfford -> "Over budget"
-                                        else -> "${player.totalPoints} pts"
-                                    },
-                                    color = if (isSelectable) FplCyan else FplPink,
-                                    fontSize = 10.sp
-                                )
+                                if (!underClubLimit) {
+                                    Text(
+                                        text = "Max 3 from club",
+                                        color = FplPink,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else if (!canAfford) {
+                                    Text(
+                                        text = "Too expensive",
+                                        color = FplPink,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -1561,26 +1574,9 @@ private fun DraftPlayerPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FplText.copy(alpha = 0.7f))
+                Text("Cancel", color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
-    )
-}
-
-private fun positionLabelOf(pos: Int): String = when (pos) {
-    1 -> "GKP"
-    2 -> "DEF"
-    3 -> "MID"
-    else -> "FWD"
-}
-
-@Composable
-private fun VerticalDividerBox() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(34.dp)
-            .background(FplText.copy(alpha = 0.2f))
     )
 }
 
@@ -1589,24 +1585,38 @@ private fun DraftStatColumn(
     label: String,
     value: String,
     highlight: Boolean = false,
-    valueColor: Color? = null
+    valueColor: Color = FplText
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
-            color = FplText.copy(alpha = 0.75f),
-            fontSize = 10.sp,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            color = valueColor ?: if (highlight) FplGreen else FplText,
-            fontSize = 16.sp,
+            color = if (highlight) FplGreen else valueColor,
+            fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }
+}
+
+@Composable
+private fun VerticalDividerBox() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(26.dp)
+            .background(Color.White.copy(alpha = 0.2f))
+    )
+}
+
+private fun positionLabelOf(pos: Int): String = when (pos) {
+    1 -> "GKP"
+    2 -> "DEF"
+    3 -> "MID"
+    else -> "FWD"
 }

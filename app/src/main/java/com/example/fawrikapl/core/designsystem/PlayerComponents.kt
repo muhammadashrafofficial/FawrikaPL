@@ -91,7 +91,7 @@ internal fun resolveClubKitSpec(
             teamCode in listOf(43, 8, 11, 13, 2) || teamShort.uppercase() in listOf("MCI", "CHE", "EVE", "LEI", "LEE") ->
                 ClubKitSpec(Color(0xFFF97316), Color(0xFF7C2D12), KitPattern.SOLID)
 
-            teamCode in listOf(4, 1, 17, 96, 20) || teamShort.uppercase() in listOf("NEW", "MUN", "NFO", "COV", "SOU") ->
+            teamCode in listOf(4, 1, 17, 21, 20) || teamShort.uppercase() in listOf("NEW", "MUN", "NFO", "COV", "SOU") ->
                 ClubKitSpec(Color(0xFFFACC15), Color(0xFF713F12), KitPattern.SOLID)
 
             teamCode in listOf(6, 7, 31, 90) || teamShort.uppercase() in listOf("TOT", "AVL", "CRY", "BUR") ->
@@ -118,7 +118,7 @@ internal fun resolveClubKitSpec(
         17 -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID)
         111 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFEB172B), KitPattern.STRIPES)
         6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
-        96 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID)
+        21 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID)
         2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES)
         40 -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
         88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
@@ -143,8 +143,7 @@ internal fun resolveClubKitSpec(
             "COV" -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFFFFFFFF), KitPattern.STRIPES)
             "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
             "IPS" -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
-// Coventry
-         else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
+            else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
         }
     }
 }
@@ -172,11 +171,9 @@ fun SafeVectorKitIcon(
         val w = size.width
         val h = size.height
 
-
         with(kitPainter) {
             draw(size = size)
         }
-
 
         when (spec.pattern) {
             KitPattern.SOLID -> {
@@ -241,6 +238,7 @@ fun SafeVectorKitIcon(
         }
     }
 }
+
 @Composable
 fun TeamKitIcon(
     teamCode: Int?,
@@ -521,7 +519,6 @@ fun PlayerDetailDialog(
                     StatColumn(label = "GW Pts", value = "${player.gwPoints}")
                 }
 
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -537,12 +534,10 @@ fun PlayerDetailDialog(
                     MiniStatItem("Selected", "${player.ownership}%")
                 }
 
-
                 if (upcomingFixtures.isNotEmpty()) {
                     HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     FdrFixturesRow(fixtures = upcomingFixtures)
                 }
-
 
                 if (!isLoadingHistory && recentHistory.isNotEmpty()) {
                     HorizontalDivider(color = FplText.copy(alpha = 0.1f))
@@ -656,16 +651,8 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             fixtures.forEach { fix ->
-                val bgColor = when (fix.difficulty) {
-                    1 -> Color(0xFF375523)
-                    2 -> Color(0xFF01FC7A)
-                    3 -> Color(0xFFE7E7E7)
-                    4 -> Color(0xFFFF1751)
-                    5 -> Color(0xFF80072D)
-                    else -> Color.Gray
-                }
-
-                val textColor = if (fix.difficulty == 2 || fix.difficulty == 3) Color.Black else FplText
+                val bgColor = FdrPalette.bg(fix.difficulty)
+                val textColor = FdrPalette.text(fix.difficulty)
 
                 Column(
                     modifier = Modifier
@@ -693,8 +680,6 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
         }
     }
 }
-
-
 
 @androidx.compose.ui.tooling.preview.Preview(
     name = "All Club Kits Preview",

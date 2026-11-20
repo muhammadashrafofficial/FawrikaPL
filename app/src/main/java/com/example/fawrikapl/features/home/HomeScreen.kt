@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.FdrPalette
+import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.LocalAppStrings
@@ -87,7 +88,6 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
-import com.example.fawrikapl.features.market.TeamBadgeIcon
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
@@ -98,7 +98,6 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import com.example.fawrikapl.ui.theme.Pink40
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -302,6 +301,10 @@ fun HomeScreen(
             CaptainRadarCard(
                 players = players,
                 teamsMap = teamsMap,
+                currentGwId = baseGwId,
+                myTeamPlayerIds = remember(managerPicks) {
+                    managerPicks.map { it.playerId }.toSet()
+                },
                 onPlayerClick = onPlayerClick
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -729,32 +732,118 @@ private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? =
         }
     }
 
+private data class CaptainCandidateUi(
+    val player: PlayerDto,
+    val score: Int,
+    val opponentLabel: String,
+    val difficulty: Int,
+    val tag: String,
+    val isInMyTeam: Boolean
+)
+
 @Composable
 fun CaptainRadarCard(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
+    currentGwId: Int = 1,
+    myTeamPlayerIds: Set<Int> = emptySet(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-
     val strings = LocalAppStrings.current
+    var onlyMySquad by remember { mutableStateOf(false) }
+    var upcomingFixtures by remember { mutableStateOf<List<FixtureDto>>(emptyList()) }
 
-    val topCaptains = remember(players) {
-        players
-            .asSequence()
-            .filter { it.news.isBlank() }
-            .sortedByDescending { player ->
-                val formVal = player.form.toDoubleOrNull() ?: 0.0
-                (formVal * 12.0) + (player.totalPoints * 0.45) + ((player.goalsScored + player.assists) * 3.0)
+    LaunchedEffect(currentGwId) {
+        try {
+            val targetGw = (currentGwId + 1).coerceAtMost(38)
+            val nextFixtures = FixturesRepository.getGameweek(targetGw, force = false)
+            upcomingFixtures = nextFixtures.ifEmpty {
+                FixturesRepository.getGameweek(currentGwId, force = false)
             }
+        } catch (_: Exception) {
+        }
+    }
+
+    val nextMatchByTeam = remember(upcomingFixtures, teamsMap) {
+        val map = mutableMapOf<Int, Triple<String, Boolean, Int>>()
+        for (f in upcomingFixtures) {
+            if (!map.containsKey(f.teamH)) {
+                val opp = teamsMap[f.teamA]?.shortName ?: "OPP"
+                map[f.teamH] = Triple(opp, true, f.teamHDifficulty)
+            }
+            if (!map.containsKey(f.teamA)) {
+                val opp = teamsMap[f.teamH]?.shortName ?: "OPP"
+                map[f.teamA] = Triple(opp, false, f.teamADifficulty)
+            }
+        }
+        map
+    }
+
+    val topCaptains = remember(players, nextMatchByTeam, myTeamPlayerIds, onlyMySquad) {
+        val pool = players
+            .asSequence()
+            .filter { it.status == "a" && it.minutes >= 180 }
+            .filter { !onlyMySquad || myTeamPlayerIds.isEmpty() || it.id in myTeamPlayerIds }
+            .map { player ->
+                val formVal = player.form.toDoubleOrNull() ?: 0.0
+                val ppgVal = player.pointsPerGame.toDoubleOrNull() ?: 0.0
+                val xgiVal = player.expectedGoalInvolvements.toDoubleOrNull() ?: 0.0
+                val ictVal = player.ictIndex.toDoubleOrNull() ?: 0.0
+                val matchInfo = nextMatchByTeam[player.teamId]
+
+                val fdrMultiplier = when (matchInfo?.third ?: 3) {
+                    1 -> 1.25
+                    2 -> 1.15
+                    3 -> 1.00
+                    4 -> 0.85
+                    else -> 0.72
+                }
+                val homeBonus = if (matchInfo?.second == true) 1.10 else 0.96
+
+                val rawScore = (
+                        (formVal * 9.5) +
+                                (ppgVal * 6.0) +
+                                (xgiVal * 3.2) +
+                                (ictVal * 0.08) +
+                                ((player.goalsScored + player.assists) * 1.4)
+                        ) * fdrMultiplier * homeBonus
+
+                val normalizedScore = rawScore.toInt().coerceIn(50, 99)
+                val oppLabel = if (matchInfo != null) {
+                    "${matchInfo.first} (${if (matchInfo.second) "H" else "A"})"
+                } else {
+                    "Form ${player.form}"
+                }
+
+                Triple(player, normalizedScore, oppLabel) to (matchInfo?.third ?: 3)
+            }
+            .sortedByDescending { it.first.second }
             .take(3)
             .toList()
+
+        pool.mapIndexed { idx, (triple, diff) ->
+            val (player, score, oppLabel) = triple
+            val ownershipVal = player.ownership.toDoubleOrNull() ?: 0.0
+            val tag = when {
+                idx == 0 -> "TOP PICK"
+                ownershipVal < 15.0 -> "DIFF ${ownershipVal.toInt()}%"
+                else -> "SAFE ${ownershipVal.toInt()}%"
+            }
+            CaptainCandidateUi(
+                player = player,
+                score = score,
+                opponentLabel = oppLabel,
+                difficulty = diff,
+                tag = tag,
+                isInMyTeam = player.id in myTeamPlayerIds
+            )
+        }
     }
 
     if (topCaptains.isEmpty()) return
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = FplSurface)
     ) {
@@ -772,19 +861,50 @@ fun CaptainRadarCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.captainRadarTitle,
-                        color = FplText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Column {
+                        Text(
+                            text = strings.captainRadarTitle,
+                            color = FplText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = strings.captainRadarSubtitle,
+                            color = FplCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                Text(
-                    text = strings.captainRadarSubtitle,
-                    color = FplCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+
+                // زر التبديل بين كل اللاعبين ولاعبي تشكيلتي فقط
+                if (myTeamPlayerIds.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FplDarkBg)
+                            .padding(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        listOf(false to "All", true to "My Team").forEach { (isMine, label) ->
+                            val active = onlyMySquad == isMine
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) FplGreen else Color.Transparent)
+                                    .clickable { onlyMySquad = isMine }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) FplPurple else FplText.copy(alpha = 0.7f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -793,28 +913,49 @@ fun CaptainRadarCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                topCaptains.forEachIndexed { index, player ->
+                topCaptains.forEachIndexed { index, candidate ->
+                    val player = candidate.player
                     val team = teamsMap[player.teamId]
                     val rankBadgeColor = when (index) {
                         0 -> FplGreen
                         1 -> FplCyan
                         else -> FplOrange
                     }
+                    val fdrBg = FdrPalette.bg(candidate.difficulty)
+                    val fdrFg = FdrPalette.text(candidate.difficulty)
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(FplDarkBg.copy(alpha = 0.7f))
+                            .background(FplDarkBg.copy(alpha = 0.75f))
                             .border(
                                 width = if (index == 0) 1.5.dp else 1.dp,
-                                color = rankBadgeColor.copy(alpha = if (index == 0) 0.8f else 0.3f),
+                                color = rankBadgeColor.copy(alpha = if (index == 0) 0.85f else 0.35f),
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { onPlayerClick(player) }
                             .padding(vertical = 10.dp, horizontal = 6.dp)
                     ) {
+                        // شارة التصنيف العلوية (TOP PICK / DIFF / SAFE)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(rankBadgeColor.copy(alpha = 0.18f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = candidate.tag,
+                                color = rankBadgeColor,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         Box(contentAlignment = Alignment.TopEnd) {
                             TeamKitIcon(
                                 teamCode = team?.code,
@@ -825,7 +966,6 @@ fun CaptainRadarCard(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(3.dp)
                                     .size(18.dp)
                                     .clip(CircleShape)
                                     .background(rankBadgeColor),
@@ -841,7 +981,7 @@ fun CaptainRadarCard(
                                         platformStyle = PlatformTextStyle(
                                             includeFontPadding = false
                                         )
-                                    ),
+                                    )
                                 )
                             }
                         }
@@ -850,17 +990,39 @@ fun CaptainRadarCard(
 
                         Text(
                             text = player.name,
-                            color = FplText,
+                            color = if (candidate.isInMyTeam) FplGreen else FplText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // كبسولة الخصم القادم بلون الصعوبة (FDR)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(fdrBg)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = candidate.opponentLabel,
+                                color = fdrFg,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = "Form: ${player.form}",
-                            color = rankBadgeColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "Form ${player.form} • ${candidate.score}%",
+                            color = FplText.copy(alpha = 0.7f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -1468,7 +1630,7 @@ private fun FixtureMatchItem(
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.width(8.dp))
-            TeamBadgeIcon(
+            SafeVectorClubBadge(
                 teamCode = homeTeam?.code,
                 teamShort = homeTeam?.shortName ?: "PL",
                 modifier = Modifier.size(28.dp)
@@ -1531,7 +1693,7 @@ private fun FixtureMatchItem(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TeamBadgeIcon(
+            SafeVectorClubBadge(
                 teamCode = awayTeam?.code,
                 teamShort = awayTeam?.shortName ?: "PL",
                 modifier = Modifier.size(28.dp)
@@ -1664,7 +1826,7 @@ private fun MatchDetailBottomSheet(
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        TeamBadgeIcon(
+                        SafeVectorClubBadge(
                             teamCode = homeTeam?.code,
                             teamShort = homeTeam?.shortName ?: "HOME",
                             modifier = Modifier.size(56.dp)
@@ -1790,7 +1952,7 @@ private fun MatchDetailBottomSheet(
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        TeamBadgeIcon(
+                        SafeVectorClubBadge(
                             teamCode = awayTeam?.code,
                             teamShort = awayTeam?.shortName ?: "AWAY",
                             modifier = Modifier.size(56.dp)
@@ -2242,7 +2404,7 @@ private fun MatchLineupTabContent(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TeamBadgeIcon(
+                    SafeVectorClubBadge(
                         teamCode = team?.code,
                         teamShort = team?.shortName ?: if (isHome) "H" else "A",
                         modifier = Modifier.size(20.dp)
@@ -2658,7 +2820,7 @@ private fun FixtureMatchItem(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                TeamBadgeIcon(
+                SafeVectorClubBadge(
                     teamCode = homeTeam?.code,
                     teamShort = homeTeam?.shortName ?: "PL",
                     modifier = Modifier.size(28.dp)
@@ -2721,7 +2883,7 @@ private fun FixtureMatchItem(
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TeamBadgeIcon(
+                SafeVectorClubBadge(
                     teamCode = awayTeam?.code,
                     teamShort = awayTeam?.shortName ?: "PL",
                     modifier = Modifier.size(28.dp)

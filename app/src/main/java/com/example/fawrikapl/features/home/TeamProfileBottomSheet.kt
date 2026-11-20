@@ -51,22 +51,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.FdrPalette
+import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.core.network.RetrofitClient
-import com.example.fawrikapl.features.market.TeamBadgeIcon
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
-import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -249,7 +245,7 @@ fun TeamProfileBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TeamBadgeIcon(
+                        SafeVectorClubBadge(
                             teamCode = team.code,
                             teamShort = team.shortName,
                             modifier = Modifier.size(62.dp)
@@ -501,7 +497,7 @@ private fun TeamUpcomingFixturesSection(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    TeamBadgeIcon(
+                    SafeVectorClubBadge(
                         teamCode = opponent?.code,
                         teamShort = opponent?.shortName ?: "OPP",
                         modifier = Modifier.size(28.dp)
@@ -637,7 +633,7 @@ private fun TeamStandingsTableSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    TeamBadgeIcon(
+                    SafeVectorClubBadge(
                         teamCode = row.team.code,
                         teamShort = row.team.shortName,
                         modifier = Modifier.size(20.dp)
@@ -1006,7 +1002,7 @@ private fun NextMatchCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            TeamBadgeIcon(
+            SafeVectorClubBadge(
                 teamCode = opponent?.code,
                 teamShort = opponent?.shortName ?: "OPP",
                 modifier = Modifier.size(40.dp)

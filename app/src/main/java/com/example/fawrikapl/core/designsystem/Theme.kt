@@ -8,8 +8,8 @@ import androidx.core.content.edit
 
 enum class AppThemeMode(val id: Int, val titleAr: String) {
     DEFAULT(0, "FPL Mode"),
-    DARK(1, "Dark Mode"),
-    LIGHT(2, "Light Mode")
+    LIGHT(2, "Light Mode"),
+    DARK(3, "Dark Mode")
 }
 
 object ThemeState {

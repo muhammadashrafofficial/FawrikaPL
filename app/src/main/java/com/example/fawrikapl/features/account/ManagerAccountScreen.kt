@@ -654,13 +654,14 @@ fun ThemeSelectorCard() {
                 val isSelected = currentTheme == mode
                 val previewBg = when (mode) {
                     AppThemeMode.DEFAULT -> Color(0xFF37003C)
-                    AppThemeMode.DARK -> Color(0xFF090C10)
+                    AppThemeMode.DARK -> Color(0xFF0A0A0A)
                     AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
                 }
                 val previewAccent = when (mode) {
                     AppThemeMode.DEFAULT -> Color(0xFF00FF87)
-                    AppThemeMode.DARK -> Color(0xFF00E5FF)
+                    AppThemeMode.DARK -> Color(0xFFFFFFFF)
                     AppThemeMode.LIGHT -> Color(0xFF10B981)
+
                 }
 
                 Row(

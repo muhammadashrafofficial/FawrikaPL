@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -69,8 +68,24 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
-const val USE_SAFE_MODE = false
+
+const val USE_SAFE_MODE = true
 
 internal enum class KitPattern {
     SOLID,
@@ -820,6 +835,273 @@ private fun AllKitsPreview() {
                         Text(
                             text = shortName,
                             color = FplText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val badgeBitmapCache = ConcurrentHashMap<Int, ImageBitmap?>()
+
+internal enum class CrestPattern {
+    SOLID,
+    HALVES,
+    STRIPES,
+    DIAGONAL_SASH,
+    TOP_BAND
+}
+
+internal data class ClubCrestSpec(
+    val primary: Color,
+    val secondary: Color,
+    val rimColor: Color = Color(0xFFE2E8F0),
+    val pattern: CrestPattern = CrestPattern.SOLID
+)
+
+internal fun resolveClubCrestSpec(teamCode: Int?, teamShort: String): ClubCrestSpec {
+    return when (teamCode) {
+        3 -> ClubCrestSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.HALVES)       // ARS
+        7 -> ClubCrestSpec(Color(0xFF670E36), Color(0xFF95BFE5), Color(0xFF95BFE5), CrestPattern.HALVES)       // AVL
+        91 -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFF111111), Color(0xFFD4AF37), CrestPattern.STRIPES)     // BOU
+        94 -> ClubCrestSpec(Color(0xFFE30613), Color(0xFFFFFFFF), Color(0xFF111111), CrestPattern.STRIPES)     // BRE
+        36 -> ClubCrestSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), Color(0xFFFFCD00), CrestPattern.STRIPES)     // BHA
+        8 -> ClubCrestSpec(Color(0xFF034694), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.TOP_BAND)     // CHE
+        31 -> ClubCrestSpec(Color(0xFF1B458F), Color(0xFFC4122E), Color(0xFFFFFFFF), CrestPattern.HALVES)      // CRY
+        11 -> ClubCrestSpec(Color(0xFF003399), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)    // EVE
+        54 -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFFCC0000), CrestPattern.HALVES)      // FUL
+        14 -> ClubCrestSpec(Color(0xFFC8102E), Color(0xFF00B2A9), Color(0xFFD4AF37), CrestPattern.SOLID)       // LIV
+        43 -> ClubCrestSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), Color(0xFFD4AF37), CrestPattern.DIAGONAL_SASH) // MCI
+        1 -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFFFBE122), Color(0xFF111111), CrestPattern.TOP_BAND)     // MUN
+        4 -> ClubCrestSpec(Color(0xFF111111), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)      // NEW
+        17 -> ClubCrestSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.SOLID)       // NFO
+        6 -> ClubCrestSpec(Color(0xFF132257), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)     // TOT
+        111 -> ClubCrestSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)    // SUN
+        2 -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), Color(0xFF1D428A), CrestPattern.DIAGONAL_SASH)// LEE
+        40 -> ClubCrestSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)    // IPS
+        96 -> ClubCrestSpec(Color(0xFF77BBFF), Color(0xFF1B365D), Color(0xFFFFFFFF), CrestPattern.STRIPES)     // COV
+        88 -> ClubCrestSpec(Color(0xFFF59E0B), Color(0xFF111111), Color(0xFF111111), CrestPattern.STRIPES)     // HUL
+        else -> when (teamShort.uppercase()) {
+            "ARS" -> ClubCrestSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.HALVES)
+            "AVL" -> ClubCrestSpec(Color(0xFF670E36), Color(0xFF95BFE5), Color(0xFF95BFE5), CrestPattern.HALVES)
+            "BOU" -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFF111111), Color(0xFFD4AF37), CrestPattern.STRIPES)
+            "BRE" -> ClubCrestSpec(Color(0xFFE30613), Color(0xFFFFFFFF), Color(0xFF111111), CrestPattern.STRIPES)
+            "BHA" -> ClubCrestSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), Color(0xFFFFCD00), CrestPattern.STRIPES)
+            "CHE" -> ClubCrestSpec(Color(0xFF034694), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.TOP_BAND)
+            "CRY" -> ClubCrestSpec(Color(0xFF1B458F), Color(0xFFC4122E), Color(0xFFFFFFFF), CrestPattern.HALVES)
+            "EVE" -> ClubCrestSpec(Color(0xFF003399), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)
+            "FUL" -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFFCC0000), CrestPattern.HALVES)
+            "LIV" -> ClubCrestSpec(Color(0xFFC8102E), Color(0xFF00B2A9), Color(0xFFD4AF37), CrestPattern.SOLID)
+            "MCI" -> ClubCrestSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), Color(0xFFD4AF37), CrestPattern.DIAGONAL_SASH)
+            "MUN" -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFFFBE122), Color(0xFF111111), CrestPattern.TOP_BAND)
+            "NEW" -> ClubCrestSpec(Color(0xFF111111), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)
+            "NFO" -> ClubCrestSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.SOLID)
+            "TOT" -> ClubCrestSpec(Color(0xFF132257), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)
+            "SUN" -> ClubCrestSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)
+            "LEE" -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), Color(0xFF1D428A), CrestPattern.DIAGONAL_SASH)
+            "IPS" -> ClubCrestSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)
+            "COV" -> ClubCrestSpec(Color(0xFF77BBFF), Color(0xFF1B365D), Color(0xFFFFFFFF), CrestPattern.STRIPES)
+            "HUL", "HULL" -> ClubCrestSpec(Color(0xFFF59E0B), Color(0xFF111111), Color(0xFF111111), CrestPattern.STRIPES)
+            else -> ClubCrestSpec(FplPurple, FplGreen, FplCyan, CrestPattern.DIAGONAL_SASH)
+        }
+    }
+}
+
+@Composable
+fun SafeVectorClubBadge(
+    teamCode: Int?,
+    teamShort: String,
+    modifier: Modifier = Modifier
+) {
+    val spec = remember(teamCode, teamShort) { resolveClubCrestSpec(teamCode, teamShort) }
+    val codeLabel = remember(teamShort) { teamShort.trim().uppercase().take(3).ifEmpty { "FC" } }
+    val textMeasurer = rememberTextMeasurer()
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val pad = w * 0.06f
+
+        // مسار الدرع متوافق مع جميع إصدارات Compose و Layoutlib
+        val shieldPath = Path().apply {
+            moveTo(pad, h * 0.14f)
+            quadraticBezierTo(w * 0.5f, pad * 0.4f, w - pad, h * 0.14f)
+            lineTo(w - pad, h * 0.54f)
+            cubicTo(
+                w - pad, h * 0.78f,
+                w * 0.68f, h * 0.90f,
+                w * 0.5f, h - pad
+            )
+            cubicTo(
+                w * 0.32f, h * 0.90f,
+                pad, h * 0.78f,
+                pad, h * 0.54f
+            )
+            close()
+        }
+
+        clipPath(shieldPath) {
+            drawRect(color = spec.primary)
+
+            when (spec.pattern) {
+                CrestPattern.SOLID -> Unit
+
+                CrestPattern.HALVES -> {
+                    drawRect(
+                        color = spec.secondary,
+                        topLeft = Offset(w * 0.5f, 0f),
+                        size = Size(w * 0.5f, h)
+                    )
+                }
+
+                CrestPattern.STRIPES -> {
+                    val stripeCount = 5
+                    val sw = w / stripeCount
+                    for (i in 0 until stripeCount) {
+                        if (i % 2 == 1) {
+                            drawRect(
+                                color = spec.secondary,
+                                topLeft = Offset(i * sw, 0f),
+                                size = Size(sw, h)
+                            )
+                        }
+                    }
+                }
+
+                CrestPattern.DIAGONAL_SASH -> {
+                    val sash = Path().apply {
+                        moveTo(0f, h * 0.75f)
+                        lineTo(w * 0.75f, 0f)
+                        lineTo(w, 0f)
+                        lineTo(w, h * 0.25f)
+                        lineTo(w * 0.25f, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(sash, color = spec.secondary)
+                }
+
+                CrestPattern.TOP_BAND -> {
+                    drawRect(
+                        color = spec.secondary,
+                        topLeft = Offset(0f, 0f),
+                        size = Size(w, h * 0.32f)
+                    )
+                }
+            }
+
+            val bandTop = h * 0.36f
+            val bandHeight = h * 0.30f
+            drawRect(
+                color = Color(0xFF0B0F19).copy(alpha = 0.84f),
+                topLeft = Offset(0f, bandTop),
+                size = Size(w, bandHeight)
+            )
+            drawLine(
+                color = spec.rimColor.copy(alpha = 0.75f),
+                start = Offset(0f, bandTop),
+                end = Offset(w, bandTop),
+                strokeWidth = (h * 0.022f).coerceAtLeast(1f)
+            )
+            drawLine(
+                color = spec.rimColor.copy(alpha = 0.75f),
+                start = Offset(0f, bandTop + bandHeight),
+                end = Offset(w, bandTop + bandHeight),
+                strokeWidth = (h * 0.022f).coerceAtLeast(1f)
+            )
+        }
+
+        drawPath(
+            path = shieldPath,
+            color = spec.rimColor,
+            style = Stroke(width = (w * 0.065f).coerceAtLeast(1.5f))
+        )
+
+        val fontSizeSp = (w.toDp().value * 0.24f).coerceIn(7f, 22f).sp
+        val measured = textMeasurer.measure(
+            text = codeLabel,
+            style = TextStyle(
+                color = Color.White,
+                fontSize = fontSizeSp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp
+            )
+        )
+        drawText(
+            textLayoutResult = measured,
+            topLeft = Offset(
+                x = (w - measured.size.width) / 2f,
+                y = (h * 0.51f) - (measured.size.height / 2f)
+            )
+        )
+    }
+}
+
+
+@androidx.compose.ui.tooling.preview.Preview(
+    name = "All Club Badges Preview",
+    showBackground = true,
+    backgroundColor = 0xFF0A0A0A,
+    widthDp = 380,
+    heightDp = 640
+)
+@Composable
+private fun AllClubBadgesPreview() {
+    val clubs = listOf(
+        3 to "ARS",
+        7 to "AVL",
+        91 to "BOU",
+        94 to "BRE",
+        36 to "BHA",
+        8 to "CHE",
+        31 to "CRY",
+        11 to "EVE",
+        54 to "FUL",
+        14 to "LIV",
+        43 to "MCI",
+        1 to "MUN",
+        4 to "NEW",
+        17 to "NFO",
+        6 to "TOT",
+        96 to "COV",
+        88 to "HUL",
+        111 to "SUN",
+        2 to "LEE",
+        40 to "IPS"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "معاينة دروع الأندية (Safe Mode Canvas)",
+            color = FplGreen,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp
+        )
+
+        clubs.chunked(4).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                rowItems.forEach { (code, shortName) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        SafeVectorClubBadge(
+                            teamCode = code,
+                            teamShort = shortName,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = shortName,
+                            color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )

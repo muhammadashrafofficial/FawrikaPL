@@ -90,6 +90,7 @@ import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.features.market.TeamBadgeIcon
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
 import com.example.fawrikapl.ui.theme.FplPink
@@ -119,7 +120,8 @@ fun HomeScreen(
     onSearchClick: () -> Unit = {},
     showSquadsPage: Boolean,
     onShowSquadsPageChange: (Boolean) -> Unit,
-    onPlayerClick: (PlayerDto) -> Unit
+    onPlayerClick: (PlayerDto) -> Unit,
+    onHighestManagerClick: (Int) -> Unit = {},
 ) {
 
     val baseGwId = currentGw?.id ?: 1
@@ -871,114 +873,233 @@ fun CaptainRadarCard(
 fun GameweekBanner(
     gw: GameweekDto?,
     manager: ManagerDto?,
-    onYourPointsClick: () -> Unit = {}
+    onYourPointsClick: () -> Unit = {},
+    onHighestClick: (Int) -> Unit = {}
 ) {
-    val strings = LocalAppStrings.current
+    val gwNumber = gw?.id
+    val averageScore = gw?.averageScore ?: 0
+    val highestScore = gw?.highestScore ?: 0
+    val highestManagerId = gw?.highestScoringEntry
+    val myPoints = manager?.eventPoints ?: 0
+    val diffFromAvg = myPoints - averageScore
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = FplText)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Pink40.copy(alpha = 0.85f),
-                            FplPurple
-                        )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        FplGradientTop,
+                        FplSurface,
+                        FplSurface
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatColumn(
-                label = "Round average",
-                value = "${gw?.averageScore ?: 0}",
-                modifier = Modifier.weight(1f)
             )
-
-            // الكارت التفاعلي في المنتصف (Your points / Highest Score)
-            val centerLabel = if (manager != null) "Your points" else "Highest Score"
-            val centerValue = if (manager != null) "${manager.eventPoints}" else "${gw?.highestScore ?: 0}"
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .weight(1.3f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                FplGreen.copy(alpha = 0.24f),
-                                FplGreen.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.2.dp,
-                        color = FplGreen.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(18.dp)
-                    )
-                    .clickable { onYourPointsClick() }
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            .border(
+                width = 1.dp,
+                color = FplGreen.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(24.dp)
+            )
+            .padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. الجزء العلوي: نقاط الجولة (قابلة للضغط) + زر فتح الملعب
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = centerLabel,
-                    color = FplText.copy(alpha = 0.9f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (manager != null) {
+                                onYourPointsClick()
+                            } else if (highestManagerId != null && highestManagerId > 0) {
+                                onHighestClick(highestManagerId)
+                            } else {
+                                onYourPointsClick()
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (manager != null) {
+                                if (gwNumber != null) "GW$gwNumber Points" else "Your Points"
+                            } else {
+                                "Highest Score"
+                            },
+                            color = FplText.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                        // شارة الفرق مقارنة بمتوسط الجولة
+                        if (manager != null && averageScore > 0) {
+                            val isAboveAvg = diffFromAvg >= 0
+                            val deltaColor = if (isAboveAvg) FplGreen else FplPink
+                            val deltaText = if (isAboveAvg) "+$diffFromAvg vs Avg" else "$diffFromAvg vs Avg"
 
-                Text(
-                    text = centerValue,
-                    color = FplGreen,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 26.sp
-                )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(deltaColor.copy(alpha = 0.16f))
+                                    .border(0.7.dp, deltaColor.copy(alpha = 0.6f), CircleShape)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = deltaText,
+                                    color = deltaColor,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (manager != null) "$myPoints" else "$highestScore",
+                            color = FplGreen,
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            lineHeight = 42.sp
+                        )
+                        Text(
+                            text = "PTS",
+                            color = FplGreen.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                }
 
+                // زر فتح التشكيلة (View Pitch)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(FplDarkBg.copy(alpha = 0.55f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(FplGreen)
+                        .clickable { onYourPointsClick() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = strings.displayTeam,
-                        color = FplGreen,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "View Pitch",
+                        color = FplDarkBg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
+                    Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = FplGreen,
-                        modifier = Modifier.size(13.dp)
+                        tint = FplDarkBg,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            val totalLabel = if (manager != null) "Total points" else "Status"
-            val totalValue = if (manager != null) "${manager.overallPoints}" else "Live"
-            StatColumn(
-                label = totalLabel,
-                value = totalValue,
-                modifier = Modifier.weight(1f)
-            )
+            // 2. الشريط السفلي للإحصائيات (المتوسط | الأعلى | الإجمالي)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(FplDarkBg.copy(alpha = 0.6f))
+                    .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BannerMiniStat(
+                    label = "Average",
+                    value = "$averageScore",
+                    valueColor = FplText,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BannerVerticalDivider()
+
+                BannerMiniStat(
+                    label = "Highest",
+                    value = "$highestScore",
+                    valueColor = FplCyan,
+                    modifier = Modifier.weight(1f),
+                    onClick = if (highestManagerId != null && highestManagerId > 0) {
+                        { onHighestClick(highestManagerId) }
+                    } else null
+                )
+
+                BannerVerticalDivider()
+
+                BannerMiniStat(
+                    label = if (manager != null) "Total Pts" else "Status",
+                    value = if (manager != null) {
+                        String.format(Locale.US, "%,d", manager.overallPoints)
+                    } else {
+                        "Live"
+                    },
+                    valueColor = if (manager != null) FplText else FplGreen,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
+}
+@Composable
+private fun BannerMiniStat(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() } else Modifier
+            )
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            color = FplText.copy(alpha = 0.6f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun BannerVerticalDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(26.dp)
+            .background(FplText.copy(alpha = 0.12f))
+    )
 }
 
 @Composable

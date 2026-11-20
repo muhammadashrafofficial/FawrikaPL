@@ -1,18 +1,19 @@
 package com.example.fawrikapl.core.data
 
 import android.content.Context
+import androidx.core.content.edit
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.resolveCurrent
 import com.example.fawrikapl.core.network.RetrofitClient
-import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.core.content.edit
+import kotlin.coroutines.cancellation.CancellationException
 
 private data class SlimBootstrapCache(
     @SerializedName("players") val players: List<PlayerDto>,
@@ -56,8 +57,10 @@ class FplRepository(private val context: Context) {
                 val result = Triple(slim.players, teamsMap, slim.currentGw)
                 inMemoryCache = result
                 result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("FplRepository", "cache read failed", e)
                 null
             }
         }
@@ -70,9 +73,7 @@ class FplRepository(private val context: Context) {
             val response = RetrofitClient.api.getBootstrap()
 
             val teamsMap = response.teams.associateBy { it.id }
-            val currentGw = response.events.find { it.isCurrent }
-                ?: response.events.find { it.isPrevious }
-                ?: response.events.firstOrNull()
+            val currentGw = response.events.resolveCurrent()
 
             val upcomingDeadlineGw = response.events.firstOrNull { it.isNext }
                 ?: response.events.firstOrNull { !it.finished && it.deadlineTime.isNotBlank() }
@@ -102,43 +103,13 @@ class FplRepository(private val context: Context) {
                     cacheFile.delete()
                     tmpFile.renameTo(cacheFile)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("FplRepository", "cache write failed", e)
             }
 
             // بعد جلب freshPlayers بنجاح للواجهة:
-            if (runNotificationCheck) {
-                val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-                val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
-                val watchedIds =
-                    (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
-                        .mapNotNull { it.toIntOrNull() }.toSet()
-                val favIds = (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
-                    .mapNotNull { it.toIntOrNull() }.toSet()
-
-                val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-                val savedManagerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
-                val myTeamIds: Set<Int> =
-                    if (myTeamAlertsEnabled && savedManagerId != null) {
-                        val key = "cached_team_ids_${savedManagerId}_gw_${currentGw?.id ?: 1}"
-                        (prefs.getStringSet(key, null) ?: emptySet())
-                            .mapNotNull { it.toIntOrNull() }.toSet()
-                    } else emptySet()
-
-                // لو إشعارات الفريق مفعلة ومعرفناش لاعبين الفريق بعد، نسيب الـ snapshot للـ Worker
-                // عشان ما نستهلكش تغييرات (أهداف/أسيست) من غير ما نبعت إشعار.
-                val canEvaluate = !(myTeamAlertsEnabled && myTeamIds.isEmpty())
-                if (canEvaluate) {
-                    evaluateAndSendNotifications(
-                        context = context,
-                        freshPlayers = sortedPlayers,
-                        myTeamIds = myTeamIds,
-                        watchedIds = watchedIds,
-                        favoriteIds = favIds,
-                        trackAllPlayersPrices = allPricesEnabled
-                    )
-                }
-            }
 
             val result = Triple(sortedPlayers, teamsMap, currentGw)
             inMemoryCache = result

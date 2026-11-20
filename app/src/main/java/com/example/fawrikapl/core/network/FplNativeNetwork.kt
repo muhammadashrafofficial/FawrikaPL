@@ -1,48 +1,21 @@
 package com.example.fawrikapl.core.network
 
+
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.model.FixtureDto
-import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
-import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.PlayerHistoryRawDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 object FplNativeNetwork {
-
-    private const val TAG = "FplNativeNetwork"
-
-    private fun getJsonString(urlString: String): String {
-        val url = URL(urlString)
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 15000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-            setRequestProperty("Accept", "application/json")
-        }
-
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                throw Exception("HTTP Error: $code")
-            }
-
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    data class FixturesBundle(
+      data class FixturesBundle(
         val statuses: Map<Int, MatchStatus> = emptyMap(),
         val upcoming: List<FixtureDto> = emptyList()
     )
@@ -69,7 +42,11 @@ object FplNativeNetwork {
 
                 val upcoming = allFixtures.filter { !it.finished && it.event != null }
                 FixturesBundle(statuses = statusMap, upcoming = upcoming)
-            } catch (_: Exception) {
+
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FplNetwork", "fetchFixturesBundle failed", e)
                 FixturesBundle()
             }
         }
@@ -95,7 +72,7 @@ object FplNativeNetwork {
                         }
                     }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e:CancellationException) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("Network", "Error fetching match statuses", e)
@@ -103,31 +80,17 @@ object FplNativeNetwork {
             statusMap
         }
 
-    suspend fun fetchBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
-        withContext(Dispatchers.IO) {
-
-            val response = RetrofitClient.api.getBootstrap()
-
-
-            val teamsMap = response.teams.associateBy { it.id }
-
-
-            val currentGw = response.events.find { it.isCurrent }
-                ?: response.events.find { it.isPrevious }
-                ?: response.events.firstOrNull()
-
-
-            val sortedPlayers = response.elements.sortedByDescending { it.totalPoints }
-
-            Triple(sortedPlayers, teamsMap, currentGw)
-        }
 
     suspend fun fetchAllUpcomingFixtures(): List<FixtureDto> =
         withContext(Dispatchers.IO) {
             try {
 
-                FixturesRepository.getSeason().filter { !it.finished && it.event != null }
-            } catch (_: Exception) {
+                FixturesRepository.getSeason()
+                    .filter { !it.finished && !it.finishedProvisional && it.event != null }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FplNetwork", "fetchAllUpcomingFixtures failed", e)
                 emptyList()
             }
         }
@@ -167,16 +130,24 @@ object FplNativeNetwork {
                 val list = res.history?.takeLast(5)?.reversed() ?: emptyList()
                 if (list.isNotEmpty()) playerHistoryCache[playerId] = list
                 list
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FplNetwork", "history failed for $playerId", e)
                 emptyList()
             }
         }
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
+
             val entryRes = RetrofitClient.api.getManagerEntry(managerId)
+
             val picksRes = try {
                 RetrofitClient.api.getManagerPicks(managerId, eventId)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("FplNetwork", "picks unavailable for GW$eventId", e)
                 null
             }
 
@@ -214,15 +185,6 @@ object FplNativeNetwork {
         }}
 
 
-@Volatile
-private var cachedFixturesByGw: Map<Int, Map<Int, String>>? = null
-
-@Volatile
-private var cachedFixturesAt: Long = 0L
-
-private const val FIXTURES_CACHE_TTL_MS = 30L * 60L * 1000L
-
-// يستخدم Retrofit (نفس الكاش والـ timeouts) بدل HttpURLConnection اليدوي، مع TTL 30 دقيقة
 suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
     withContext(Dispatchers.IO) {
         try {
@@ -240,7 +202,7 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
             tempMap.mapValues { (_, teamMap) ->
                 teamMap.mapValues { (_, matches) -> matches.joinToString(", ") }
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e:CancellationException) {
             throw e
         } catch (e: Exception) {
             e.printStackTrace()

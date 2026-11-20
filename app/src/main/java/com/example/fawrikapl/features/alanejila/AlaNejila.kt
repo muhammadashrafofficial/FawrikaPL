@@ -107,7 +107,7 @@ private val DEFAULT_SLOT_POSITIONS = listOf(
 )
 
 @Composable
-fun PitchDraftScreen(
+fun AlaNejilaScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     currentGwId: Int = 1,

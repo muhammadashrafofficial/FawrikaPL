@@ -39,7 +39,7 @@
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 -keep public class * implements java.lang.reflect.Type
-
+-keepattributes Signature, *Annotation*
 # 4. تجاهل تحذيرات المكتبات أثناء البناء
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
 -dontwarn javax.annotation.**
@@ -47,3 +47,22 @@
 -dontwarn retrofit2.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# ---------- Gson / Retrofit ----------
+-keepattributes Signature, *Annotation*, InnerClasses, EnclosingMethod
+
+# كل الـ DTOs اللي بتتحول من/إلى JSON
+-keep class com.example.fawrikapl.core.model.** { *; }
+
+# كلاس الكاش الخاص في FplRepository (Gson بيقراه ويكتبه)
+-keep class com.example.fawrikapl.core.data.SlimBootstrapCache { *; }
+
+# واجهة Retrofit
+-keep interface com.example.fawrikapl.core.network.FplApi { *; }
+
+# ---------- تنضيف اللوجات من الـ Release ----------
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

@@ -32,6 +32,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.random.Random
 
@@ -65,11 +66,11 @@ class FplNotificationWorker(
             .mapNotNull { it.toIntOrNull() }
             .toSet()
 
-        val favoritePlayerIds = (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
-            .mapNotNull { it.toIntOrNull() }
-            .toSet()
+        val favoritePlayerIds =
+            (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
 
-        val savedManagerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
 
 
         if (!myTeamAlertsEnabled && !allPricesAlertsEnabled && !deadlineAlertsEnabled &&
@@ -102,8 +103,10 @@ class FplNotificationWorker(
             val oneHourMs = 60 * 60 * 1000L
             val savedDeadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
             val savedDeadlineMs = FplNotificationHelper.parseIsoDeadlineMillis(savedDeadlineIso)
-            val needsDeadlineSync = deadlineAlertsEnabled && savedDeadlineMs <= System.currentTimeMillis()
-            val isDueForHourlySync = (System.currentTimeMillis() - lastFullSync) >= oneHourMs || needsDeadlineSync
+            val needsDeadlineSync =
+                deadlineAlertsEnabled && savedDeadlineMs <= System.currentTimeMillis()
+            val isDueForHourlySync =
+                (System.currentTimeMillis() - lastFullSync) >= oneHourMs || needsDeadlineSync
 
 
             if (deadlineAlertsEnabled) {
@@ -119,37 +122,17 @@ class FplNotificationWorker(
                 return Result.success()
             }
 
-            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork(runNotificationCheck = false)
+            val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
             prefs.edit().putLong("worker_last_full_sync_ms", System.currentTimeMillis()).apply()
 
             val currentGwId = freshGw?.id ?: cachedGwId ?: 1
 
 
-            val myTeamPlayerIds = if (myTeamAlertsEnabled && savedManagerId != null) {
-                val teamCacheKey = "cached_team_ids_${savedManagerId}_gw_$currentGwId"
-                val cachedSet = prefs.getStringSet(teamCacheKey, null)
-                if (!cachedSet.isNullOrEmpty()) {
-                    cachedSet.mapNotNull { it.toIntOrNull() }.toSet()
-                } else {
-                    val (_, picks) = FplNativeNetwork.fetchManagerAndPicks(savedManagerId, currentGwId)
-                    val ids = picks.map { it.playerId }.toSet()
-                    if (ids.isNotEmpty()) {
-                        prefs.edit { putStringSet(teamCacheKey, ids.map { it.toString() }.toSet()) }
-                    }
-                    ids
-                }
-            } else {
-                emptySet()
-            }
-
-
-            evaluateAndSendNotifications(
+            NotificationCoordinator.evaluate(
                 context = appContext,
-                freshPlayers = freshPlayers,
-                myTeamIds = myTeamPlayerIds,
-                watchedIds = watchedPlayerIds,
-                favoriteIds = favoritePlayerIds,
-                trackAllPlayersPrices = allPricesAlertsEnabled
+                players = freshPlayers,
+                currentGwId = currentGwId,
+                fetchMissingTeamIds = true
             )
 
 
@@ -161,9 +144,13 @@ class FplNotificationWorker(
             FplNotificationHelper.scheduleDailyPriceWindowCheck(appContext)
 
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             Result.retry()
+        } catch (e: CancellationException) {
+            throw e
         }
     }
 
@@ -261,6 +248,7 @@ object FplNotificationHelper {
             prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
         }
     }
+
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -270,7 +258,8 @@ object FplNotificationHelper {
             ).apply {
                 description = "إشعارات تغير أسعار اللاعبين والأهداف والنقاط والإصابات"
             }
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
     }
@@ -358,7 +347,10 @@ object FplNotificationHelper {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
             ) {
-                android.util.Log.w("FawrikaWorker", "Notification blocked: POST_NOTIFICATIONS permission not granted")
+                android.util.Log.w(
+                    "FawrikaWorker",
+                    "Notification blocked: POST_NOTIFICATIONS permission not granted"
+                )
                 return
             }
         }
@@ -386,11 +378,28 @@ object FplNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
 
-        NotificationManagerCompat.from(context).notify(Random.nextInt(1000, 999999), builder.build())
+        NotificationManagerCompat.from(context)
+            .notify(Random.nextInt(1000, 999999), builder.build())
         android.util.Log.d("FawrikaWorker", "Notification sent: $title")
-    }}
+    }
+}
+
+private val evaluationLock = Any()
 
 fun evaluateAndSendNotifications(
+    context: Context,
+    freshPlayers: List<PlayerDto>,
+    myTeamIds: Set<Int>,
+    watchedIds: Set<Int>,
+    favoriteIds: Set<Int> = emptySet(),
+    trackAllPlayersPrices: Boolean = true
+) = synchronized(evaluationLock) {
+    evaluateAndSendNotificationsLocked(
+        context, freshPlayers, myTeamIds, watchedIds, favoriteIds, trackAllPlayersPrices
+    )
+}
+
+private fun evaluateAndSendNotificationsLocked(
     context: Context,
     freshPlayers: List<PlayerDto>,
     myTeamIds: Set<Int>,

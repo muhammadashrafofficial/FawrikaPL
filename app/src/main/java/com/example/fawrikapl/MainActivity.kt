@@ -63,7 +63,7 @@ import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
-import com.example.fawrikapl.features.alanejila.PitchDraftScreen
+import com.example.fawrikapl.features.alanejila.AlaNejilaScreen
 import com.example.fawrikapl.features.home.HomeScreen
 import com.example.fawrikapl.features.hub.HubScreen
 import com.example.fawrikapl.features.hub.leagues.ManagerSquadBottomSheet
@@ -89,6 +89,7 @@ import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.AppLanguageManager
 import com.example.fawrikapl.core.localization.ProvideAppLocalization
+import com.example.fawrikapl.core.notification.NotificationCoordinator
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplTypography
@@ -478,6 +479,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    NotificationCoordinator.evaluate(
+                        context = context,
+                        players = freshPlayers,
+                        currentGwId = freshGw?.id ?: 1,
+                        fetchMissingTeamIds = false
+                    )
+
                     // جدولة فحص الإشعارات إذا كانت مفعلة
                     if (myTeamNotificationsEnabled || watchedPlayerIds.isNotEmpty()) {
                         FplNotificationHelper.schedulePeriodicChecks(context)
@@ -502,7 +510,7 @@ class MainActivity : ComponentActivity() {
                 isRefreshing = true
                 try {
                     FixturesRepository.invalidate()   // ⟵ سطر جديد: الـ pull-to-refresh يجيب بيانات طازجة
-                    val (p, t, gw) = repository.refreshBootstrapFromNetwork(runNotificationCheck = false)
+                    val (p, t, gw) = repository.refreshBootstrapFromNetwork()
                     players = p
                     teamsMap = t
                     currentGw = gw
@@ -623,7 +631,12 @@ class MainActivity : ComponentActivity() {
                                     onSelectMode = { activeMode = it },
                                     onGoToAccount = { currentTab = NavTab.LOGIN },
                                     onSearchClick = { currentTab = NavTab.MARKET },
-                                    onPlayerClick = { selectedPlayerForSheet = it }
+                                    onPlayerClick = { selectedPlayerForSheet = it },
+                                    onHighestManagerClick = { highestId ->
+                                        if (highestId > 0) {
+                                            selectedExternalManagerId = highestId
+                                        }
+                                    }
                                 )
 
                                 NavTab.HUB -> HubScreen(
@@ -671,7 +684,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                NavTab.PITCH -> PitchDraftScreen(
+                                NavTab.PITCH -> AlaNejilaScreen(
                                     players = players,
                                     teamsMap = teamsMap,
                                     currentGwId = currentGw?.id ?: 1,
@@ -743,13 +756,10 @@ class MainActivity : ComponentActivity() {
             FloatingTranslucentBottomBar(
                 currentTab = currentTab,
                 onTabSelected = { targetTab ->
-                    if (currentTab == NavTab.PITCH && targetTab != NavTab.PITCH) {
-                    } else {
-                        if (targetTab == NavTab.HOME) {
-                            showHomeSquadsPage = false
-                        }
-                        currentTab = targetTab
+                    if (targetTab == NavTab.HOME) {
+                        showHomeSquadsPage = false
                     }
+                    currentTab = targetTab
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

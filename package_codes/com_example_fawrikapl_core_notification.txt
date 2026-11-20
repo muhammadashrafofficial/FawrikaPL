@@ -24,9 +24,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.data.FplRepository
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.core.network.RetrofitClient
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -359,7 +358,7 @@ object FplNotificationHelper {
         }
 
         val largeIconBitmap = try {
-            if (USE_SAFE_KITS && player != null) {
+            if (USE_SAFE_MODE && player != null) {
                 NotificationKitBitmapGenerator.getKitBitmap(
                     context = context,
                     teamCode = player.teamCode,
@@ -655,164 +654,5 @@ private fun sendPriceSummary(
             title = "📉 انخفض سعر ${fallers.size} لاعب",
             message = describe(fallers)
         )
-    }
-}
-
-================================================================================
-File: NotificationCoordinator.kt
-================================================================================
-package com.example.fawrikapl.core.notification
-
-import android.content.Context
-import com.example.fawrikapl.core.data.cacheMyTeamIds
-import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.network.FplNativeNetwork
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-object NotificationCoordinator {
-
-    /**
-     * @param fetchMissingTeamIds لو true ولاعبي الفريق مش متخزنين، يجيبهم من الشبكة (للـ Worker).
-     *        لو false ومش متخزنين، يتخطى التقييم عشان ما نستهلكش الـ snapshot من غير ما نبعت.
-     */
-    suspend fun evaluate(
-        context: Context,
-        players: List<PlayerDto>,
-        currentGwId: Int,
-        fetchMissingTeamIds: Boolean
-    ) = withContext(Dispatchers.Default) {
-        val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-
-        val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-        val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
-        val watchedIds = prefs.getStringSet("watched_player_ids", emptySet()).orEmpty()
-            .mapNotNull { it.toIntOrNull() }.toSet()
-        val favoriteIds = prefs.getStringSet("favorite_player_ids", emptySet()).orEmpty()
-            .mapNotNull { it.toIntOrNull() }.toSet()
-        val managerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
-
-        val myTeamIds: Set<Int> =
-            if (myTeamAlertsEnabled && managerId != null) {
-                val key = "cached_team_ids_${managerId}_gw_$currentGwId"
-                val cached = prefs.getStringSet(key, null).orEmpty()
-                    .mapNotNull { it.toIntOrNull() }.toSet()
-                when {
-                    cached.isNotEmpty() -> cached
-                    fetchMissingTeamIds -> {
-                        val (_, picks) = FplNativeNetwork.fetchManagerAndPicks(managerId, currentGwId)
-                        cacheMyTeamIds(context, managerId, currentGwId, picks)
-                        picks.map { it.playerId }.toSet()
-                    }
-                    else -> emptySet()
-                }
-            } else emptySet()
-
-        // إشعارات الفريق مفعّلة ومعرفناش اللاعبين: نسيب الـ snapshot لمرة جاية
-        if (myTeamAlertsEnabled && myTeamIds.isEmpty()) return@withContext
-
-        evaluateAndSendNotifications(
-            context = context,
-            freshPlayers = players,
-            myTeamIds = myTeamIds,
-            watchedIds = watchedIds,
-            favoriteIds = favoriteIds,
-            trackAllPlayersPrices = allPricesEnabled
-        )
-    }
-}
-
-================================================================================
-File: NotificationKitBitmapGenerator.kt
-================================================================================
-package com.example.fawrikapl.core.notification
-
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.util.LruCache
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.ContextCompat
-import com.example.fawrikapl.R
-import com.example.fawrikapl.core.designsystem.KitPattern
-import com.example.fawrikapl.core.designsystem.resolveClubKitSpec
-import androidx.core.graphics.createBitmap
-
-object NotificationKitBitmapGenerator {
-
-    private val bitmapCache = LruCache<String, Bitmap>(30)
-
-    fun getKitBitmap(
-        context: Context,
-        teamCode: Int?,
-        teamShort: String,
-        isGoalkeeper: Boolean,
-        sizePx: Int = 128
-    ): Bitmap? {
-        val cacheKey = "${teamCode}_${teamShort.uppercase()}_${isGoalkeeper}_$sizePx"
-        bitmapCache.get(cacheKey)?.let { return it }
-
-        val drawable = ContextCompat.getDrawable(context, R.drawable.dkit) ?: return null
-        val spec = resolveClubKitSpec(teamCode, teamShort, isGoalkeeper)
-
-        val baseBitmap = createBitmap(sizePx, sizePx)
-        val baseCanvas = Canvas(baseBitmap)
-        drawable.setBounds(0, 0, sizePx, sizePx)
-        drawable.draw(baseCanvas)
-
-        val resultBitmap = createBitmap(sizePx, sizePx)
-        val canvas = Canvas(resultBitmap)
-        canvas.drawBitmap(baseBitmap, 0f, 0f, null)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
-        }
-
-        val w = sizePx.toFloat()
-        val h = sizePx.toFloat()
-
-        when (spec.pattern) {
-            KitPattern.SOLID -> {
-                paint.color = spec.primary.toArgb()
-                canvas.drawRect(0f, 0f, w, h, paint)
-            }
-
-            KitPattern.RAGLAN_SLEEVES -> {
-                paint.color = spec.secondary.toArgb()
-                canvas.drawRect(0f, 0f, w * 0.26f, h, paint)
-                canvas.drawRect(w * 0.74f, 0f, w, h, paint)
-
-                paint.color = spec.primary.toArgb()
-                canvas.drawRect(w * 0.26f, 0f, w * 0.74f, h, paint)
-            }
-
-            KitPattern.STRIPES -> {
-                paint.color = spec.primary.toArgb()
-                canvas.drawRect(0f, 0f, w * 0.24f, h, paint)
-                canvas.drawRect(w * 0.76f, 0f, w, h, paint)
-
-                val torsoLeft = w * 0.24f
-                val torsoWidth = w * 0.52f
-                val stripeCount = 5
-                val stripeWidth = torsoWidth / stripeCount
-                for (i in 0 until stripeCount) {
-                    paint.color = if (i % 2 == 0) spec.primary.toArgb() else spec.secondary.toArgb()
-                    canvas.drawRect(
-                        torsoLeft + i * stripeWidth,
-                        0f,
-                        torsoLeft + (i + 1) * stripeWidth,
-                        h,
-                        paint
-                    )
-                }
-            }
-        }
-
-        baseBitmap.recycle()
-        bitmapCache.put(cacheKey, resultBitmap)
-        return resultBitmap
     }
 }

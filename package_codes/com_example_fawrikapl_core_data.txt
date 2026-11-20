@@ -157,9 +157,7 @@ class FplRepository(private val context: Context) {
         }
     }
 
-    suspend fun refreshBootstrapFromNetwork(
-        runNotificationCheck: Boolean = true
-    ): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
+    suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
         withContext(Dispatchers.IO) {
             val response = RetrofitClient.api.getBootstrap()
 
@@ -200,24 +198,20 @@ class FplRepository(private val context: Context) {
                 android.util.Log.e("FplRepository", "cache write failed", e)
             }
 
-            // بعد جلب freshPlayers بنجاح للواجهة:
 
-            val result = Triple(sortedPlayers, teamsMap, currentGw)
+             val result = Triple(sortedPlayers, teamsMap, currentGw)
             inMemoryCache = result
             result
-
-
         }
 }
 
-/** يخزّن IDs لاعبي الفريق لجولة معينة ليستخدمها الـ Worker والـ Repository في إشعارات الفريق. */
 fun cacheMyTeamIds(context: Context, managerId: Int, gwId: Int, picks: List<PickDto>) {
     if (picks.isEmpty()) return
     context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-        .edit()
-        .putStringSet(
-            "cached_team_ids_${managerId}_gw_$gwId",
-            picks.map { it.playerId.toString() }.toSet()
-        )
-        .apply()
+        .edit {
+            putStringSet(
+                "cached_team_ids_${managerId}_gw_$gwId",
+                picks.map { it.playerId.toString() }.toSet()
+            )
+        }
 }

@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FdrPalette
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
@@ -525,7 +525,7 @@ private fun ClubLogoImage(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (!USE_SAFE_KITS && teamCode > 0) {
+        if (!USE_SAFE_MODE && teamCode > 0) {
             SubcomposeAsyncImage(
                 model = badgeUrl,
                 contentDescription = teamShortName,
@@ -542,7 +542,6 @@ private fun ClubLogoImage(
 }
 @Composable
 private fun FallbackClubShield(teamShortName: String) {
-    // ألوان ثابتة فوق درع ملون: أبيض في كل الثيمات
     val (primary, secondary) = remember(teamShortName) {
         when (teamShortName.uppercase()) {
             "ARS" -> Color(0xFFEF0107) to Color.White
@@ -550,7 +549,7 @@ private fun FallbackClubShield(teamShortName: String) {
             "CHE" -> Color(0xFF034694) to Color.White
             "LIV" -> Color(0xFFC8102E) to Color(0xFFF6EB61)
             "MCI" -> Color(0xFF6CABDD) to Color.White
-            "MUN" -> Color(0xFFDA291C) to Color(0xFFFBE122)
+            "MUN" -> Color(0xFFDA291C) to Color.FBE122
             "NEW" -> Color(0xFF241F20) to Color.White
             "TOT" -> Color(0xFF132257) to Color.White
             else -> FplPurple to FplCyan
@@ -563,7 +562,7 @@ private fun FallbackClubShield(teamShortName: String) {
             val path = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w, h * 0.22f)
-                lineTo(w * 0.85f, h * 0.75f)
+                lineTo(w * 0.85f, h *.75f)
                 lineTo(w * 0.5f, h)
                 lineTo(w * 0.15f, h * 0.75f)
                 lineTo(0f, h * 0.22f)

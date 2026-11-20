@@ -23,6 +23,7 @@ data class PlayerDto(
     @SerializedName("transfers_out_event") val transfersOutEvent: Int = 0,
     @SerializedName("cost_change_event") val priceChangeEvent: Int = 0,
     @SerializedName("team_code") val teamCode: Int = 0,
+    val gwMinutes: Int = 0,
     val status: String = "a",
     val news: String = ""
 ) {

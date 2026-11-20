@@ -250,30 +250,6 @@ fun AlaNejilaScreen(
     val currentErrors = getValidationErrors()
     val isSquadComplete = !isTeamCompletelyEmpty && currentErrors.isEmpty()
 
-    // لم يعد هناك قفل للخروج: التقدم بيتحفظ تلقائياً، والتحقق الكامل يحصل عند زر Save Team
-    val shouldLockExit = false
-
-    val lockReasonMessage = remember(currentErrors, hasUnsavedChanges, isTeamCompletelyEmpty) {
-        when {
-            isTeamCompletelyEmpty -> null
-            currentErrors.isNotEmpty() -> (listOf("لا يمكن الخروج قبل إكمال التشكيلة:") + currentErrors).joinToString("\n")
-            hasUnsavedChanges -> "لديك تعديلات غير محفوظة! اضغط على زر (Save Team) أولاً لحفظ تشكيلتك قبل الخروج."
-            else -> null
-        }
-    }
-
-    LaunchedEffect(shouldLockExit, lockReasonMessage) {
-        onLockNavigationChange(shouldLockExit, lockReasonMessage)
-    }
-
-    BackHandler(enabled = shouldLockExit) {
-        if (currentErrors.isNotEmpty()) {
-            validationDialogErrors = currentErrors
-        } else if (hasUnsavedChanges) {
-            validationDialogErrors = listOf("• قمت بتعديل التشكيلة، يرجى الضغط على زر (Save Team) لحفظ الفريق أولاً.")
-        }
-    }
-
     fun attemptSaveSquad() {
         val errors = getValidationErrors()
         if (errors.isNotEmpty()) {
@@ -759,245 +735,7 @@ fun AlaNejilaScreen(
         }
     }
 
-    // نافذة تفاصيل الخانة (اختيار لاعب جديد، تعيين C/V، تبديل، أو حذف)
-    val activeIdx = activeSlotIndex
-    if (activeIdx != null) {
-        val currentPid = slotPlayerIds[activeIdx]
-        val currentPlayer = currentPid?.let { playersById[it] }
-        val slotPosName = when (slotPositions[activeIdx]) {
-            1 -> "Goalkeeper"
-            2 -> "Defender"
-            3 -> "Midfielder"
-            else -> "Forward"
-        }
-
-        AlertDialog(
-            onDismissRequest = { activeSlotIndex = null },
-            containerColor = FplSurface,
-            title = {
-                Text(
-                    text = if (currentPlayer != null) currentPlayer.name else "خانة فارغة ($slotPosName)",
-                    color = FplText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (currentPlayer != null) {
-                        Text(
-                            text = "النادي: ${teamsMap[currentPlayer.teamId]?.name ?: "PL"} • السعر: £${currentPlayer.price}m • النقاط: ${currentPlayer.totalPoints}",
-                            color = FplText.copy(alpha = 0.8f),
-                            fontSize = 12.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // أزرار C و V (للخان الأساسية فقط)
-                        if (activeIdx in 0..10) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        captainId = currentPlayer.id
-                                        hasUnsavedChanges = true
-                                        activeSlotIndex = null
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (captainId == currentPlayer.id) FplGreen else FplPurple
-                                    )
-                                {
-                                    Text(
-                                        text = if (captainId == currentPlayer.id) "Captain (C) ✓" else "Make Captain (C)",
-                                        color = if (captainId == currentPlayer.id) FplPurple else FplText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        viceCaptainId = currentPlayer.id
-                                        hasUnsavedChanges = true
-                                        activeSlotIndex = null
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (viceCaptainId == currentPlayer.id) FplCyan else FplPurple
-                                    )
-                                {
-                                    Text(
-                                        text = if (viceCaptainId == currentPlayer.id) "Vice (V) ✓" else "Make Vice (V)",
-                                        color = if (viceCaptainId == currentPlayer.id) FplPurple else FplText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-
-                        // زر تبديل (Swap) مع لاعب آخر
-                        Button(
-                            onClick = {
-                                swapSourceIndex = activeIdx
-                                activeSlotIndex = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = FplCyan)
-                        ) {
-                            Icon(Icons.Default.SwapVert, contentDescription = null, tint = FplPurple)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Exchange with another player", color = FplPurple, fontWeight = FontWeight.Bold)
-                        }
-
-                        // زر تغيير اللاعب
-                        OutlinedButton(
-                            onClick = {
-                                activeSlotIndex = null
-                                showPickerDialog = true
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Change player", color = FplText)
-                        }
-
-                        // زر إزالة من التشكيلة
-                        TextButton(
-                            onClick = {
-                                if (captainId == currentPlayer.id) captainId = null
-                                if (viceCaptainId == currentPlayer.id) viceCaptainId = null
-                                slotPlayerIds[activeIdx] = null
-                                hasUnsavedChanges = true
-                                activeSlotIndex = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Remove from squad", color = FplPink, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        // لو الخانة فارغة
-                        Button(
-                            onClick = {
-                                activeSlotIndex = null
-                                showPickerDialog = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = FplPurple)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Select player for this slot", color = FplPurple, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeSlotIndex = null }) {
-                    Text("Close", color = FplText.copy(alpha = 0.7f))
-                }
-            }
-        )
-    }
-
-    // نافذة اختيار لاعب من السوق لتعبئة الخانة
-    if (showPickerDialog && activeIdx != null) {
-        val targetPos = slotPositions[activeIdx]
-        var marketQuery by remember { mutableStateOf("") }
-
-        val alreadySelectedIds = slotPlayerIds.filterNotNull().toSet()
-
-        val availableMarketPlayers = remember(players, targetPos, marketQuery, alreadySelectedIds) {
-            players
-                .asSequence()
-                .filter { it.position == targetPos }
-                .filter { it.id !in alreadySelectedIds }
-                .filter {
-                    marketQuery.isBlank() || it.name.contains(marketQuery.trim(), ignoreCase = true) ||
-                            (teamsMap[it.teamId]?.name?.contains(marketQuery.trim(), ignoreCase = true) == true)
-                }
-                .sortedByDescending { it.totalPoints }
-                .take(60)
-                .toList()
-        }
-
-        AlertDialog(
-            onDismissRequest = { showPickerDialog = false },
-            containerColor = FplSurface,
-            title = {
-                Text(
-                    text = "Select player (${when(targetPos){1->"GKP" 2->"DEF" 3->"MID" else->"FWD"}})",
-                    color = FplText,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            },
-            text = {
-                Column(modifier = Modifier.height(400.dp)) {
-                    OutlinedTextField(
-                        value = marketQuery,
-                        onValueChange = { marketQuery = it },
-                        placeholder = { Text("Search by name or club...", color = FplText.copy(alpha = 0.45f)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = FplText,
-                            unfocusedTextColor = FplText,
-                            focusedBorderColor = FplGreen,
-                            unfocusedBorderColor = FplText.copy(alpha = 0.2f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(availableMarketPlayers, key = { it.id }) { p ->
-                            val team = teamsMap[p.teamId]
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(FplDarkBg.copy(alpha = 0.7f))
-                                    .clickable {
-                                        slotPlayerIds[activeIdx] = p.id
-                                        slotPositions[activeIdx] = p.position
-                                        hasUnsavedChanges = true
-                                        showPickerDialog = false
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TeamKitIcon(
-                                        teamCode = team?.code,
-                                        teamShort = team?.shortName ?: "PL",
-                                        isGoalkeeper = p.position == 1,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(p.name, color = FplText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text("${team?.shortName ?: "PL"} • £${p.price}m • ${p.totalPoints} pts", color = FplText.copy(alpha = 0.6f), fontSize = 10.sp)
-                                    }
-                                }
-                                Text("+ Pick", color = FplCyan, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPickerDialog = false }) {
-                    Text("Cancel", color = FplText.copy(alpha = 0.7f))
-                }
-            }
-        )
-    }
-
-    // نافذة أخطاء التحقق عند محاولة الحفظ
-    val errList = validationDialogErrors
-    if (errList != null) {
+    validationDialogErrors?.let { errorsList ->
         AlertDialog(
             onDismissRequest = { validationDialogErrors = null },
             containerColor = FplSurface,
@@ -1005,21 +743,404 @@ fun AlaNejilaScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, contentDescription = null, tint = FplPink)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تشكيلة غير مكتملة", color = FplText, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = "أكمل تشكيلتك أولاً",
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    errList.forEach { err ->
-                        Text(text = err, color = FplText.copy(alpha = 0.9f), fontSize = 13.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "لا يمكن حفظ التشكيلة أو مغادرة الملعب قبل استيفاء الشروط التالية:",
+                        color = FplText.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+                    errorsList.forEach { err ->
+                        Text(
+                            text = err,
+                            color = FplGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { validationDialogErrors = null }) {
-                    Text("حسناً", color = FplGreen, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { validationDialogErrors = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+                ) {
+                    Text("حسناً، سأكملها الآن", color = FplPurple, fontWeight = FontWeight.ExtraBold)
                 }
             }
+        )
+    }
+
+    // نافذة الخيارات عند الضغط على خانة
+    val currentIdx = activeSlotIndex
+    if (currentIdx != null && !showPickerDialog) {
+        val existingPlayerId = slotPlayerIds[currentIdx]
+        val existingPlayer = existingPlayerId?.let { playersById[it] }
+        val isBenchSlot = currentIdx >= 11
+
+        if (existingPlayer == null) {
+            LaunchedEffect(currentIdx) {
+                showPickerDialog = true
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = { activeSlotIndex = null },
+                containerColor = FplSurface,
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val team = teamsMap[existingPlayer.teamId]
+                        TeamKitIcon(
+                            teamCode = team?.code,
+                            teamShort = team?.shortName ?: "PL",
+                            isGoalkeeper = existingPlayer.position == 1,
+                            modifier = Modifier.size(38.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = existingPlayer.name,
+                                color = FplText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 17.sp
+                            )
+                            Text(
+                                text = "£${existingPlayer.price}m • ${existingPlayer.positionName}",
+                                color = FplText,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                swapSourceIndex = currentIdx
+                                activeSlotIndex = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FplOrange),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.SwapVert, contentDescription = null, tint = Color.Black)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBenchSlot) "Substitute In" else "Substitute / Swap",
+                                color = FplPurple,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (!isBenchSlot) {
+                            Button(
+                                onClick = {
+                                    captainId = existingPlayer.id
+                                    if (viceCaptainId == existingPlayer.id) viceCaptainId = null
+                                    hasUnsavedChanges = true
+                                    activeSlotIndex = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = Color.Black)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Captain (C) ×2", color = FplPurple, fontWeight = FontWeight.Bold)
+                            }
+
+                            Button(
+                                onClick = {
+                                    viceCaptainId = existingPlayer.id
+                                    if (captainId == existingPlayer.id) captainId = null
+                                    hasUnsavedChanges = true
+                                    activeSlotIndex = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Color.Black)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Vice-Captain (V)", color = FplPurple, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Button(
+                            onClick = { showPickerDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.SwapCalls, contentDescription = null, tint = Color.Black)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Transfer / Replace", color = FplPurple, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                val playerToOpen = existingPlayer
+                                activeSlotIndex = null
+                                statsDialogPlayer = playerToOpen
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.BarChart, contentDescription = null, tint = Color.Black)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Player Stats", color = FplPurple, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                if (captainId == existingPlayer.id) captainId = null
+                                if (viceCaptainId == existingPlayer.id) viceCaptainId = null
+                                slotPlayerIds[currentIdx] = null
+                                hasUnsavedChanges = true
+                                activeSlotIndex = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FplPink.copy(alpha = 0.2f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, tint = FplPink)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Remove from Squad", color = FplPink, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { activeSlotIndex = null }) {
+                        Text("Close", color = FplText.copy(alpha = 0.7f))
+                    }
+                }
+            )
+        }
+    }
+
+    // استدعاء نافذة إحصائيات اللاعب مع شريط الـ FDR الملون
+    statsDialogPlayer?.let { player ->
+        val team = teamsMap[player.teamId]
+        DraftPlayerStatsWithFdrDialog(
+            player = player,
+            team = team,
+            teamsMap = teamsMap,
+            upcomingFixtures = upcomingFixtures,
+            onDismiss = { statsDialogPlayer = null }
+        )
+    }
+
+    // نافذة اختيار اللاعب
+    if (currentIdx != null && showPickerDialog) {
+        val requiredPos = slotPositions[currentIdx]
+        val currentOccupant = slotPlayerIds[currentIdx]?.let { playersById[it] }
+        val maxAffordableForSlot = remainingBank + (currentOccupant?.price ?: 0.0)
+        val alreadyChosenIds = slotPlayerIds.filterNotNull().toSet()
+
+        val teamCounts = remember(slotPlayerIds.toList(), currentIdx, playersById) {
+            slotPlayerIds
+                .mapIndexedNotNull { index, playerId ->
+                    if (index == currentIdx || playerId == null) null
+                    else playersById[playerId]?.teamId
+                }
+                .groupingBy { it }
+                .eachCount()
+        }
+
+        DraftPlayerPickerDialog(
+            requiredPosition = requiredPos,
+            maxAffordablePrice = maxAffordableForSlot,
+            teamCounts = teamCounts,
+            allPlayers = players,
+            teamsMap = teamsMap,
+            alreadySelectedIds = alreadyChosenIds,
+            onSelectPlayer = { chosen ->
+                slotPlayerIds[currentIdx] = chosen.id
+                targetGwId = currentGwId + 1
+                hasUnsavedChanges = true
+                showPickerDialog = false
+                activeSlotIndex = null
+            },
+            onDismiss = {
+                showPickerDialog = false
+                activeSlotIndex = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun DraftPlayerStatsWithFdrDialog(
+    player: PlayerDto,
+    team: TeamDto?,
+    teamsMap: Map<Int, TeamDto>,
+    upcomingFixtures: List<FixtureDto>,
+    onDismiss: () -> Unit
+) {
+
+    // جلب الـ 5 مباريات القادمة الحقيقية وصعوبتها الفعلية من جدول الدوري
+    val upcomingFdrList = remember(player.teamId, upcomingFixtures, teamsMap) {
+        FplNativeNetwork.getNextFixturesForTeam(
+            teamId = player.teamId,
+            allFixtures = upcomingFixtures,
+            teamsMap = teamsMap,
+            limit = 5
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FplSurface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TeamKitIcon(
+                    teamCode = team?.code,
+                    teamShort = team?.shortName ?: "PL",
+                    isGoalkeeper = player.position == 1,
+                    modifier = Modifier.size(46.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = player.name,
+                        color = FplText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${team?.name ?: "Premier League"} • ${player.positionName} • £${player.price}m",
+                        color = FplCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (player.news.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FplPink.copy(alpha = 0.15f))
+                            .border(1.dp, FplPink.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = player.news,
+                            color = FplPink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // الصف الأول: النقاط، الفورمة، الملكية
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FplDarkBg.copy(alpha = 0.7f))
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    StatMiniBox(label = "Total Pts", value = "${player.totalPoints}", highlight = true)
+                    StatMiniBox(label = "GW Pts", value = "${player.gwPoints}")
+                    StatMiniBox(label = "Form", value = player.form)
+                    StatMiniBox(label = "Selected", value = "${player.ownership}%")
+                }
+
+                // الصف الثاني: الأهداف، الصناعة، البونص، الكلين شيت، الدقائق
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FplPurple.copy(alpha = 0.45f))
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    StatMiniBox(label = "Goals", value = "${player.goalsScored}")
+                    StatMiniBox(label = "Assists", value = "${player.assists}")
+                    StatMiniBox(label = "Bonus", value = "${player.bonus}")
+                    StatMiniBox(label = "CS", value = "${player.cleanSheets}")
+                    StatMiniBox(label = "Mins", value = "${player.minutes}")
+                }
+
+                if (upcomingFdrList.isNotEmpty()) {
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
+
+                    Text(
+                        text = "Upcoming Fixtures (FDR)",
+                        color = FplText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        upcomingFdrList.forEach { fix ->
+                            val fdrBg = FdrPalette.bg(fix.difficulty)
+                            val fdrTextCol = FdrPalette.text(fix.difficulty)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(fdrBg)
+                                    .padding(vertical = 6.dp, horizontal = 2.dp)
+                            ) {
+                                Text(
+                                    text = "GW${fix.event}",
+                                    color = fdrTextCol.copy(alpha = 0.75f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${fix.opponentShortName} (${if (fix.isHome) "H" else "A"})",
+                                    color = fdrTextCol,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text("Close", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    )
+}
+@Composable
+private fun StatMiniBox(
+    label: String,
+    value: String,
+    highlight: Boolean = false
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            color = FplText.copy(alpha = 0.65f),
+            fontSize = 10.sp
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            color = if (highlight) FplGreen else FplText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold
         )
     }
 }
@@ -1041,195 +1162,440 @@ private fun DraftPitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        slotIndices.forEach { idx ->
-            val pid = slotPlayerIds[idx]
-            val player = pid?.let { playersById[it] }
+        slotIndices.forEach { slotIdx ->
+            val player = slotPlayerIds.getOrNull(slotIdx)?.let { playersById[it] }
             val team = player?.let { teamsMap[it.teamId] }
-            val isCap = player != null && player.id == captainId
-            val isVice = player != null && player.id == viceCaptainId
-            val isSelectedForSwap = swapSourceIndex == idx
+            val pos = slotPositions.getOrNull(slotIdx) ?: 1
+            val isBench = slotIdx >= 11
 
-            DraftPlayerNode(
-                player = player,
-                teamShort = team?.shortName ?: "PL",
-                teamCode = team?.code,
-                isCaptain = isCap,
-                isVice = isVice,
-                isSelectedForSwap = isSelectedForSwap,
-                getPoints = getPoints,
-                onClick = { onSlotClick(idx) }
-            )
+            // وضع كل لاعب داخل Box بـ weight(1f) يضمن أن الـ 5 لاعبين يأخذون نفس المساحة بالضبط
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                DraftPitchNode(
+                    positionLabel = positionLabelOf(pos),
+                    player = player,
+                    teamShort = team?.shortName ?: "PL",
+                    teamCode = team?.code,
+                    isCaptain = player != null && player.id == captainId && !isBench,
+                    isViceCaptain = player != null && player.id == viceCaptainId && !isBench,
+                    isSwapSelected = swapSourceIndex == slotIdx,
+                    points = player?.let { getPoints(it) } ?: 0,
+                    isFiveInRow = slotIndices.size >= 5,
+                    onClick = { onSlotClick(slotIdx) }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DraftPlayerNode(
+private fun DraftPitchNode(
+    positionLabel: String,
     player: PlayerDto?,
     teamShort: String,
     teamCode: Int?,
     isCaptain: Boolean,
-    isVice: Boolean,
-    isSelectedForSwap: Boolean,
-    getPoints: (PlayerDto) -> Int,
+    isViceCaptain: Boolean,
+    isSwapSelected: Boolean,
+    points: Int,
+    isFiveInRow: Boolean = false,
     onClick: () -> Unit
 ) {
-    val cardWidth = 64.dp
+    val borderMod = if (isSwapSelected) {
+        Modifier
+            .border(2.dp, FplOrange, RoundedCornerShape(10.dp))
+            .background(FplOrange.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+    } else Modifier
+
+    // لو الصف فيه 5 لاعبين يأخذ كل لاعب 62.dp بالتساوي، ولو 4 أو أقل يأخذ 70.dp
+    val cardWidth = if (isFiveInRow) 62.dp else 70.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(cardWidth)
+            .then(borderMod)
             .clickable { onClick() }
             .padding(1.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-                .height(46.dp)
-                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                .background(
-                    if (isSelectedForSwap) FplOrange.copy(alpha = 0.5f)
-                    else Color.Black.copy(alpha = 0.25f)
-                )
-                .border(
-                    width = if (isSelectedForSwap) 1.5.dp else 0.dp,
-                    color = if (isSelectedForSwap) FplOrange else Color.Transparent,
-                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
-                )
-                .clipToBounds(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (player != null) {
+        if (player == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 3.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .background(Color.Black.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.25f))
+                        .border(1.5.dp, FplGreen.copy(alpha = 0.8f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Player",
+                        tint = FplGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-2).dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FplText)
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = positionLabel,
+                        color = FplPurple,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFF3EFF6))
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "+ Add",
+                        color = FplPurple.copy(alpha = 0.7f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else {
+            val displayedPoints = if (isCaptain) points * 2 else points
+
+            // 1. المربع العلوي المقصوص خلف التيشيرت
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 3.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .background(Color.Black.copy(alpha = 0.22f))
+                    .clipToBounds()
+            ) {
                 TeamKitIcon(
                     teamCode = teamCode,
                     teamShort = teamShort,
                     isGoalkeeper = player.position == 1,
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(54.dp)
                         .align(Alignment.BottomCenter)
-                        .offset(y = 10.dp)
+                        .offset(y = 13.dp)
                 )
 
-                val badge = when {
+                val badgeText = when {
                     isCaptain -> "C"
-                    isVice -> "V"
+                    isViceCaptain -> "V"
                     else -> null
                 }
-                badge?.let { b ->
+
+                badgeText?.let { badge ->
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(2.dp)
-                            .size(14.dp)
+                            .padding(3.dp)
+                            .size(17.dp)
                             .clip(CircleShape)
-                            .background(FplSurface),
+                            .background( FplSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = b,
+                            text = badge,
                             color = FplText,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                platformStyle = PlatformTextStyle(
+                                    includeFontPadding = false
+                                )
+                            ),
+                            modifier = Modifier.offset(y = (-0.5).dp) // ضبط بصري دقيق في السنتر
                         )
                     }
                 }
-            } else {
+            }
+
+            // 2. الكارت المزدوج السفلي (تم حذف .size(54.dp) التي كانت تصغر العرض!)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-2).dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(FplGreen.copy(alpha = 0.25f)),
+                        .fillMaxWidth()
+                        .background(FplSurface)
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add", tint = FplGreen, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = player.name,
+                        color = FplText,
+                        fontSize = if (isFiveInRow) 9.sp else 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.6.dp)
+                        .background(FplSurface)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (isCaptain) FplText.copy(0.7f) else FplText)
+                        .padding(horizontal = 1.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$displayedPoints pts • £${player.price}m",
+                        color = FplGradientTop,
+                        fontSize = if (isFiveInRow) 8.sp else 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
+    }
+}
+@Composable
+private fun DraftPlayerPickerDialog(
+    requiredPosition: Int,
+    maxAffordablePrice: Double,
+    teamCounts: Map<Int, Int>,
+    allPlayers: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    alreadySelectedIds: Set<Int>,
+    onSelectPlayer: (PlayerDto) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = (-2).dp)
-                .clip(RoundedCornerShape(6.dp))
-                .border(0.5.dp, Color.Black.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(FplSurface)
-                    .padding(horizontal = 2.dp, vertical = 0.5.dp),
-                contentAlignment = Alignment.Center
-            ) {
+    val filteredPlayers = remember(allPlayers, requiredPosition, query, alreadySelectedIds) {
+        allPlayers
+            .asSequence()
+            .filter { it.position == requiredPosition }
+            .filter { !alreadySelectedIds.contains(it.id) }
+            .filter {
+                if (query.isBlank()) true
+                else it.name.contains(query, ignoreCase = true) ||
+                        (teamsMap[it.teamId]?.shortName?.contains(query, ignoreCase = true) == true)
+            }
+            .sortedByDescending { it.totalPoints }
+            .take(80)
+            .toList()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FplSurface,
+        title = {
+            Column {
                 Text(
-                    text = player?.name ?: "Empty",
-                    color = if (player != null) FplText else FplText.copy(alpha = 0.4f),
-                    fontSize = 9.sp,
+                    text = "Select ${positionLabelOf(requiredPosition)} Player",
+                    color = FplText,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    fontSize = 17.sp
+                )
+                Text(
+                    text = "Budget: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m • Max 3 per club",
+                    color = FplGreen,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.6.dp)
-                    .background(Color(0xFFE2DCE7))
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFF5F1F8))
-                    .padding(horizontal = 1.dp, vertical = 0.5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val bottomText = if (player != null) {
-                    val p = getPoints(player)
-                    val finalP = if (isCaptain) p * 2 else p
-                    "$finalP pts"
-                } else "—"
-
-                Text(
-                    text = bottomText,
-                    color = Color(0xFF25082B),
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center
+        },
+        text = {
+            Column(modifier = Modifier.height(400.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
+                        focusedBorderColor = FplGreen,
+                        unfocusedBorderColor = FplText.copy(alpha = 0.2f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp)
+                ) {
+                    items(filteredPlayers, key = { it.id }) { player ->
+                        val team = teamsMap[player.teamId]
+                        val canAfford = player.price <= (maxAffordablePrice + 0.001)
+                        val currentTeamCount = teamCounts[player.teamId] ?: 0
+                        val underClubLimit = currentTeamCount < 3
+                        val isSelectable = canAfford && underClubLimit
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelectable) FplDarkBg.copy(alpha = 0.65f)
+                                    else FplDarkBg.copy(alpha = 0.25f)
+                                )
+                                .clickable {
+                                    when {
+                                        !underClubLimit -> {
+                                            Toast.makeText(
+                                                context,
+                                                "لا يمكن اختيار أكثر من 3 لاعبين من فريق ${team?.name ?: "واحد"}!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+
+                                        !canAfford -> {
+                                            Toast.makeText(
+                                                context,
+                                                "Player price (£${player.price}m) exceeds remaining budget (£${
+                                                    String.format(
+                                                        Locale.US,
+                                                        "%.1f",
+                                                        maxAffordablePrice
+                                                    )
+                                                }m)!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+
+                                        else -> onSelectPlayer(player)
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                TeamKitIcon(
+                                    teamCode = team?.code,
+                                    teamShort = team?.shortName ?: "PL",
+                                    isGoalkeeper = player.position == 1,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = player.name,
+                                        color = if (isSelectable) FplText else FplText.copy(alpha = 0.4f),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        text = "${team?.shortName ?: "PL"} • £${player.price}m • ${player.totalPoints} pts",
+                                        color = if (isSelectable) FplText.copy(alpha = 0.65f) else FplText.copy(alpha = 0.3f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "Form: ${player.form}",
+                                    color = if (isSelectable) FplGreen else FplText.copy(alpha = 0.3f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (!underClubLimit) {
+                                    Text(
+                                        text = "Max 3 from club",
+                                        color = FplPink,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else if (!canAfford) {
+                                    Text(
+                                        text = "Too expensive",
+                                        color = FplPink,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
-    }
+    )
 }
 
 @Composable
 private fun DraftStatColumn(
     label: String,
     value: String,
-    valueColor: Color = FplText,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    valueColor: Color = FplText
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
-            color = FplText.copy(alpha = 0.7f),
+            color = Color.White.copy(alpha = 0.7f),
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
             color = if (highlight) FplGreen else valueColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Black
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold
         )
     }
 }
@@ -1239,7 +1605,14 @@ private fun VerticalDividerBox() {
     Box(
         modifier = Modifier
             .width(1.dp)
-            .height(28.dp)
-            .background(Color.White.copy(alpha = 0.15f))
+            .height(26.dp)
+            .background(Color.White.copy(alpha = 0.2f))
     )
+}
+
+private fun positionLabelOf(pos: Int): String = when (pos) {
+    1 -> "GKP"
+    2 -> "DEF"
+    3 -> "MID"
+    else -> "FWD"
 }

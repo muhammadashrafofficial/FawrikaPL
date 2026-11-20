@@ -99,6 +99,21 @@ data class StandingsPageWrapper(
     @SerializedName("has_next") val hasNext: Boolean = false
 )
 
+data class EventLiveResponse(
+    val elements: List<LiveElementDto>? = emptyList()
+)
+
+data class LiveElementDto(
+    val id: Int,
+    val stats: LiveElementStatsDto?
+)
+
+data class LiveElementStatsDto(
+    val minutes: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    val bonus: Int = 0
+)
+
 data class StandingResultRawDto(
     val id: Long = 0,
     val entry: Long = 0,

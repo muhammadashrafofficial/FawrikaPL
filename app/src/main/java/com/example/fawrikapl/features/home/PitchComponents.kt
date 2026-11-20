@@ -211,52 +211,56 @@ fun FootballPitchView(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             PitchLine(
-                squad.goalkeepers,
-                teamsMap,
-                teamStatuses,
-                squad.captainId,
-                viceCaptainId,
-                squad.showGwPoints,
-                currentGwId,
-                futureGwOffset,
-                fixturesByGw,
-                onPlayerClick
+                players = squad.goalkeepers,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
             )
             PitchLine(
-                squad.defenders,
-                teamsMap,
-                teamStatuses,
-                squad.captainId,
-                viceCaptainId,
-                squad.showGwPoints,
-                currentGwId,
-                futureGwOffset,
-                fixturesByGw,
-                onPlayerClick
+                players = squad.defenders,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
             )
             PitchLine(
-                squad.midfielders,
-                teamsMap,
-                teamStatuses,
-                squad.captainId,
-                viceCaptainId,
-                squad.showGwPoints,
-                currentGwId,
-                futureGwOffset,
-                fixturesByGw,
-                onPlayerClick
+                players = squad.midfielders,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
             )
             PitchLine(
-                squad.forwards,
-                teamsMap,
-                teamStatuses,
-                squad.captainId,
-                viceCaptainId,
-                squad.showGwPoints,
-                currentGwId,
-                futureGwOffset,
-                fixturesByGw,
-                onPlayerClick
+                players = squad.forwards,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
             )
         }
 
@@ -356,6 +360,7 @@ private fun PitchLine(
     teamStatuses: Map<Int, MatchStatus>,
     captainId: Int?,
     viceCaptainId: Int?,
+    captainMultiplier: Int = 2,
     showGwPoints: Boolean,
     currentGwId: Int = 1,
     futureGwOffset: Int = 0,
@@ -392,6 +397,7 @@ private fun PitchLine(
                     showGwPoints = showGwPoints,
                     fixtureLabel = fixtureText,
                     isFiveInRow = isFiveInRow,
+                    captainMultiplier = captainMultiplier,
                     onClick = { onPlayerClick(player) }
                 )
             }
@@ -461,14 +467,14 @@ fun PitchPlayerNode(
     matchStatus: MatchStatus,
     isCaptain: Boolean,
     isViceCaptain: Boolean,
+    captainMultiplier: Int = 2,
     showGwPoints: Boolean,
     fixtureLabel: String? = null,
     isFiveInRow: Boolean = false,
     onClick: () -> Unit
 ) {
     val rawPoints = if (showGwPoints) player.gwPoints else player.totalPoints
-    val displayedPoints = if (showGwPoints && isCaptain) rawPoints * 2 else rawPoints
-
+    val displayedPoints = if (showGwPoints && isCaptain) rawPoints * captainMultiplier else rawPoints
     val bottomBadgeText = when {
         fixtureLabel != null -> fixtureLabel
         showGwPoints && matchStatus == MatchStatus.UPCOMING -> "will play"
@@ -513,6 +519,7 @@ fun PitchPlayerNode(
             )
 
             val badgeText = when {
+                isCaptain && captainMultiplier >= 3 -> "3C"
                 isCaptain -> "C"
                 isViceCaptain -> "V"
                 else -> null
@@ -531,7 +538,7 @@ fun PitchPlayerNode(
                     Text(
                         text = badge,
                         color = FplText,
-                        fontSize = 10.sp,
+                        fontSize = if (badge.length > 1) 8.sp else 10.sp,
                         lineHeight = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,

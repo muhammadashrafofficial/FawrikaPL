@@ -16,6 +16,9 @@ interface FplApi {
     @GET("api/element-summary/{playerId}/")
     suspend fun getPlayerSummary(@Path("playerId") playerId: Int): com.example.fawrikapl.core.model.ElementSummaryResponse
 
+    @GET("api/event/{eventId}/live/")
+    suspend fun getEventLive(@Path("eventId") eventId: Int): com.example.fawrikapl.core.model.EventLiveResponse
+
     @GET("api/fixtures/")
     suspend fun getFixtures(@Query("event") eventId: Int? = null): List<FixtureDto>
 

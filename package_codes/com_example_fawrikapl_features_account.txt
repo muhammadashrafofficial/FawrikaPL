@@ -129,7 +129,7 @@ fun ManagerAccountScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (savedManagerId != null && !isEditingCode) "Current account" else "Manager ID",
+                            text = if (savedManagerId != null && !isEditingCode) strings.stateOfAccount else strings.stateOfID,
                             color = FplText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
@@ -154,7 +154,7 @@ fun ManagerAccountScreen(
 
                     if (!isEditingCode && savedManagerId != null) {
                         Text(
-                            text = "Auto save for code",
+                            text = strings.autoSaveState,
                             color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -180,7 +180,7 @@ fun ManagerAccountScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Change ID",
+                                    text = strings.changeID,
                                     color = FplPurple,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp
@@ -205,7 +205,7 @@ fun ManagerAccountScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Unlink",
+                                    text = strings.linkState,
                                     color = FplPink,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
@@ -214,7 +214,7 @@ fun ManagerAccountScreen(
                         }
                     } else {
                         Text(
-                            text = "Auto save ID",
+                            text = strings.autoSaveID,
                             color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp
                         )
@@ -280,7 +280,7 @@ fun ManagerAccountScreen(
                                     )
                                 } else {
                                     Text(
-                                        text = "Save team",
+                                        text = strings.saveTeam,
                                         color = FplText,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
@@ -428,7 +428,7 @@ fun ManagerAccountScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = if (myTeamNotificationsEnabled) "My Team Alerts: ON 🔔" else "Enable My Team Live Alerts",
+                                text = if (myTeamNotificationsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
                                 color = if (myTeamNotificationsEnabled) FplGreen else FplText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -474,7 +474,7 @@ fun ManagerAccountScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (priceAlertsEnabled) "Price Alerts: ON 💰" else "Enable Price Change Alerts",
+                        text = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
                         color = if (priceAlertsEnabled) FplCyan else FplText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -520,7 +520,7 @@ fun ManagerAccountScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (deadlineAlertsEnabled) "Deadline Reminder: ON ⏰" else "Enable GW Deadline Reminder",
+                            text = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.priceAlertsReminderOff,
                             color = if (deadlineAlertsEnabled) FplOrange else FplText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -571,12 +571,12 @@ fun ManagerAccountScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             StatColumn(
-                                label = "Total points",
+                                label = strings.totalPointWord,
                                 value = "${manager.overallPoints}",
                                 highlight = true
                             )
-                            StatColumn(label = "GW points", value = "${manager.eventPoints}")
-                            StatColumn(label = "Overall rank", value = "#${manager.overallRank}")
+                            StatColumn(label = strings.gwPointWord, value = "${manager.eventPoints}")
+                            StatColumn(label = strings.overallRank, value = "#${manager.overallRank}")
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Button(
@@ -596,7 +596,7 @@ fun ManagerAccountScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Display my team", color = FplGreen, fontWeight = FontWeight.Bold)
+                            Text(strings.displayMyTeam, color = FplGreen, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -607,6 +607,7 @@ fun ManagerAccountScreen(
 
 @Composable
 fun ThemeSelectorCard() {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val currentTheme = ThemeState.currentMode
 
@@ -631,13 +632,13 @@ fun ThemeSelectorCard() {
             ) {
                 Column {
                     Text(
-                        text = "🎨 App Theme",
+                        text = strings.themeState,
                         color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "Choose the theme",
+                        text = strings.chooseTheme,
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp
                     )
@@ -708,10 +709,12 @@ fun ThemeSelectorCard() {
 
                     RadioButton(
                         selected = isSelected,
-                        onClick = { ThemeState.setTheme(context, mode) },
+                        onClick = {
+                            ThemeState.setTheme(context, mode)
+                        },
                         colors = RadioButtonDefaults.colors(
                             selectedColor = FplGreen,
-                            unselectedColor = FplText.copy(alpha = 0.4f)
+                            unselectedColor = FplText.copy(alpha = 0.5f)
                         )
                     )
                 }
@@ -722,93 +725,73 @@ fun ThemeSelectorCard() {
 
 @Composable
 fun FdrPaletteCard() {
-    val context = LocalContext.current
-    val currentPalette = FdrPalette.mode
+    val strings = LocalAppStrings.current
 
-    Card(
+    val context = LocalContext.current
+    val current = FdrPalette.mode
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = FplSurface),
-        border = BorderStroke(1.dp, FplText.copy(alpha = 0.08f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column {
-                Text(
-                    text = "🎨 FDR Color Palette",
-                    color = FplText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp
-                )
-                Text(
-                    text = "Choose fixture difficulty colors",
-                    color = FplText.copy(alpha = 0.65f),
-                    fontSize = 12.sp
-                )
-            }
+        Text(
+            text = strings.fdrTitle,
+            color = FplText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp
+        )
+        Text(
+            text = strings.fdrSubtitle,
+            color = FplText.copy(alpha = 0.6f),
+            fontSize = 12.sp
+        )
 
-            FdrPaletteMode.entries.forEach { paletteMode ->
-                val isSelected = currentPalette == paletteMode
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable {
-                            FdrPalette.setMode(context, paletteMode)
-                        }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // عينة ألوان مصغرة (درجات الصعوبة 1 إلى 5)
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            (1..5).forEach { diff ->
-                                val sampleColor = FdrPalette.bgFor(paletteMode, diff)
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(sampleColor)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        Text(
-                            text = paletteMode.title,
-                            color = if (isSelected) FplGreen else FplText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    RadioButton(
-                        selected = isSelected,
-                        onClick = { FdrPalette.setMode(context, paletteMode) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = FplGreen,
-                            unselectedColor = FplText.copy(alpha = 0.4f)
-                        )
+        FdrPaletteMode.entries.forEach { mode ->
+            val selected = current == mode
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) FplGreen.copy(alpha = 0.12f) else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (selected) FplGreen else FplText.copy(alpha = 0.12f),
+                        RoundedCornerShape(12.dp)
                     )
+                    .clickable { FdrPalette.setMode(context, mode) }
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = mode.title,
+                    color = FplText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..5).forEach { d ->
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FdrPalette.bgFor(mode, d)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$d",
+                                color = FdrPalette.textFor(mode, d),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
             }
         }

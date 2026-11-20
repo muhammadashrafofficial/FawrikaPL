@@ -545,12 +545,17 @@ fun RivalComparisonContent(
     val rivalDiffIds = remember(myIds, rivalIds) { rivalIds.subtract(myIds) }
     val myDiffIds = remember(myIds, rivalIds) { myIds.subtract(rivalIds) }
 
-    val myCaptain = remember(myPicks, playersById) {
-        myPicks.find { it.isCaptain }?.let { playersById[it.element] }
+    val myCapPick = remember(myPicks) { myPicks.find { it.isCaptain } }
+    val myCaptain = remember(myCapPick, playersById) {
+        myCapPick?.let { playersById[it.element] }
     }
-    val rivalCaptain = remember(rivalPicks, playersById) {
-        rivalPicks.find { it.isCaptain }?.let { playersById[it.element] }
+    val myCapMultiplier = (myCapPick?.multiplier ?: 2).coerceAtLeast(2)
+
+    val rivalCapPick = remember(rivalPicks) { rivalPicks.find { it.isCaptain } }
+    val rivalCaptain = remember(rivalCapPick, playersById) {
+        rivalCapPick?.let { playersById[it.element] }
     }
+    val rivalCapMultiplier = (rivalCapPick?.multiplier ?: 2).coerceAtLeast(2)
 
     val similarityPercent = remember(sharedIds) { ((sharedIds.size / 15.0) * 100).toInt() }
 
@@ -627,9 +632,14 @@ fun RivalComparisonContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("My Captain", color = FplGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "${myCaptain?.name ?: "-"} (${(myCaptain?.gwPoints ?: 0) * 2} pts)",
+                        text = if (myCapMultiplier >= 3) "My Captain (3xC)" else "My Captain",
+                        color = FplGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${myCaptain?.name ?: "-"} (${(myCaptain?.gwPoints ?: 0) * myCapMultiplier} pts)",
                         color = FplText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -648,9 +658,14 @@ fun RivalComparisonContent(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.End
                 ) {
-                    Text("Rival Captain", color = FplCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "${rivalCaptain?.name ?: "-"} (${(rivalCaptain?.gwPoints ?: 0) * 2} pts)",
+                        text = if (rivalCapMultiplier >= 3) "Rival Captain (3xC)" else "Rival Captain",
+                        color = FplCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${rivalCaptain?.name ?: "-"} (${(rivalCaptain?.gwPoints ?: 0) * rivalCapMultiplier} pts)",
                         color = FplText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,

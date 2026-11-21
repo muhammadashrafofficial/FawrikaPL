@@ -11,19 +11,13 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.example.fawrikapl.MainActivity
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
-import java.util.concurrent.TimeUnit
 
-object MatchAlertManager {
+object FplAlertManager {
 
     private const val PREFS_NAME = "fawrika_match_alerts_prefs"
     private const val KEY_SUBSCRIBED_IDS = "subscribed_fixture_ids"
@@ -31,6 +25,63 @@ object MatchAlertManager {
     private const val CHANNEL_ID = "match_live_events_channel"
     private const val WORK_NAME = "fawrika_match_alert_worker"
 
+    private const val KEY_MY_TEAM_ALERTS_ENABLED = "my_team_alerts_enabled"
+    private const val KEY_MY_TEAM_PLAYER_IDS = "my_team_player_ids"
+
+    fun isMyTeamAlertsEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_MY_TEAM_ALERTS_ENABLED, false)
+    }
+
+    fun setMyTeamAlertsEnabled(context: Context, enabled: Boolean, currentTeamIds: Set<Int>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_MY_TEAM_ALERTS_ENABLED, enabled).apply()
+        if (enabled) {
+            syncMyTeamSubscriptions(context, currentTeamIds)
+        } else {
+            // إلغاء اشتراك لاعبي الفريق فقط (مع الحفاظ على الاشتراكات اليدوية)
+            val oldTeamIds = getSavedMyTeamIds(context)
+            val manualIds = getSubscribedPlayerIds(context)
+            val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+            oldTeamIds.filter { it !in manualIds }.forEach { id ->
+                messaging.unsubscribeFromTopic("player_$id")
+            }
+            prefs.edit().remove(KEY_MY_TEAM_PLAYER_IDS).apply()
+        }
+    }
+
+    fun syncMyTeamSubscriptions(context: Context, newTeamIds: Set<Int>) {
+        if (!isMyTeamAlertsEnabled(context) || newTeamIds.isEmpty()) return
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val oldTeamIds = getSavedMyTeamIds(context)
+        val manualIds = getSubscribedPlayerIds(context)
+        val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+
+        // 1. إلغاء الاشتراك من اللاعبين اللي اتباعوا (بشرط ميكونوش مفعلين يدوياً)
+        val removed = oldTeamIds - newTeamIds
+        removed.filter { it !in manualIds }.forEach { id ->
+            messaging.unsubscribeFromTopic("player_$id")
+        }
+
+        // 2. الاشتراك التلقائي للاعبين الجدد في التشكيلة
+        val added = newTeamIds - oldTeamIds
+        added.forEach { id ->
+            messaging.subscribeToTopic("player_$id")
+        }
+
+        prefs.edit()
+            .putStringSet(KEY_MY_TEAM_PLAYER_IDS, newTeamIds.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun getSavedMyTeamIds(context: Context): Set<Int> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_MY_TEAM_PLAYER_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+    }
     fun getSubscribedFixtureIds(context: Context): Set<Int> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getStringSet(KEY_SUBSCRIBED_IDS, emptySet())
@@ -43,36 +94,75 @@ object MatchAlertManager {
         return fixtureId in getSubscribedFixtureIds(context)
     }
 
-    fun toggleSubscription(
+    fun showNotification(
         context: Context,
-        fixture: FixtureDto,
-        homeTeam: TeamDto?,
-        awayTeam: TeamDto?,
-        playersById: Map<Int, PlayerDto>
-    ): Boolean {
+        uniqueKey: String,
+        title: String?,
+        body: String?
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "fawrika_match_alerts",
+                "Match Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            manager.createNotificationChannel(channel)
+        }
+
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            uniqueKey.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, "fawrika_match_alerts")
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        manager.notify(uniqueKey.hashCode(), notification)
+    }
+
+    fun toggleSubscription(context: Context, fixtureId: Int): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val current = getSubscribedFixtureIds(context).toMutableSet()
-        val nowSubscribed: Boolean
+        val topic = "fixture_$fixtureId"
 
-        if (fixture.id in current) {
-            current.remove(fixture.id)
-            nowSubscribed = false
+        val nowSubscribed = if (fixtureId in current) {
+            current.remove(fixtureId)
+            com.google.firebase.messaging.FirebaseMessaging.getInstance()
+                .unsubscribeFromTopic(topic)
+            false
         } else {
-            current.add(fixture.id)
-            nowSubscribed = true
-            // تسجيل الأحداث الحالية للمباراة كمقروءة حتى لا يرسل إشعارات قديمة بأثر رجعي
-            seedCurrentEventsAsSeen(context, fixture)
+            current.add(fixtureId)
+            com.google.firebase.messaging.FirebaseMessaging.getInstance()
+                .subscribeToTopic(topic)
+            true
         }
 
         prefs.edit()
             .putStringSet(KEY_SUBSCRIBED_IDS, current.map { it.toString() }.toSet())
             .apply()
-
-        if (current.isNotEmpty()) {
-            scheduleBackgroundWorker(context)
-        } else {
-            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
-        }
 
         return nowSubscribed
     }
@@ -250,19 +340,39 @@ object MatchAlertManager {
         NotificationManagerCompat.from(context).notify(notificationId, notification)
     }
 
-    fun scheduleBackgroundWorker(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+    private const val KEY_SUBSCRIBED_PLAYER_IDS = "subscribed_player_ids"
 
-        val request = PeriodicWorkRequestBuilder<MatchAlertWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+    fun getSubscribedPlayerIds(context: Context): Set<Int> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_SUBSCRIBED_PLAYER_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
     }
+
+    fun togglePlayerSubscription(context: Context, playerId: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val current = getSubscribedPlayerIds(context).toMutableSet()
+        val topic = "player_$playerId"
+
+        val nowSubscribed = if (playerId in current) {
+            current.remove(playerId)
+            com.google.firebase.messaging.FirebaseMessaging.getInstance()
+                .unsubscribeFromTopic(topic)
+            false
+        } else {
+            current.add(playerId)
+            com.google.firebase.messaging.FirebaseMessaging.getInstance()
+                .subscribeToTopic(topic)
+            true
+        }
+
+        prefs.edit()
+            .putStringSet(KEY_SUBSCRIBED_PLAYER_IDS, current.map { it.toString() }.toSet())
+            .apply()
+
+        return nowSubscribed
+    }
+
 }
+

@@ -125,66 +125,6 @@ object OfficialLineupRepository {
         }
     }
 
-    suspend fun fetchEspnMatchStatuses(
-        fixtures: List<FixtureDto>,
-        teamsMap: Map<Int, TeamDto>
-    ): Map<Int, String> = withContext(Dispatchers.IO) {
-        if (fixtures.isEmpty()) return@withContext emptyMap()
-
-        val allDates = fixtures.mapNotNull { it.kickoffTime }
-            .flatMap { buildDateCandidates(it) }
-            .distinct()
-
-        val espnEvents = mutableListOf<JSONObject>()
-        for (dateStr in allDates) {
-            val json = fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=$dateStr")
-                ?: continue
-            val events = json.optJSONArray("events") ?: continue
-            for (i in 0 until events.length()) {
-                events.optJSONObject(i)?.let { espnEvents.add(it) }
-            }
-        }
-
-        if (espnEvents.isEmpty()) return@withContext emptyMap()
-
-        val result = HashMap<Int, String>()
-        for (fix in fixtures) {
-            val homeTeam = teamsMap[fix.teamH]
-            val awayTeam = teamsMap[fix.teamA]
-
-            for (event in espnEvents) {
-                val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-                val competitors = comp.optJSONArray("competitors") ?: continue
-
-                var hName = ""; var hAbbr = ""
-                var aName = ""; var aAbbr = ""
-                for (c in 0 until competitors.length()) {
-                    val item = competitors.optJSONObject(c) ?: continue
-                    val teamObj = item.optJSONObject("team") ?: continue
-                    if (item.optString("homeAway") == "home") {
-                        hName = teamObj.optString("displayName")
-                        hAbbr = teamObj.optString("abbreviation")
-                    } else if (item.optString("homeAway") == "away") {
-                        aName = teamObj.optString("displayName")
-                        aAbbr = teamObj.optString("abbreviation")
-                    }
-                }
-
-                if (teamMatchesEspn(homeTeam, hName, hAbbr) && teamMatchesEspn(awayTeam, aName, aAbbr)) {
-                    val statusName = comp.optJSONObject("status")
-                        ?.optJSONObject("type")
-                        ?.optString("name")
-                        .orEmpty()
-                    if (statusName.isNotBlank()) {
-                        result[fix.id] = statusName
-                    }
-                    break
-                }
-            }
-        }
-        result
-    }
-
     private fun buildDateCandidates(iso: String): List<String> {
         return try {
             val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {

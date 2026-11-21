@@ -13,8 +13,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -243,7 +243,7 @@ fun LeaguesScreen(
                             .clip(CircleShape)
                             .background(FplSurface)
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = FplGreen)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
@@ -614,7 +614,7 @@ fun LeagueCardItem(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Icon(
-                    imageVector = Icons.Default.ArrowForward,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = FplText.copy(alpha = 0.4f),
                     modifier = Modifier.size(18.dp)

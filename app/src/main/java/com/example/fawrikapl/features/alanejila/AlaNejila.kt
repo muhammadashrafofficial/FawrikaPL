@@ -1421,8 +1421,7 @@ private fun DraftPlayerPickerDialog(
             .filter { it.position == requiredPosition }
             .filter { !alreadySelectedIds.contains(it.id) }
             .filter {
-                if (query.isBlank()) true
-                else it.name.contains(query, ignoreCase = true) ||
+                query.isBlank() || it.name.contains(query, ignoreCase = true) ||
                         (teamsMap[it.teamId]?.shortName?.contains(query, ignoreCase = true) == true)
             }
             .sortedByDescending { it.totalPoints }

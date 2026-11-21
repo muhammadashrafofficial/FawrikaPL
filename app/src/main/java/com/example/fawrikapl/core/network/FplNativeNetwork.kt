@@ -198,7 +198,8 @@ object FplNativeNetwork {
     }
 }
 
-suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> = withContext(
+    Dispatchers.IO) {
     try {
         val url = java.net.URL("https://fantasy.premierleague.com/api/event/$eventId/live/")
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {

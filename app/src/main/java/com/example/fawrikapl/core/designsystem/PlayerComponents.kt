@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -414,6 +415,13 @@ fun PlayerDetailDialog(
     }
     var isLoadingHistory by remember { mutableStateOf(true) }
 
+    val context = LocalContext.current
+    var subscribedAlert by remember(player.id) {
+        mutableStateOf(
+            isNotificationEnabled || (player.id in com.example.fawrikapl.core.notification.FplAlertManager.getSubscribedPlayerIds(context))
+        )
+    }
+
     LaunchedEffect(player.id) {
         isLoadingHistory = true
         recentHistory = fetchPlayerRecentHistory(player.id)
@@ -455,15 +463,32 @@ fun PlayerDetailDialog(
                         )
                     }
 
-                    IconButton(onClick = onToggleNotification) {
+                    IconButton(
+                        onClick = {
+                            val newState = com.example.fawrikapl.core.notification.FplAlertManager
+                                .togglePlayerSubscription(context, player.id)
+                            subscribedAlert = newState
+                            onToggleNotification()
+                            val msg = if (newState) {
+                                "🔔 Player alerts ON (${player.name})"
+                            } else {
+                                "🔕 Player alerts OFF"
+                            }
+                            android.widget.Toast.makeText(
+                                context,
+                                msg,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    ) {
                         Icon(
-                            imageVector = if (isNotificationEnabled) {
+                            imageVector = if (subscribedAlert) {
                                 Icons.Filled.NotificationsActive
                             } else {
                                 Icons.Outlined.NotificationsNone
                             },
                             contentDescription = "Player Alerts",
-                            tint = if (isNotificationEnabled) FplCyan else FplText.copy(alpha = 0.5f)
+                            tint = if (subscribedAlert) FplCyan else FplText.copy(alpha = 0.5f)
                         )
                     }
 
@@ -928,7 +953,7 @@ fun SafeVectorClubBadge(
         // مسار الدرع متوافق مع جميع إصدارات Compose و Layoutlib
         val shieldPath = Path().apply {
             moveTo(pad, h * 0.14f)
-            quadraticBezierTo(w * 0.5f, pad * 0.4f, w - pad, h * 0.14f)
+            quadraticTo(w * 0.5f, pad * 0.4f, w - pad, h * 0.14f)
             lineTo(w - pad, h * 0.54f)
             cubicTo(
                 w - pad, h * 0.78f,

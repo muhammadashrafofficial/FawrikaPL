@@ -24,9 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Search
@@ -108,11 +108,10 @@ fun MarketScreen(
     val filteredPlayers = remember(players, searchQuery, selectedPositionFilter, selectedTeamFilter, teamsMap) {
         val baseSequence = players
             .asSequence()
-            .filter { if (selectedPositionFilter == 0) true else it.position == selectedPositionFilter }
-            .filter { if (selectedTeamFilter <= 0) true else it.teamId == selectedTeamFilter }
+            .filter { selectedPositionFilter == 0 || it.position == selectedPositionFilter }
+            .filter { selectedTeamFilter <= 0 || it.teamId == selectedTeamFilter }
             .filter {
-                if (searchQuery.isBlank()) true
-                else it.name.contains(searchQuery, ignoreCase = true) ||
+                searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) ||
                         (teamsMap[it.teamId]?.name?.contains(searchQuery, ignoreCase = true) == true) ||
                         (teamsMap[it.teamId]?.shortName?.contains(searchQuery, ignoreCase = true) == true)
             }
@@ -161,7 +160,7 @@ fun MarketScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.CompareArrows,
+                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                     contentDescription = "Compare",
                     tint = FplPurple,
                     modifier = Modifier.size(18.dp)
@@ -556,7 +555,7 @@ fun PlayerVsPlayerDialog(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CompareArrows, contentDescription = null, tint = FplGreen)
+                Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = FplGreen)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Head-to-Head Comparison",

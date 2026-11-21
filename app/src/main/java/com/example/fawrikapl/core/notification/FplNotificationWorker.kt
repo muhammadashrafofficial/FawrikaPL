@@ -80,17 +80,13 @@ class FplNotificationWorker(
             val repo = FplRepository(appContext)
             val cachedGwId = repo.getCachedBootstrap()?.third?.id
 
-            val hasLiveMatch = if (cachedGwId != null && cachedGwId > 0) {
-                try {
-                    val fixtures = FixturesRepository.getGameweek(cachedGwId)
-                    fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    false
-                }
-            } else {
-                true
+            val hasLiveMatch = !(cachedGwId != null && cachedGwId > 0) || try {
+                val fixtures = FixturesRepository.getGameweek(cachedGwId)
+                fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
             }
 
             val inPriceWindow = isPriceChangeWindowUtc()

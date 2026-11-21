@@ -92,7 +92,7 @@ import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.core.network.fetchEventLivePoints
-import com.example.fawrikapl.core.notification.MatchAlertManager
+import com.example.fawrikapl.core.notification.FplAlertManager
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
@@ -128,10 +128,25 @@ fun HomeScreen(
     onHighestManagerClick: (Int) -> Unit = {},
 ) {
 
+    val context = LocalContext.current
     val baseGwId = currentGw?.id ?: 1
     val strings = LocalAppStrings.current
     var fixturesByGw by remember {
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
+    }
+
+    // مزامنة اشتراكات لاعبي فريقي (15 لاعب) تلقائياً عند تحميل أو تغيير التشكيلة
+    val currentSquadIds = remember(managerPicks) {
+        managerPicks.map { it.playerId }.toSet()
+    }
+    LaunchedEffect(currentSquadIds) {
+        if (currentSquadIds.isNotEmpty()) {
+            context.getSharedPreferences("fawrika_match_alerts", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet("latest_squad_cache", currentSquadIds.map { it.toString() }.toSet())
+                .apply()
+            FplAlertManager.syncMyTeamSubscriptions(context, currentSquadIds)
+        }
     }
 
     // جلب مباريات الجولات عند فتح صفحة التشكيلات فقط لتسريع الصفحة الرئيسية
@@ -1424,22 +1439,6 @@ fun LiveMatchCenterCard(
             fixtures = sorted
             MatchCenterUiCache.fixturesByGw[gw] = sorted
             MatchCenterUiCache.lastUpdatedByGw[gw] = System.currentTimeMillis()
-
-            val subscribedIds = MatchAlertManager.getSubscribedFixtureIds(context)
-            val espnStatuses = if (subscribedIds.isNotEmpty()) {
-                com.example.fawrikapl.core.data.OfficialLineupRepository.fetchEspnMatchStatuses(
-                    fixtures = fixtures.filter { it.id in subscribedIds },
-                    teamsMap = teamsMap
-                )
-            } else emptyMap()
-
-            MatchAlertManager.evaluateAndNotify(
-                context = context,
-                fixtures = fixtures,
-                teamsMap = teamsMap,
-                playersById = playersById,
-                espnStatuses = espnStatuses
-            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -1852,22 +1851,19 @@ private fun MatchDetailBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val context = androidx.compose.ui.platform.LocalContext.current
+            val context = LocalContext.current
             var isAlertEnabled by remember(fixture.id) {
                 mutableStateOf(
-                    MatchAlertManager.isSubscribed(context, fixture.id)
+                    FplAlertManager.isSubscribed(context, fixture.id)
                 )
             }
             val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
-                    isAlertEnabled = MatchAlertManager.toggleSubscription(
+                    isAlertEnabled = FplAlertManager.toggleSubscription(
                         context = context,
-                        fixture = fixture,
-                        homeTeam = homeTeam,
-                        awayTeam = awayTeam,
-                        playersById = playersById
+                        fixtureId = fixture.id
                     )
                 }
             }
@@ -1922,12 +1918,9 @@ private fun MatchDetailBottomSheet(
                             if (needsPermission && !isAlertEnabled) {
                                 permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             } else {
-                                val nextState = MatchAlertManager.toggleSubscription(
+                                val nextState = FplAlertManager.toggleSubscription(
                                     context = context,
-                                    fixture = fixture,
-                                    homeTeam = homeTeam,
-                                    awayTeam = awayTeam,
-                                    playersById = playersById
+                                    fixtureId = fixture.id
                                 )
                                 isAlertEnabled = nextState
                                 val msg = if (nextState) {

@@ -81,6 +81,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import com.example.fawrikapl.core.notification.FplAlertManager
 
 @Composable
 fun ManagerAccountScreen(
@@ -884,12 +885,19 @@ fun AlertsSelectorCard(
     deadlineAlertsEnabled: Boolean,
     onToggleDeadlineAlerts: () -> Unit
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var showAlertsDialog by remember { mutableStateOf(false) }
 
+    var fcmMyTeamEnabled by remember {
+        mutableStateOf(
+            myTeamNotificationsEnabled || FplAlertManager.isMyTeamAlertsEnabled(context)
+        )
+    }
+
     val totalAlerts = if (hasManager) 3 else 2
     val activeCount = listOfNotNull(
-        if (hasManager) myTeamNotificationsEnabled else null,
+        if (hasManager) fcmMyTeamEnabled else null,
         priceAlertsEnabled,
         deadlineAlertsEnabled
     ).count { it }
@@ -977,11 +985,27 @@ fun AlertsSelectorCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (hasManager) {
                         AlertToggleDialogItem(
-                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                            icon = if (fcmMyTeamEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            title = if (fcmMyTeamEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
                             accentColor = FplGreen,
-                            checked = myTeamNotificationsEnabled,
-                            onToggle = onToggleMyTeamNotifications
+                            checked = fcmMyTeamEnabled,
+                            onToggle = {
+                                val nextState = !fcmMyTeamEnabled
+                                fcmMyTeamEnabled = nextState
+                                val cachedSquad = context
+                                    .getSharedPreferences("fawrika_match_alerts", android.content.Context.MODE_PRIVATE)
+                                    .getStringSet("latest_squad_cache", emptySet())
+                                    .orEmpty()
+                                    .mapNotNull { it.toIntOrNull() }
+                                    .toSet()
+
+                                FplAlertManager.setMyTeamAlertsEnabled(
+                                    context = context,
+                                    enabled = nextState,
+                                    currentTeamIds = cachedSquad
+                                )
+                                onToggleMyTeamNotifications()
+                            }
                         )
                     }
 

@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -319,228 +322,25 @@ fun ManagerAccountScreen(
             }
         }
 
-        // ─── بطاقة اختيار اللغة (مُصححة للوضع النهاري والليلي) ───
+        // ─── زر اختيار اللغة مع Dialog ───
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(FplSurface)
-                    .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = strings.appLanguage,
-                        tint = FplCyan,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = strings.appLanguage,
-                            color = FplText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = strings.appLanguageSubtitle,
-                            color = FplText.copy(alpha = 0.65f),
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AppLanguage.entries.forEach { lang ->
-                        val isSelected = currentLanguage == lang
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) FplGreen.copy(alpha = 0.2f)
-                                    else FplText.copy(alpha = 0.05f)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onLanguageSelected(lang) }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = lang.displayName,
-                                color = if (isSelected) FplGreen else FplText.copy(alpha = 0.75f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-            }
+            LanguageSelectorCard(
+                currentLanguage = currentLanguage,
+                onLanguageSelected = onLanguageSelected
+            )
         }
 
-        // ─── إشعارات فريقي ───
-        if (managerInfo != null) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (myTeamNotificationsEnabled) FplGreen.copy(alpha = 0.15f) else FplSurface)
-                        .border(
-                            width = 1.dp,
-                            color = if (myTeamNotificationsEnabled) FplGreen else FplText.copy(
-                                alpha = 0.15f
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .clickable { onToggleMyTeamNotifications() }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = if (myTeamNotificationsEnabled) {
-                                Icons.Default.NotificationsActive
-                            } else {
-                                Icons.Default.NotificationsNone
-                            },
-                            contentDescription = "My Team Alerts",
-                            tint = if (myTeamNotificationsEnabled) FplGreen else FplText.copy(
-                                alpha = 0.7f
-                            ),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = if (myTeamNotificationsEnabled) {
-                                    "My Team Alerts: ON"
-                                } else {
-                                    "My Team Alerts: OFF"
-                                },
-                                color = if (myTeamNotificationsEnabled) FplGreen else FplText,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = myTeamNotificationsEnabled,
-                        onCheckedChange = { onToggleMyTeamNotifications() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = FplPurple,
-                            checkedTrackColor = FplGreen
-                        )
-                    )
-                }
-            }
-        }
-
-        // ─── تنبيه تغير الأسعار (مُصحح لون الأيقونة والوصف) ───
+        // ─── زر موحد لإدارة جميع التنبيهات ───
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (priceAlertsEnabled) FplCyan.copy(alpha = 0.15f) else FplSurface)
-                    .border(
-                        width = 1.dp,
-                        color = if (priceAlertsEnabled) FplCyan else FplText.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .clickable { onTogglePriceAlerts() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MonetizationOn,
-                    contentDescription = "Price Alert",
-                    tint = if (priceAlertsEnabled) FplCyan else FplText.copy(alpha = 0.7f),
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
-                        color = if (priceAlertsEnabled) FplCyan else FplText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-                Switch(
-                    checked = priceAlertsEnabled,
-                    onCheckedChange = { onTogglePriceAlerts() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = FplPurple,
-                        checkedTrackColor = FplCyan
-                    )
-                )
-            }
-        }
-
-        // ─── تنبيه الديدلاين (مُصحح نص الإيقاف وحدود الوضع النهاري) ───
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (deadlineAlertsEnabled) FplOrange.copy(alpha = 0.15f) else FplSurface)
-                    .border(
-                        width = 1.dp,
-                        color = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .clickable { onToggleDeadlineAlerts() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Timer,
-                        contentDescription = "Deadline Alert",
-                        tint = if (deadlineAlertsEnabled) FplOrange else FplText.copy(alpha = 0.7f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
-                            color = if (deadlineAlertsEnabled) FplOrange else FplText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-                Switch(
-                    checked = deadlineAlertsEnabled,
-                    onCheckedChange = { onToggleDeadlineAlerts() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = FplPurple,
-                        checkedTrackColor = FplOrange
-                    )
-                )
-            }
+            AlertsSelectorCard(
+                hasManager = managerInfo != null,
+                myTeamNotificationsEnabled = myTeamNotificationsEnabled,
+                onToggleMyTeamNotifications = onToggleMyTeamNotifications,
+                priceAlertsEnabled = priceAlertsEnabled,
+                onTogglePriceAlerts = onTogglePriceAlerts,
+                deadlineAlertsEnabled = deadlineAlertsEnabled,
+                onToggleDeadlineAlerts = onToggleDeadlineAlerts
+            )
         }
 
         item { ThemeSelectorCard() }
@@ -610,31 +410,96 @@ fun ManagerAccountScreen(
     }
 }
 
+
 @Composable
 fun ThemeSelectorCard() {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val currentTheme = ThemeState.currentMode
+    var showThemeDialog by remember { mutableStateOf(false) }
 
-    Card(
+    val (currentBg, currentAccent) = when (currentTheme) {
+        AppThemeMode.DEFAULT -> Color(0xFF37003C) to Color(0xFF00FF87)
+        AppThemeMode.DARK -> Color(0xFF0A0A0A) to Color(0xFFFFFFFF)
+        AppThemeMode.LIGHT -> Color(0xFFF0F4F8) to Color(0xFF10B981)
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = FplSurface),
-        border = BorderStroke(1.dp, FplText.copy(alpha = 0.08f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .clickable { showThemeDialog = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Icon(
+                imageVector = Icons.Default.Palette,
+                contentDescription = strings.themeState,
+                tint = FplGreen,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = strings.themeState,
+                    color = FplText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = strings.chooseTheme,
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .border(1.dp, FplGreen.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(currentBg)
+                    .border(1.5.dp, currentAccent, CircleShape),
+                contentAlignment = Alignment.Center
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(currentAccent)
+                )
+            }
+            Text(
+                text = currentTheme.titleAr,
+                color = FplGreen,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
                 Column {
                     Text(
                         text = strings.themeState,
@@ -648,158 +513,553 @@ fun ThemeSelectorCard() {
                         fontSize = 12.sp
                     )
                 }
-            }
-
-            AppThemeMode.entries.forEach { mode ->
-                val isSelected = currentTheme == mode
-                val previewBg = when (mode) {
-                    AppThemeMode.DEFAULT -> Color(0xFF37003C)
-                    AppThemeMode.DARK -> Color(0xFF0A0A0A)
-                    AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
-                }
-                val previewAccent = when (mode) {
-                    AppThemeMode.DEFAULT -> Color(0xFF00FF87)
-                    AppThemeMode.DARK -> Color(0xFFFFFFFF)
-                    AppThemeMode.LIGHT -> Color(0xFF10B981)
-
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable {
-                            ThemeState.setTheme(context, mode)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val isSelected = currentTheme == mode
+                        val previewBg = when (mode) {
+                            AppThemeMode.DEFAULT -> Color(0xFF37003C)
+                            AppThemeMode.DARK -> Color(0xFF0A0A0A)
+                            AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
                         }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
+                        val previewAccent = when (mode) {
+                            AppThemeMode.DEFAULT -> Color(0xFF00FF87)
+                            AppThemeMode.DARK -> Color(0xFFFFFFFF)
+                            AppThemeMode.LIGHT -> Color(0xFF10B981)
+                        }
+
+                        Row(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(previewBg)
-                                .border(2.dp, previewAccent, CircleShape),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    ThemeState.setTheme(context, mode)
+                                    showThemeDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(previewAccent)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(previewBg)
+                                        .border(2.dp, previewAccent, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(previewAccent)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Text(
+                                    text = mode.titleAr,
+                                    color = if (isSelected) FplGreen else FplText,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp
+                                )
+                            }
+
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    ThemeState.setTheme(context, mode)
+                                    showThemeDialog = false
+                                },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = FplGreen,
+                                    unselectedColor = FplText.copy(alpha = 0.5f)
+                                )
                             )
                         }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
 
-                        Spacer(modifier = Modifier.width(12.dp))
 
-                        Column {
+@Composable
+fun LanguageSelectorCard(
+    currentLanguage: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var showLanguageDialog by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .clickable { showLanguageDialog = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Language,
+                contentDescription = strings.appLanguage,
+                tint = FplCyan,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = strings.appLanguage,
+                    color = FplText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = strings.appLanguageSubtitle,
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .border(1.dp, FplCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = currentLanguage.displayName,
+                color = FplCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = strings.appLanguage,
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = strings.appLanguageSubtitle,
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val isSelected = currentLanguage == lang
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onLanguageSelected(lang)
+                                    showLanguageDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = mode.titleAr,
+                                text = lang.displayName,
                                 color = if (isSelected) FplGreen else FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
                             )
+
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    onLanguageSelected(lang)
+                                    showLanguageDialog = false
+                                },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = FplGreen,
+                                    unselectedColor = FplText.copy(alpha = 0.5f)
+                                )
+                            )
                         }
                     }
-
-                    RadioButton(
-                        selected = isSelected,
-                        onClick = {
-                            ThemeState.setTheme(context, mode)
-                        },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = FplGreen,
-                            unselectedColor = FplText.copy(alpha = 0.5f)
-                        )
-                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
                 }
             }
-        }
+        )
     }
 }
 
 @Composable
 fun FdrPaletteCard() {
     val strings = LocalAppStrings.current
-
     val context = LocalContext.current
     val current = FdrPalette.mode
+    var showFdrDialog by remember { mutableStateOf(false) }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .clickable { showFdrDialog = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = strings.fdrTitle,
-            color = FplText,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 15.sp
-        )
-        Text(
-            text = strings.fdrSubtitle,
-            color = FplText.copy(alpha = 0.6f),
-            fontSize = 12.sp
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = strings.fdrTitle,
+                color = FplText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = current.title,
+                color = FplText.copy(alpha = 0.6f),
+                fontSize = 11.sp
+            )
+        }
 
-        FdrPaletteMode.entries.forEach { mode ->
-            val selected = current == mode
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) FplGreen.copy(alpha = 0.12f) else Color.Transparent)
-                    .border(
-                        1.dp,
-                        if (selected) FplGreen else FplText.copy(alpha = 0.12f),
-                        RoundedCornerShape(12.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            (1..5).forEach { d ->
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(FdrPalette.bgFor(current, d)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$d",
+                        color = FdrPalette.textFor(current, d),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    .clickable { FdrPalette.setMode(context, mode) }
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = mode.title,
-                    color = FplText,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (1..5).forEach { d ->
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(FdrPalette.bgFor(mode, d)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$d",
-                                color = FdrPalette.textFor(mode, d),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
                 }
             }
         }
+    }
+
+    if (showFdrDialog) {
+        AlertDialog(
+            onDismissRequest = { showFdrDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = strings.fdrTitle,
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = strings.fdrSubtitle,
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FdrPaletteMode.entries.forEach { mode ->
+                        val selected = current == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) FplGreen else FplText.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    FdrPalette.setMode(context, mode)
+                                    showFdrDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = mode.title,
+                                color = if (selected) FplGreen else FplText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                (1..5).forEach { d ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(FdrPalette.bgFor(mode, d)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$d",
+                                            color = FdrPalette.textFor(mode, d),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFdrDialog = false }) {
+                    Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+@Composable
+fun AlertsSelectorCard(
+    hasManager: Boolean,
+    myTeamNotificationsEnabled: Boolean,
+    onToggleMyTeamNotifications: () -> Unit,
+    priceAlertsEnabled: Boolean,
+    onTogglePriceAlerts: () -> Unit,
+    deadlineAlertsEnabled: Boolean,
+    onToggleDeadlineAlerts: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var showAlertsDialog by remember { mutableStateOf(false) }
+
+    val totalAlerts = if (hasManager) 3 else 2
+    val activeCount = listOfNotNull(
+        if (hasManager) myTeamNotificationsEnabled else null,
+        priceAlertsEnabled,
+        deadlineAlertsEnabled
+    ).count { it }
+
+    val hasAnyActive = activeCount > 0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .clickable { showAlertsDialog = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = if (hasAnyActive) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                contentDescription = "Notifications",
+                tint = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.7f),
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Notifications & Alerts",
+                    color = FplText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Manage deadline, price & squad alerts",
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .border(
+                    width = 1.dp,
+                    color = if (hasAnyActive) FplCyan.copy(alpha = 0.45f) else FplText.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = if (hasAnyActive) "$activeCount / $totalAlerts Active" else "All Off",
+                color = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+
+    if (showAlertsDialog) {
+        AlertDialog(
+            onDismissRequest = { showAlertsDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = "Notifications & Alerts",
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "Choose which FPL alerts you want to receive",
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hasManager) {
+                        AlertToggleDialogItem(
+                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                            accentColor = FplGreen,
+                            checked = myTeamNotificationsEnabled,
+                            onToggle = onToggleMyTeamNotifications
+                        )
+                    }
+
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.MonetizationOn,
+                        title = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
+                        accentColor = FplCyan,
+                        checked = priceAlertsEnabled,
+                        onToggle = onTogglePriceAlerts
+                    )
+
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.Timer,
+                        title = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
+                        accentColor = FplOrange,
+                        checked = deadlineAlertsEnabled,
+                        onToggle = onToggleDeadlineAlerts
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAlertsDialog = false }) {
+                    Text("Done", color = FplGreen, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AlertToggleDialogItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    accentColor: Color,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (checked) accentColor.copy(alpha = 0.14f) else FplDarkBg)
+            .border(
+                width = if (checked) 1.5.dp else 1.dp,
+                color = if (checked) accentColor else FplText.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable { onToggle() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (checked) accentColor else FplText.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = title,
+                color = if (checked) accentColor else FplText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = FplPurple,
+                checkedTrackColor = accentColor
+            )
+        )
     }
 }

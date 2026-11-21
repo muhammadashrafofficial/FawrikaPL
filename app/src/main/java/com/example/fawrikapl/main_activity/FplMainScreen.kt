@@ -1,0 +1,346 @@
+package com.example.fawrikapl.main_activity
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fawrikapl.core.designsystem.ErrorView
+import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
+import com.example.fawrikapl.core.designsystem.FplDimens
+import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
+import com.example.fawrikapl.core.designsystem.FplTopAppBar
+import com.example.fawrikapl.core.designsystem.NavTab
+import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
+import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
+import com.example.fawrikapl.core.model.PlayerBoardDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.network.FplNativeNetwork
+import com.example.fawrikapl.features.account.ManagerAccountScreen
+import com.example.fawrikapl.features.alanejila.AlaNejilaScreen
+import com.example.fawrikapl.features.boards.BoardsScreen
+import com.example.fawrikapl.features.home.HomeScreen
+import com.example.fawrikapl.features.hub.HubScreen
+import com.example.fawrikapl.features.hub.leagues.ManagerSquadBottomSheet
+import com.example.fawrikapl.features.market.MarketScreen
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGradientTop
+import kotlinx.coroutines.flow.merge
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FplMainScreen(
+    currentLanguage: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit,
+    mainVm: MainViewModel = viewModel(),
+    userVm: UserDataViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val main by mainVm.state.collectAsStateWithLifecycle()
+    val user by userVm.state.collectAsStateWithLifecycle()
+    val playersById = remember(main.players) { main.players.associateBy { it.id } }
+
+    // --- UI-only state (بيتحفظ مع الـ Rotation وقتل العملية) ---
+    var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
+    var showHomeSquadsPage by rememberSaveable { mutableStateOf(false) }
+    var activeMode by rememberSaveable { mutableStateOf(SquadDisplayMode.MY_TEAM) }
+    var selectedPlayerId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedPlayerBoardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedExternalManagerId by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    // بنخزّن الـ id بس ونجيب اللاعب من القائمة الحالية (أضمن من تخزين الكائن كله)
+    val selectedPlayer = selectedPlayerId?.let { playersById[it] }
+
+    fun openPlayer(player: PlayerDto, boardId: String? = null) {
+        selectedPlayerId = player.id
+        selectedPlayerBoardId = boardId
+    }
+
+    fun closePlayer() {
+        selectedPlayerId = null
+        selectedPlayerBoardId = null
+    }
+
+    // --- تحديث اللايف تلقائياً طول ما التطبيق ظاهر (بيوقف في الخلفية) ---
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, mainVm) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            mainVm.runLivePolling()
+        }
+    }
+
+    // --- أحداث الـ ViewModels (Toast / تنقل) ---
+    LaunchedEffect(Unit) {
+        merge(mainVm.events, userVm.events).collect { event ->
+            when (event) {
+                is UiEvent.Toast ->
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+
+                UiEvent.NavigateHome -> currentTab = NavTab.HOME
+            }
+        }
+    }
+
+    // --- صلاحية الإشعارات (محتاجة Activity فبتفضل هنا) ---
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // القائمة المدمجة (المفضلة + قوائم المستخدم)
+    val combinedBoards = remember(user.favoriteIds, user.boards) {
+        listOf(
+            PlayerBoardDto(
+                id = FAVORITES_BOARD_ID,
+                name = "Favorite Players \u2764\uFE0F",
+                playerIds = user.favoriteIds.toList()
+            )
+        ) + user.boards
+    }
+
+    val error = main.errorMessage
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(colors = listOf(FplGradientTop, FplDarkBg)))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
+            FplTopAppBar(currentGwName = main.currentGw?.name ?: "FPL Hub")
+
+            if (main.isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    FplHomeSkeleton()
+                }
+            } else if (error != null) {
+                ErrorView(message = error, onRetry = mainVm::loadInitialData)
+            } else {
+                Box(modifier = Modifier.weight(1f)) {
+
+                    BackHandler(enabled = currentTab == NavTab.MARKET) {
+                        currentTab = NavTab.HOME
+                    }
+
+                    PullToRefreshBox(
+                        isRefreshing = main.isRefreshing,
+                        onRefresh = mainVm::refreshData,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        when (currentTab) {
+                            NavTab.HOME -> HomeScreen(
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                teamStatuses = main.teamStatuses,
+                                currentGw = main.currentGw,
+                                managerInfo = main.managerInfo,
+                                managerPicks = main.managerPicks,
+                                activeMode = activeMode,
+                                showSquadsPage = showHomeSquadsPage,
+                                onShowSquadsPageChange = { showHomeSquadsPage = it },
+                                onSelectMode = { activeMode = it },
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onSearchClick = { currentTab = NavTab.MARKET },
+                                onPlayerClick = { openPlayer(it) },
+                                onHighestManagerClick = { highestId ->
+                                    if (highestId > 0) selectedExternalManagerId = highestId
+                                }
+                            )
+
+                            NavTab.HUB -> HubScreen(
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                upcomingFixtures = main.upcomingFixtures,
+                                managerInfo = main.managerInfo,
+                                onGoToAccount = { currentTab = NavTab.LOGIN },
+                                onLeagueClick = { clickedManagerId ->
+                                    if (clickedManagerId > 0) {
+                                        selectedExternalManagerId = clickedManagerId
+                                    }
+                                },
+                                onPlayerClick = { openPlayer(it) }
+                            )
+
+                            NavTab.BOARDS -> BoardsScreen(
+                                boards = combinedBoards,
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                favoriteIds = user.favoriteIds,
+                                onToggleFav = userVm::toggleFav,
+                                onCreateBoard = userVm::createBoard,
+                                onDeleteBoard = { boardId ->
+                                    if (boardId != FAVORITES_BOARD_ID) userVm.deleteBoard(boardId)
+                                },
+                                onTogglePlayerInBoard = { boardId, playerId ->
+                                    if (boardId == FAVORITES_BOARD_ID) {
+                                        userVm.toggleFav(playerId)
+                                    } else {
+                                        userVm.togglePlayerInBoard(boardId, playerId)
+                                    }
+                                },
+                                onPlayerClick = { clickedPlayer, boardId ->
+                                    openPlayer(clickedPlayer, boardId)
+                                }
+                            )
+
+                            NavTab.PITCH -> AlaNejilaScreen(
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                currentGwId = main.currentGw?.id ?: 1,
+                                teamStatuses = main.teamStatuses,
+                                upcomingFixtures = main.upcomingFixtures,
+                                onPlayerDetailsClick = { openPlayer(it) }
+                            )
+
+                            NavTab.LOGIN -> ManagerAccountScreen(
+                                savedManagerId = main.savedManagerId,
+                                managerInfo = main.managerInfo,
+                                isManagerLoading = main.isManagerLoading,
+                                managerError = main.managerError,
+                                onLoadManager = { code ->
+                                    mainVm.loadManager(code, navigateHomeOnSuccess = true)
+                                },
+                                onClearManager = mainVm::clearSavedManager,
+                                myTeamNotificationsEnabled = user.myTeamNotifications,
+                                onToggleMyTeamNotifications = {
+                                    ensureNotificationPermission()
+                                    userVm.toggleMyTeamNotifications(
+                                        allPlayers = main.players,
+                                        managerInfo = main.managerInfo,
+                                        managerPicks = main.managerPicks,
+                                        currentGwId = main.currentGw?.id ?: 1
+                                    )
+                                },
+                                priceAlertsEnabled = user.allPricesNotifications,
+                                onTogglePriceAlerts = {
+                                    ensureNotificationPermission()
+                                    userVm.toggleAllPricesNotifications()
+                                },
+                                deadlineAlertsEnabled = user.deadlineNotifications,
+                                onToggleDeadlineAlerts = {
+                                    ensureNotificationPermission()
+                                    userVm.toggleDeadlineNotifications()
+                                },
+                                currentLanguage = currentLanguage,
+                                onLanguageSelected = onLanguageSelected,
+                                onGoToMyTeamPitch = {
+                                    activeMode = SquadDisplayMode.MY_TEAM
+                                    showHomeSquadsPage = true
+                                    currentTab = NavTab.HOME
+                                }
+                            )
+
+                            NavTab.MARKET -> MarketScreen(
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                fixtures = main.upcomingFixtures,
+                                onPlayerClick = { openPlayer(it) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingTranslucentBottomBar(
+            currentTab = currentTab,
+            onTabSelected = { tab ->
+                if (tab == NavTab.HOME && currentTab == NavTab.HOME && showHomeSquadsPage) {
+                    showHomeSquadsPage = false
+                }
+                currentTab = tab
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = FplDimens.BottomBarMargin)
+        )
+    }
+
+    // --- Sheets and Dialogs ---
+    selectedPlayer?.let { p ->
+        val upcoming = remember(p.teamId, main.upcomingFixtures, main.teamsMap) {
+            FplNativeNetwork.getNextFixturesForTeam(p.teamId, main.upcomingFixtures, main.teamsMap)
+        }
+        PlayerDetailDialog(
+            player = p,
+            teamName = main.teamsMap[p.teamId]?.name ?: "Premier League",
+            teamsMap = main.teamsMap,
+            isFavorite = p.id in user.favoriteIds,
+            isNotificationEnabled = p.id in user.watchedPlayerIds,
+            upcomingFixtures = upcoming,
+            boards = user.boards,
+            onTogglePlayerInBoard = userVm::togglePlayerInBoard,
+            onToggleFavorite = { userVm.toggleFav(p.id) },
+            onToggleNotification = {
+                ensureNotificationPermission()
+                userVm.toggleWatchPlayer(p, main.players)
+            },
+            onRemoveFromBoard = selectedPlayerBoardId?.let { boardId ->
+                {
+                    if (boardId == FAVORITES_BOARD_ID) {
+                        userVm.toggleFav(p.id)
+                    } else {
+                        userVm.togglePlayerInBoard(boardId, p.id)
+                    }
+                }
+            },
+            onDismiss = ::closePlayer
+        )
+    }
+
+    selectedExternalManagerId?.let { extId ->
+        ManagerSquadBottomSheet(
+            managerId = extId,
+            currentGw = main.currentGw,
+            players = main.players,
+            teamsMap = main.teamsMap,
+            playersById = playersById,
+            teamStatuses = main.teamStatuses,
+            onDismiss = { selectedExternalManagerId = null },
+            onPlayerClick = { openPlayer(it) }
+        )
+    }
+}

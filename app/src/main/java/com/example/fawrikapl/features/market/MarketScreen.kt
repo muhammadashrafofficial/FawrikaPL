@@ -73,7 +73,7 @@ import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import androidx.compose.runtime.LaunchedEffect
 import com.example.fawrikapl.core.data.FixturesRepository
-
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 
 
 @Composable
@@ -306,7 +306,7 @@ fun MarketScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (selectedTeamObj != null) {
-                            SafeVectorClubBadge(
+                            TeamBadgeIcon(
                                 teamCode = selectedTeamObj.code,
                                 teamShort = selectedTeamObj.shortName,
                                 modifier = Modifier.size(18.dp)
@@ -378,7 +378,7 @@ fun MarketScreen(
                         val isSelected = selectedTeamFilter == team.id
                         DropdownMenuItem(
                             leadingIcon = {
-                                SafeVectorClubBadge(
+                                TeamBadgeIcon(
                                     teamCode = team.code,
                                     teamShort = team.shortName,
                                     modifier = Modifier.size(26.dp)

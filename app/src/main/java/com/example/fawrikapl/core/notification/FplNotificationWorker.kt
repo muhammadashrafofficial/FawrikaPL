@@ -445,7 +445,7 @@ private fun evaluateAndSendNotificationsLocked(
                 val oldObj = JSONObject(oldJsonStr)
                 val oldGoals = oldObj.optInt("goals", player.goalsScored)
                 val oldAssists = oldObj.optInt("assists", player.assists)
-                val oldBonus = oldObj.optInt("bonus", player.bonus)
+                val oldBonus = oldObj.optInt("bonus", player.gwBonus)
                 val oldGwPts = oldObj.optInt("gwPts", player.gwPoints)
                 val oldNews = oldObj.optString("news", "")
                 val oldNowCost = oldObj.optInt("nowCost", player.nowCost)
@@ -575,11 +575,11 @@ private fun evaluateAndSendNotificationsLocked(
                             player = player
                         )
                     }
-                    if (player.bonus > oldBonus) {
+                    if (player.gwBonus > oldBonus) {
                         FplNotificationHelper.sendNotification(
                             context = context,
                             title = "⭐ نقاط بونص لـ ${player.name}!",
-                            message = "حصل ${player.name} على +${player.bonus - oldBonus} نقاط بونص! إجمالي نقاط الجولة: ${player.gwPoints} pts",
+                            message = "حصل ${player.name} على +${player.gwBonus - oldBonus} نقاط بونص! ...",
                             player = player
                         )
                     } else if (player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
@@ -597,7 +597,7 @@ private fun evaluateAndSendNotificationsLocked(
             val newSnapshot = JSONObject().apply {
                 put("goals", player.goalsScored)
                 put("assists", player.assists)
-                put("bonus", player.bonus)
+                put("bonus", player.gwBonus)
                 put("gwPts", player.gwPoints)
                 put("news", currentNews)
                 put("nowCost", player.nowCost)

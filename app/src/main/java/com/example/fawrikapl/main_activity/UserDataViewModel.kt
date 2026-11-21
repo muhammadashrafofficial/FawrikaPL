@@ -1,0 +1,188 @@
+package com.example.fawrikapl.main_activity
+
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.fawrikapl.main_activity.UserPrefs
+import com.example.fawrikapl.core.data.cacheMyTeamIds
+import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerBoardDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * بيانات المستخدم المحلية (المفضلة، القوائم، مراقبة اللاعبين، التنبيهات).
+ * طلب صلاحية الإشعارات بيفضل في الـ UI (لأنه محتاج Activity)،
+ * والـ UI بيناديه قبل ما يستدعي أي toggle هنا.
+ */
+class UserDataViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val userPrefs = UserPrefs(app)
+
+    private val _state = MutableStateFlow(
+        UserDataState(
+            favoriteIds = userPrefs.favoriteIds,
+            boards = userPrefs.loadBoards(),
+            watchedPlayerIds = userPrefs.watchedPlayerIds,
+            myTeamNotifications = userPrefs.myTeamNotificationsEnabled,
+            allPricesNotifications = userPrefs.allPricesNotificationsEnabled,
+            deadlineNotifications = userPrefs.deadlineNotificationsEnabled
+        )
+    )
+    val state: StateFlow<UserDataState> = _state.asStateFlow()
+
+    private val _events = Channel<UiEvent>(Channel.BUFFERED)
+    val events: Flow<UiEvent> = _events.receiveAsFlow()
+
+    private val appContext get() = getApplication<Application>()
+
+    // ------------------------------------------------------------------
+    // Favorites
+    // ------------------------------------------------------------------
+    fun toggleFav(id: Int) {
+        val current = _state.value.favoriteIds
+        val updated = if (id in current) current - id else current + id
+        userPrefs.favoriteIds = updated
+        _state.update { it.copy(favoriteIds = updated) }
+        if (updated.isNotEmpty()) FplNotificationHelper.schedulePeriodicChecks(appContext)
+    }
+
+    // ------------------------------------------------------------------
+    // Boards
+    // ------------------------------------------------------------------
+    fun createBoard(name: String) {
+        saveBoards(_state.value.boards + PlayerBoardDto(id = UUID.randomUUID().toString(), name = name))
+    }
+
+    fun deleteBoard(boardId: String) {
+        saveBoards(_state.value.boards.filterNot { it.id == boardId })
+    }
+
+    fun togglePlayerInBoard(boardId: String, playerId: Int) {
+        saveBoards(
+            _state.value.boards.map { board ->
+                if (board.id != boardId) board
+                else board.copy(
+                    playerIds = if (playerId in board.playerIds) board.playerIds - playerId
+                    else board.playerIds + playerId
+                )
+            }
+        )
+    }
+
+    private fun saveBoards(updated: List<PlayerBoardDto>) {
+        userPrefs.saveBoards(updated)
+        _state.update { it.copy(boards = updated) }
+    }
+
+    // ------------------------------------------------------------------
+    // Notifications
+    // ------------------------------------------------------------------
+    fun toggleDeadlineNotifications() {
+        val newState = !_state.value.deadlineNotifications
+        userPrefs.deadlineNotificationsEnabled = newState
+        _state.update { it.copy(deadlineNotifications = newState) }
+        if (newState) {
+            FplNotificationHelper.schedulePeriodicChecks(appContext)
+            FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
+            FplNotificationHelper.triggerImmediateCheck(appContext)
+            toast("تم تفعيل تنبيه الديدلاين (قبل إغلاق الجولة بساعة) ⏰")
+        } else {
+            toast("تم إيقاف تنبيه الديدلاين")
+        }
+    }
+
+    fun toggleAllPricesNotifications() {
+        val newState = !_state.value.allPricesNotifications
+        userPrefs.allPricesNotificationsEnabled = newState
+        _state.update { it.copy(allPricesNotifications = newState) }
+        if (newState) {
+            FplNotificationHelper.schedulePeriodicChecks(appContext)
+            toast("تم تفعيل ملخص تغيرات الأسعار 💰")
+        } else {
+            toast("تم إيقاف ملخص تغيرات الأسعار")
+        }
+    }
+
+    fun toggleWatchPlayer(player: PlayerDto, allPlayers: List<PlayerDto>) {
+        val current = _state.value.watchedPlayerIds
+        val isAdding = player.id !in current
+        val updated = if (isAdding) current + player.id else current - player.id
+        userPrefs.watchedPlayerIds = updated
+        _state.update { it.copy(watchedPlayerIds = updated) }
+
+        if (isAdding) {
+            viewModelScope.launch(Dispatchers.Default) {
+                evaluateAndSendNotifications(
+                    context = appContext,
+                    freshPlayers = allPlayers,
+                    myTeamIds = emptySet(),
+                    watchedIds = setOf(player.id),
+                    trackAllPlayersPrices = false
+                )
+            }
+            FplNotificationHelper.schedulePeriodicChecks(appContext)
+            toast(
+                if (player.news.isNotBlank()) {
+                    "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
+                } else {
+                    "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔"
+                }
+            )
+        } else {
+            toast("تم إيقاف إشعارات ${player.name}")
+        }
+    }
+
+    fun toggleMyTeamNotifications(
+        allPlayers: List<PlayerDto>,
+        managerInfo: ManagerDto?,
+        managerPicks: List<PickDto>,
+        currentGwId: Int
+    ) {
+        val newState = !_state.value.myTeamNotifications
+        userPrefs.myTeamNotificationsEnabled = newState
+        _state.update { it.copy(myTeamNotifications = newState) }
+
+        if (newState) {
+            val teamIds = managerPicks.map { it.playerId }.toSet()
+            val watchedSnapshot = _state.value.watchedPlayerIds
+            managerInfo?.let { cacheMyTeamIds(appContext, it.id, currentGwId, managerPicks) }
+
+            viewModelScope.launch(Dispatchers.Default) {
+                evaluateAndSendNotifications(
+                    context = appContext,
+                    freshPlayers = allPlayers,
+                    myTeamIds = teamIds,
+                    watchedIds = watchedSnapshot,
+                    trackAllPlayersPrices = false
+                )
+            }
+            FplNotificationHelper.schedulePeriodicChecks(appContext)
+            FplNotificationHelper.sendNotification(
+                appContext,
+                "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "My Team"})",
+                "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!"
+            )
+        } else {
+            toast("تم إيقاف إشعارات الفريق")
+        }
+    }
+
+    private fun toast(message: String) {
+        _events.trySend(UiEvent.Toast(message))
+    }
+}

@@ -1,6 +1,5 @@
 package com.example.fawrikapl.core.network
 
-
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
@@ -12,90 +11,71 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.UpcomingFixtureUi
 import com.example.fawrikapl.core.model.isFinished
 import com.example.fawrikapl.core.model.toPickDto
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+// ------------------------------------------------------------------
+// حالة الماتش + بناء خريطة حالة الفرق (مشتركة بين كل الدوال)
+// ------------------------------------------------------------------
+private fun FixtureDto.matchStatus(): MatchStatus = when {
+    started == true && !isFinished -> MatchStatus.LIVE
+    isFinished -> MatchStatus.FINISHED
+    else -> MatchStatus.UPCOMING
+}
+
+/** الأولوية لو الفريق عنده أكتر من ماتش في الجولة (دبل جيم ويك): جاري > قادم > منتهي. */
+private fun MatchStatus.priority(): Int = when (this) {
+    MatchStatus.LIVE -> 2
+    MatchStatus.UPCOMING -> 1
+    MatchStatus.FINISHED -> 0
+}
+
+private fun buildTeamStatuses(fixtures: List<FixtureDto>): Map<Int, MatchStatus> {
+    val result = HashMap<Int, MatchStatus>()
+    for (fixture in fixtures) {
+        val status = fixture.matchStatus()
+        for (teamId in intArrayOf(fixture.teamH, fixture.teamA)) {
+            val existing = result[teamId]
+            if (existing == null || status.priority() > existing.priority()) {
+                result[teamId] = status
+            }
+        }
+    }
+    return result
+}
 
 object FplNativeNetwork {
-      data class FixturesBundle(
+
+    data class FixturesBundle(
         val statuses: Map<Int, MatchStatus> = emptyMap(),
         val upcoming: List<FixtureDto> = emptyList()
     )
 
-    suspend fun fetchFixturesBundle(currentEventId: Int): FixturesBundle =
-        withContext(Dispatchers.IO) {
-            try {
-                val allFixtures = FixturesRepository.getSeason()
-                val statusMap = mutableMapOf<Int, MatchStatus>()
+    /**
+     * الحالات (LIVE/FINISHED/UPCOMING) بتيجي من ماتشات الجولة نفسها (TTL قصير وقت اللايف)،
+     * مش من الموسم كله (TTL 10 دقايق). والقادمة للموسم. الاتنين مستقلين: فشل واحد مش بيمسح التاني.
+     */
+    suspend fun fetchFixturesBundle(currentEventId: Int): FixturesBundle = coroutineScope {
+        val statuses = async { fetchTeamMatchStatuses(currentEventId) }
+        val upcoming = async { fetchAllUpcomingFixtures() }
+        FixturesBundle(statuses = statuses.await(), upcoming = upcoming.await())
+    }
 
-                allFixtures.filter { it.event == currentEventId }.forEach { fixture ->
-                    val isFinished = fixture.isFinished
-                    val status = when {
-                        fixture.started == true && !isFinished -> MatchStatus.LIVE
-                        isFinished -> MatchStatus.FINISHED
-                        else -> MatchStatus.UPCOMING
-                    }
-                    listOf(fixture.teamH, fixture.teamA).forEach { teamId ->
-                        if (statusMap[teamId] != MatchStatus.LIVE) {
-                            statusMap[teamId] = status
-                        }
-                    }
-                }
-
-                val upcoming = allFixtures.filter { !it.isFinished && it.event != null }
-                FixturesBundle(statuses = statusMap, upcoming = upcoming)
-
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.e("FplNetwork", "fetchFixturesBundle failed", e)
-                FixturesBundle()
-            }
-        }
-
-    suspend fun fetchTeamMatchStatuses(eventId: Int): Map<Int, MatchStatus> =
-        withContext(Dispatchers.IO) {
-            val statusMap = mutableMapOf<Int, MatchStatus>()
-            try {
-
-                val fixtures = FixturesRepository.getGameweek(eventId)
-
-                fixtures.forEach { fixture ->
-                    val isFinished = fixture.isFinished
-                    val currentStatus = when {
-                        fixture.started == true && !isFinished -> MatchStatus.LIVE
-                        isFinished -> MatchStatus.FINISHED
-                        else -> MatchStatus.UPCOMING
-                    }
-
-                    listOf(fixture.teamH, fixture.teamA).forEach { teamId ->
-                        if (statusMap[teamId] != MatchStatus.LIVE) {
-                            statusMap[teamId] = currentStatus
-                        }
-                    }
-                }
-            } catch (e:CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.e("Network", "Error fetching match statuses", e)
-            }
-            statusMap
-        }
-
+    suspend fun fetchTeamMatchStatuses(
+        eventId: Int,
+        force: Boolean = false
+    ): Map<Int, MatchStatus> =
+        safeApiCall("matchStatuses gw$eventId") {
+            buildTeamStatuses(FixturesRepository.getGameweek(eventId, force))
+        } ?: emptyMap()
 
     suspend fun fetchAllUpcomingFixtures(): List<FixtureDto> =
-        withContext(Dispatchers.IO) {
-            try {
-
-                FixturesRepository.getSeason()
-                    .filter { !it.isFinished && it.event != null }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.e("FplNetwork", "fetchAllUpcomingFixtures failed", e)
-                emptyList()
-            }
-        }
+        safeApiCall("upcomingFixtures") {
+            FixturesRepository.getSeason().filter { !it.isFinished && it.event != null }
+        } ?: emptyList()
 
     fun getNextFixturesForTeam(
         teamId: Int,
@@ -105,7 +85,8 @@ object FplNativeNetwork {
     ): List<UpcomingFixtureUi> {
         return allFixtures
             .filter { it.teamH == teamId || it.teamA == teamId }
-            .sortedBy { it.event ?: 99 }
+            // الجولة أولاً، وجوّاها وقت الانطلاق (صيغة ISO بترتّب أبجدياً زي الزمن)
+            .sortedWith(compareBy<FixtureDto>({ it.event ?: 99 }, { it.kickoffTime ?: "\uFFFF" }))
             .take(limit)
             .map { fix ->
                 val isHome = fix.teamH == teamId
@@ -122,35 +103,46 @@ object FplNativeNetwork {
             }
     }
 
-    private val playerHistoryCache = java.util.concurrent.ConcurrentHashMap<Int, List<PlayerHistoryRawDto>>()
+    // ------------------------------------------------------------------
+    // تاريخ اللاعب (كاش بصلاحية)
+    // ------------------------------------------------------------------
+    private class HistoryEntry(val data: List<PlayerHistoryRawDto>, val savedAt: Long)
 
-    suspend fun fetchPlayerRecentHistory(playerId: Int): List<PlayerHistoryRawDto> =
-        withContext(Dispatchers.IO) {
-            playerHistoryCache[playerId]?.let { return@withContext it }
-            try {
-                val res = RetrofitClient.api.getPlayerSummary(playerId)
-                val list = res.history?.takeLast(5)?.reversed() ?: emptyList()
-                if (list.isNotEmpty()) playerHistoryCache[playerId] = list
-                list
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.e("FplNetwork", "history failed for $playerId", e)
-                emptyList()
+    private const val HISTORY_TTL_MS = 5 * 60_000L
+    private val playerHistoryCache = ConcurrentHashMap<Int, HistoryEntry>()
+
+    suspend fun fetchPlayerRecentHistory(playerId: Int): List<PlayerHistoryRawDto> {
+        val cached = playerHistoryCache[playerId]
+        if (cached != null && System.currentTimeMillis() - cached.savedAt < HISTORY_TTL_MS) {
+            return cached.data
+        }
+
+        val fresh = safeApiCall("history $playerId") {
+            withContext(Dispatchers.IO) {
+                RetrofitClient.api.getPlayerSummary(playerId).history
+                    ?.takeLast(5)?.reversed().orEmpty()
             }
         }
+
+        // فشل الطلب: نرجّع النسخة القديمة لو موجودة بدل قائمة فاضية
+        if (fresh == null) return cached?.data ?: emptyList()
+
+        if (fresh.isNotEmpty()) {
+            playerHistoryCache[playerId] = HistoryEntry(fresh, System.currentTimeMillis())
+        }
+        return fresh
+    }
+
+    // ------------------------------------------------------------------
+    // المدير + اختياراته
+    // ------------------------------------------------------------------
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
         withContext(Dispatchers.IO) {
 
             val entryRes = RetrofitClient.api.getManagerEntry(managerId)
 
-            val picksRes = try {
+            val picksRes = safeApiCall("picks gw$eventId") {
                 RetrofitClient.api.getManagerPicks(managerId, eventId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("FplNetwork", "picks unavailable for GW$eventId", e)
-                null
             }
 
             val classicLeagues = entryRes.leagues?.classic?.map {
@@ -176,12 +168,63 @@ object FplNativeNetwork {
 
             val picksList = picksRes?.picks?.map { it.toPickDto() } ?: emptyList()
             Pair(managerDto, picksList)
-        }}
+        }
 
+    // ------------------------------------------------------------------
+    // دقائق اللاعبين الفعلية في الجولة (لضبط التشكيلة الأساسية vs البدلاء)
+    // ------------------------------------------------------------------
+    private class LiveMinutesEntry(val minutesMap: Map<Int, Int>, val savedAt: Long)
+    private const val LIVE_MINUTES_TTL_MS = 45_000L
+    private val liveMinutesCache = ConcurrentHashMap<Int, LiveMinutesEntry>()
 
+    suspend fun fetchEventPlayerMinutes(eventId: Int): Map<Int, Int> {
+        val cached = liveMinutesCache[eventId]
+        if (cached != null && System.currentTimeMillis() - cached.savedAt < LIVE_MINUTES_TTL_MS) {
+            return cached.minutesMap
+        }
+
+        val fresh = safeApiCall("liveMinutes gw$eventId") {
+            withContext(Dispatchers.IO) {
+                val res = RetrofitClient.api.getEventLive(eventId)
+                res.elements?.associate { it.id to (it.stats?.minutes ?: 0) }
+            }
+        }
+
+        if (fresh == null) return cached?.minutesMap ?: emptyMap()
+        if (fresh.isNotEmpty()) {
+            liveMinutesCache[eventId] = LiveMinutesEntry(fresh, System.currentTimeMillis())
+        }
+        return fresh
+    }
+}
+
+suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    try {
+        val url = java.net.URL("https://fantasy.premierleague.com/api/event/$eventId/live/")
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+
+        val elements = org.json.JSONObject(body).getJSONArray("elements")
+        val result = HashMap<Int, Int>(elements.length())
+        for (i in 0 until elements.length()) {
+            val el = elements.getJSONObject(i)
+            val id = el.getInt("id")
+            val pts = el.getJSONObject("stats").optInt("total_points", 0)
+            result[id] = pts
+        }
+        result
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
 suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
-    withContext(Dispatchers.IO) {
-        try {
+    safeApiCall("allSeasonFixtures") {
+        withContext(Dispatchers.IO) {
             val tempMap = mutableMapOf<Int, MutableMap<Int, MutableList<String>>>()
 
             FixturesRepository.getSeason().forEach { fix ->
@@ -196,10 +239,5 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
             tempMap.mapValues { (_, teamMap) ->
                 teamMap.mapValues { (_, matches) -> matches.joinToString(", ") }
             }
-        } catch (e:CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.printStackTrace()
-            emptyMap()
         }
-    }
+    } ?: emptyMap()

@@ -30,11 +30,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +67,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.FdrPalette
-import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.LocalAppStrings
@@ -88,6 +91,8 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
+import com.example.fawrikapl.core.network.fetchEventLivePoints
+import com.example.fawrikapl.core.notification.MatchAlertManager
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
@@ -266,17 +271,62 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         val upcomingGw = nextGw ?: currentGw
+        val upcomingGwId = upcomingGw?.id ?: baseGwId
+        val upcomingDeadlineIso = upcomingGw?.deadlineTime.orEmpty()
+
+        // يبدأ دائماً بالجولة الحالية (baseGwId) ولا يتغير إلا لحظة انتهاء العداد المباشر
+        var activeMatchCenterGw by remember(baseGwId) {
+            mutableIntStateOf(baseGwId)
+        }
+
         DeadlineCountdownBanner(
-            gwId = if (nextGw != null) nextGw.id else baseGwId + 1,
-            deadlineIso = upcomingGw?.deadlineTime.orEmpty()
+            gwId = upcomingGwId,
+            deadlineIso = upcomingDeadlineIso,
+            onDeadlineReached = { reachedGwId ->
+                if (reachedGwId == activeMatchCenterGw + 1) {
+                    activeMatchCenterGw = reachedGwId
+                }
+            }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        var livePointsByPlayerId: Map<Int, Int> by remember(activeMatchCenterGw) {
+            mutableStateOf(emptyMap())
+        }
+        val hasAnyLiveMatch = remember(teamStatuses) {
+            teamStatuses.values.any { it == MatchStatus.LIVE }
+        }
+
+        LaunchedEffect(activeMatchCenterGw, managerInfo?.id, hasAnyLiveMatch) {
+            if (managerInfo != null) {
+                while (true) {
+                    val freshPoints =fetchEventLivePoints(activeMatchCenterGw)
+                    if (freshPoints.isNotEmpty()) {
+                        livePointsByPlayerId = freshPoints
+                    }
+                    if (!hasAnyLiveMatch) break
+                    delay(45_000L)
+                }
+            }
+        }
+
+        val liveCalculatedGwPoints: Int? = remember(managerPicks, livePointsByPlayerId, managerInfo) {
+            if (managerInfo == null || managerPicks.isEmpty() || livePointsByPlayerId.isEmpty()) {
+                null
+            } else {
+                managerPicks.sumOf { pick ->
+                    val pts = livePointsByPlayerId[pick.playerId] ?: 0
+                    pts * pick.multiplier
+                }.coerceAtLeast(0)
+            }
+        }
 
         // الضغط على Your points يفتح صفحة التشكيلات الكاملة
         GameweekBanner(
             gw = currentGw,
             manager = managerInfo,
+            liveEventPoints = liveCalculatedGwPoints,
             onYourPointsClick = { onShowSquadsPageChange(true) }
         )
 
@@ -284,7 +334,7 @@ fun HomeScreen(
 
         if (teamsMap.isNotEmpty()) {
             LiveMatchCenterCard(
-                currentGwId = baseGwId,
+                currentGwId = activeMatchCenterGw,
                 players = players,
                 teamsMap = teamsMap,
                 myTeamPlayerIds = remember(managerPicks) {
@@ -551,7 +601,8 @@ fun SquadsScreen(
 @Composable
 fun DeadlineCountdownBanner(
     gwId: Int,
-    deadlineIso: String
+    deadlineIso: String,
+    onDeadlineReached: (Int) -> Unit = {}
 ) {
 
     val strings = LocalAppStrings.current
@@ -561,7 +612,8 @@ fun DeadlineCountdownBanner(
 
     LaunchedEffect(deadlineIso) {
         val initialMillis = parseIsoDeadlineMillis(deadlineIso)
-        if (initialMillis <= System.currentTimeMillis()) {
+        if (initialMillis in 1..System.currentTimeMillis()) {
+            // إذا كان الديدلاين قد مر مسبقاً، نحدث العداد للجولة القادمة فقط دون القفز بـ Match Center
             fetchNextUpcomingDeadline()?.let { (nextId, nextIso) ->
                 resolvedGwId = nextId
                 resolvedIso = nextIso
@@ -577,10 +629,16 @@ fun DeadlineCountdownBanner(
         mutableLongStateOf((targetMillis - System.currentTimeMillis()).coerceAtLeast(0L))
     }
 
-    LaunchedEffect(targetMillis) {
+    LaunchedEffect(targetMillis, resolvedGwId) {
         if (targetMillis > 0L) {
+            var notified = false
             while (true) {
-                remainingMillis = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                val diff = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                remainingMillis = diff
+                if (diff == 0L && !notified) {
+                    notified = true
+                    onDeadlineReached(resolvedGwId)
+                }
                 delay(1_000L)
             }
         }
@@ -1035,6 +1093,7 @@ fun CaptainRadarCard(
 fun GameweekBanner(
     gw: GameweekDto?,
     manager: ManagerDto?,
+    liveEventPoints: Int? = null,
     onYourPointsClick: () -> Unit = {},
     onHighestClick: (Int) -> Unit = {}
 ) {
@@ -1042,7 +1101,9 @@ fun GameweekBanner(
     val averageScore = gw?.averageScore ?: 0
     val highestScore = gw?.highestScore ?: 0
     val highestManagerId = gw?.highestScoringEntry
-    val myPoints = manager?.eventPoints ?: 0
+    val baseSavedPoints = manager?.eventPoints ?: 0
+    val myPoints = liveEventPoints ?: baseSavedPoints
+    val pointsDelta = myPoints - baseSavedPoints
     val diffFromAvg = myPoints - averageScore
 
     Box(
@@ -1208,7 +1269,7 @@ fun GameweekBanner(
                 BannerMiniStat(
                     label = if (manager != null) "Total Pts" else "Status",
                     value = if (manager != null) {
-                        String.format(Locale.US, "%,d", manager.overallPoints)
+                        String.format(Locale.US, "%,d", manager.overallPoints + pointsDelta)
                     } else {
                         "Live"
                     },
@@ -1318,7 +1379,10 @@ fun SquadModeTab(
     }
 }
 
-
+private object MatchCenterUiCache {
+    val fixturesByGw = mutableMapOf<Int, List<FixtureDto>>()
+    val lastUpdatedByGw = mutableMapOf<Int, Long>()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1329,26 +1393,52 @@ fun LiveMatchCenterCard(
     myTeamPlayerIds: Set<Int> = emptySet(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val playersById = remember(players) { players.associateBy { it.id } }
 
+
     var selectedGwId by remember(currentGwId) { mutableIntStateOf(currentGwId.coerceIn(1, 38)) }
-    var fixtures by remember { mutableStateOf<List<FixtureDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var fixtures by remember(selectedGwId) {
+        mutableStateOf(MatchCenterUiCache.fixturesByGw[selectedGwId].orEmpty())
+    }
+    var isLoading by remember(selectedGwId) {
+        mutableStateOf(MatchCenterUiCache.fixturesByGw[selectedGwId].isNullOrEmpty())
+    }
 
     var selectedFixtureId by remember { mutableStateOf<Int?>(null) }
     var profileTeamStack by remember { mutableStateOf<List<TeamDto>>(emptyList()) }
     var showAllMatches by remember { mutableStateOf(false) }
 
     suspend fun loadFixtures(gw: Int, showSpinner: Boolean = true, force: Boolean = false) {
-        if (showSpinner) isLoading = true
+        val hasCached = !MatchCenterUiCache.fixturesByGw[gw].isNullOrEmpty()
+        if (showSpinner && !hasCached) isLoading = true
         try {
             val list = FixturesRepository.getGameweek(gw, force)
-            fixtures = list.sortedWith(
+            val sorted = list.sortedWith(
                 compareByDescending<FixtureDto> {
                     it.started == true && !it.finished && !it.finishedProvisional
                 }.thenBy { it.kickoffTime ?: "9999" }
+            )
+            fixtures = sorted
+            MatchCenterUiCache.fixturesByGw[gw] = sorted
+            MatchCenterUiCache.lastUpdatedByGw[gw] = System.currentTimeMillis()
+
+            val subscribedIds = MatchAlertManager.getSubscribedFixtureIds(context)
+            val espnStatuses = if (subscribedIds.isNotEmpty()) {
+                com.example.fawrikapl.core.data.OfficialLineupRepository.fetchEspnMatchStatuses(
+                    fixtures = fixtures.filter { it.id in subscribedIds },
+                    teamsMap = teamsMap
+                )
+            } else emptyMap()
+
+            MatchAlertManager.evaluateAndNotify(
+                context = context,
+                fixtures = fixtures,
+                teamsMap = teamsMap,
+                playersById = playersById,
+                espnStatuses = espnStatuses
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1357,10 +1447,17 @@ fun LiveMatchCenterCard(
             isLoading = false
         }
     }
+
     LaunchedEffect(selectedGwId) {
         selectedFixtureId = null
-        loadFixtures(selectedGwId, showSpinner = true)
+        val lastSync = MatchCenterUiCache.lastUpdatedByGw[selectedGwId] ?: 0L
+        val isStale = System.currentTimeMillis() - lastSync > 45_000L
+        if (fixtures.isEmpty() || isStale) {
+            loadFixtures(selectedGwId, showSpinner = fixtures.isEmpty(), force = false)
+        }
     }
+
+
 
     val hasLiveMatch = remember(fixtures) {
         fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
@@ -1630,7 +1727,7 @@ private fun FixtureMatchItem(
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.width(8.dp))
-            SafeVectorClubBadge(
+            TeamBadgeIcon(
                 teamCode = homeTeam?.code,
                 teamShort = homeTeam?.shortName ?: "PL",
                 modifier = Modifier.size(28.dp)
@@ -1693,7 +1790,7 @@ private fun FixtureMatchItem(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SafeVectorClubBadge(
+            TeamBadgeIcon(
                 teamCode = awayTeam?.code,
                 teamShort = awayTeam?.shortName ?: "PL",
                 modifier = Modifier.size(28.dp)
@@ -1755,7 +1852,27 @@ private fun MatchDetailBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. الهيدر العلوي (زر إغلاق دائري + عنوان Live Match / Match Center)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var isAlertEnabled by remember(fixture.id) {
+                mutableStateOf(
+                    MatchAlertManager.isSubscribed(context, fixture.id)
+                )
+            }
+            val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    isAlertEnabled = MatchAlertManager.toggleSubscription(
+                        context = context,
+                        fixture = fixture,
+                        homeTeam = homeTeam,
+                        awayTeam = awayTeam,
+                        playersById = playersById
+                    )
+                }
+            }
+
+            // 1. الهيدر العلوي (زر إغلاق دائري + العنوان + زر الجرس لتفعيل إشعارات الماتش)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1785,8 +1902,55 @@ private fun MatchDetailBottomSheet(
                     fontWeight = FontWeight.ExtraBold
                 )
 
-                // موازنة المساحة لإبقاء العنوان في المنتصف تماماً
-                Spacer(modifier = Modifier.size(38.dp))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (isAlertEnabled) FplGreen.copy(alpha = 0.2f) else FplSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (isAlertEnabled) FplGreen else FplText.copy(alpha = 0.12f),
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            val needsPermission = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                                    androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.POST_NOTIFICATIONS
+                                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                            if (needsPermission && !isAlertEnabled) {
+                                permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val nextState = MatchAlertManager.toggleSubscription(
+                                    context = context,
+                                    fixture = fixture,
+                                    homeTeam = homeTeam,
+                                    awayTeam = awayTeam,
+                                    playersById = playersById
+                                )
+                                isAlertEnabled = nextState
+                                val msg = if (nextState) {
+                                    "🔔 Match alerts ON (${homeTeam?.shortName} vs ${awayTeam?.shortName})"
+                                } else {
+                                    "🔕 Match alerts OFF"
+                                }
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isAlertEnabled) {
+                            Icons.Filled.NotificationsActive
+                        } else {
+                            Icons.Outlined.Notifications
+                        },
+                        contentDescription = "Match Alerts",
+                        tint = if (isAlertEnabled) FplGreen else FplText.copy(alpha = 0.75f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             // 2. كارت لوحة النتيجة الرئيسية (مطابق لتصميم الصورة بألوان التطبيق)
@@ -1826,7 +1990,7 @@ private fun MatchDetailBottomSheet(
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        SafeVectorClubBadge(
+                        TeamBadgeIcon(
                             teamCode = homeTeam?.code,
                             teamShort = homeTeam?.shortName ?: "HOME",
                             modifier = Modifier.size(56.dp)
@@ -1952,7 +2116,7 @@ private fun MatchDetailBottomSheet(
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        SafeVectorClubBadge(
+                        TeamBadgeIcon(
                             teamCode = awayTeam?.code,
                             teamShort = awayTeam?.shortName ?: "AWAY",
                             modifier = Modifier.size(56.dp)
@@ -2356,25 +2520,72 @@ private fun MatchLineupTabContent(
         (a?.home.orEmpty() + a?.away.orEmpty()).map { it.element }.toSet()
     }
 
-    val lineup = remember(fixture, activeTeam, playersById, showHomeLineup) {
-        val bpsGroup = fixture.stats.orEmpty().find { it.identifier == "bps" }
-        val activeBpsEntries = if (showHomeLineup) bpsGroup?.home.orEmpty() else bpsGroup?.away.orEmpty()
-
-        val activePlayers: List<PlayerDto> = if (isMatchStarted && activeBpsEntries.isNotEmpty()) {
-            activeBpsEntries.mapNotNull { playersById[it.element] }
-        } else {
-            val code = activeTeam?.code
-            if (code != null) {
-                playersById.values.filter { it.teamCode == code }
-            } else {
-                emptyList()
-            }
+    var eventMinutesMap: Map<Int, Int> by remember(fixture.event) { mutableStateOf(emptyMap()) }
+    LaunchedEffect(fixture.event, isMatchStarted) {
+        val gw = fixture.event
+        if (isMatchStarted && gw != null) {
+            eventMinutesMap = com.example.fawrikapl.core.network.FplNativeNetwork.fetchEventPlayerMinutes(gw)
         }
+    }
 
-        buildTeamMatchLineup(
-            teamPlayers = activePlayers,
-            isProbable = !isMatchStarted || activeBpsEntries.isEmpty()
+    val allPlayersList = remember(playersById) { playersById.values.toList() }
+    var officialResult by remember(fixture.id) {
+        mutableStateOf<com.example.fawrikapl.core.data.OfficialMatchLineupResult?>(null)
+    }
+
+    LaunchedEffect(fixture.id) {
+        officialResult = com.example.fawrikapl.core.data.OfficialLineupRepository.getOfficialLineup(
+            fixture = fixture,
+            homeTeam = homeTeam,
+            awayTeam = awayTeam,
+            allPlayers = allPlayersList
         )
+    }
+
+    val lineup = remember(fixture, activeTeam, playersById, showHomeLineup, eventMinutesMap, officialResult) {
+        val official = officialResult
+        if (official != null && official.isOfficial) {
+            val starters = if (showHomeLineup) official.homeStarters else official.awayStarters
+            val subs = if (showHomeLineup) official.homeSubs else official.awaySubs
+            val apiFormation = if (showHomeLineup) official.homeFormation else official.awayFormation
+
+            val gk = starters.filter { it.position == 1 }.take(1)
+            val outfield = starters.filter { it.position in 2..4 }
+            val defs = outfield.filter { it.position == 2 }
+            val mids = outfield.filter { it.position == 3 }
+            val fwds = outfield.filter { it.position == 4 }
+
+            val formationText = apiFormation ?: "${defs.size}-${mids.size}-${fwds.size}"
+            TeamMatchLineup(
+                formation = formationText,
+                isProbable = false,
+                gk = gk,
+                def = defs,
+                mid = mids,
+                fwd = fwds,
+                subs = subs
+            )
+        } else {
+            val bpsGroup = fixture.stats.orEmpty().find { it.identifier == "bps" }
+            val activeBpsEntries = if (showHomeLineup) bpsGroup?.home.orEmpty() else bpsGroup?.away.orEmpty()
+
+            val activePlayers: List<PlayerDto> = if (isMatchStarted && activeBpsEntries.isNotEmpty()) {
+                activeBpsEntries.mapNotNull { playersById[it.element] }
+            } else {
+                val code = activeTeam?.code
+                if (code != null) {
+                    playersById.values.filter { it.teamCode == code }
+                } else {
+                    emptyList()
+                }
+            }
+
+            buildTeamMatchLineup(
+                teamPlayers = activePlayers,
+                isProbable = !isMatchStarted || activeBpsEntries.isEmpty(),
+                matchMinutesByPlayerId = eventMinutesMap
+            )
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2404,7 +2615,7 @@ private fun MatchLineupTabContent(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SafeVectorClubBadge(
+                    TeamBadgeIcon(
                         teamCode = team?.code,
                         teamShort = team?.shortName ?: if (isHome) "H" else "A",
                         modifier = Modifier.size(20.dp)
@@ -2497,15 +2708,13 @@ private fun MatchLineupTabContent(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
-                        if (lineup.isProbable) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "PROBABLE",
-                                color = FplCyan,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (lineup.isProbable) "PROBABLE" else "OFFICIAL",
+                            color = if (lineup.isProbable) FplCyan else FplGreen,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
 
                     Text(
@@ -2666,48 +2875,46 @@ private fun PitchLineupPlayerNode(
 
 private fun buildTeamMatchLineup(
     teamPlayers: List<PlayerDto>,
-    isProbable: Boolean
+    isProbable: Boolean,
+    matchMinutesByPlayerId: Map<Int, Int> = emptyMap()
 ): TeamMatchLineup {
     if (teamPlayers.isEmpty()) {
         return TeamMatchLineup("4-3-3", isProbable, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     }
 
-    val sorted = teamPlayers.sortedByDescending { it.totalPoints }
-    val gks = sorted.filter { it.position == 1 }
-    val defs = sorted.filter { it.position == 2 }
-    val mids = sorted.filter { it.position == 3 }
-    val fwds = sorted.filter { it.position == 4 }
-
-    val startingGk = gks.take(1)
-    val selectedDefs = defs.take(4).toMutableList()
-    val selectedMids = mids.take(3).toMutableList()
-    val selectedFwds = fwds.take(3).toMutableList()
-
-    // إكمال الـ 10 لاعبين الأساسيين في الملعب إذا كان أحد المراكز أقل من المعتاد
-    val pickedIds = (startingGk + selectedDefs + selectedMids + selectedFwds).map { it.id }.toMutableSet()
-    val remainingOutfield = sorted.filter { it.position in 2..4 && it.id !in pickedIds }
-
-    for (candidate in remainingOutfield) {
-        val currentOutfieldCount = selectedDefs.size + selectedMids.size + selectedFwds.size
-        if (currentOutfieldCount >= 10) break
-        when (candidate.position) {
-            2 -> if (selectedDefs.size < 5) {
-                selectedDefs.add(candidate)
-                pickedIds.add(candidate.id)
-            }
-            3 -> if (selectedMids.size < 5) {
-                selectedMids.add(candidate)
-                pickedIds.add(candidate.id)
-            }
-            4 -> if (selectedFwds.size < 3) {
-                selectedFwds.add(candidate)
-                pickedIds.add(candidate.id)
-            }
-        }
+    // أثناء/بعد المباراة: نرتب بالدقائق الفعلية في الماتش أولاً ثم النقاط
+    // قبل المباراة (Probable): نرتب بالدقائق الإجمالية في الموسم ثم الفورم
+    val rankedPlayers = if (!isProbable && matchMinutesByPlayerId.isNotEmpty()) {
+        teamPlayers.sortedWith(
+            compareByDescending<PlayerDto> { matchMinutesByPlayerId[it.id] ?: 0 }
+                .thenByDescending { it.totalPoints }
+        )
+    } else {
+        teamPlayers.sortedWith(
+            compareByDescending<PlayerDto> { it.minutes }
+                .thenByDescending { it.totalPoints }
+        )
     }
 
-    val subs = sorted.filter { it.id !in pickedIds }.take(5)
-    val formation = "${selectedDefs.size}-${selectedMids.size}-${selectedFwds.size}"
+    // 1. اختيار الحارس الأساسي (الأكثر دقائق)
+    val startingGk = rankedPlayers.filter { it.position == 1 }.take(1)
+
+    // 2. اختيار أعلى 10 لاعبي ميدان مشاركة في الدقائق الفعلية (يكشف الخطة الحقيقية تلقائياً: 3-4-3, 4-5-1, 4-4-2, إلخ)
+    val outfieldRanked = rankedPlayers.filter { it.position in 2..4 }
+    val startingOutfield = outfieldRanked.take(10)
+
+    val selectedDefs = startingOutfield.filter { it.position == 2 }
+    val selectedMids = startingOutfield.filter { it.position == 3 }
+    val selectedFwds = startingOutfield.filter { it.position == 4 }
+
+    val pickedIds = (startingGk + startingOutfield).map { it.id }.toSet()
+    val subs = rankedPlayers.filter { it.id !in pickedIds }.take(5)
+
+    val formation = if (startingOutfield.size == 10) {
+        "${selectedDefs.size}-${selectedMids.size}-${selectedFwds.size}"
+    } else {
+        "4-3-3"
+    }
 
     return TeamMatchLineup(
         formation = formation,
@@ -2820,7 +3027,7 @@ private fun FixtureMatchItem(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                SafeVectorClubBadge(
+                TeamBadgeIcon(
                     teamCode = homeTeam?.code,
                     teamShort = homeTeam?.shortName ?: "PL",
                     modifier = Modifier.size(28.dp)
@@ -2883,7 +3090,7 @@ private fun FixtureMatchItem(
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SafeVectorClubBadge(
+                TeamBadgeIcon(
                     teamCode = awayTeam?.code,
                     teamShort = awayTeam?.shortName ?: "PL",
                     modifier = Modifier.size(28.dp)

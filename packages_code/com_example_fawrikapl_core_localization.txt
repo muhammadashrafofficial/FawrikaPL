@@ -1,0 +1,414 @@
+// ==============================================================================
+// Package: com.example.fawrikapl.core.localization
+// Files included:
+//   1. AppStrings.kt
+//   2. LocalizationProvider.kt
+//   3. StringsAr.kt
+//   4. StringsEn.kt
+// ==============================================================================
+
+// ==============================================================================
+// File: AppStrings.kt
+// ==============================================================================
+package com.example.fawrikapl.core.localization
+
+enum class AppLanguage(val code: String, val displayName: String) {
+    ENGLISH("en", "English"),
+    ARABIC("ar", "العربية");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.find { it.code == code } ?: ENGLISH
+    }
+}
+
+data class AppStrings(
+    // التنقل السفلي (Bottom Navigation)
+    val navHome: String,
+    val navMarket: String,
+    val navHub: String,
+    val navPitch: String,
+    val navAccount: String,
+
+    // الشاشة الرئيسية (Home)
+    val homeTitle: String,
+    val awayTitle: String,
+    val oneMatchCenterTitle: String,
+    val oneElseMatchCenterTitle: String,
+    val viewTeamDetails: String,
+    val upcomingBadge: String,
+    val finalBadge: String,
+    val matchCenterTitle: String,
+    val matchCenterSubtitle: String,
+    val liveBadge: String,
+    val liveNowBadge: String,
+    val idBadge: String,
+    val overallRank: String,
+    val showLess: String,
+    val showAllMatches: (Int) -> String,
+    val noFixturesAvailable: (Int) -> String,
+    val captainRadarTitle: String,
+    val yourPoints: String,
+    val displayTeam: String,
+    val captainRadarSubtitle: String,
+
+    // نافذة تفاصيل المباراة (Match Sheet)
+    val liveMatchTitle: String,
+    val matchCenterSheetTitle: String,
+    val tabGame: String,
+    val tabLineup: String,
+    val matchEvents: String,
+    val goals: String,
+    val assists: String,
+    val penaltiesSaved: String,
+    val penaltiesMissed: String,
+    val ownGoals: String,
+    val redCards: String,
+    val yellowCards: String,
+    val liveBpsTitle: String,
+    val tapPlayerForStats: String,
+    val inSquadBadge: String,
+    val viewClub: String,
+    val probableBadge: String,
+    val benchCandidates: String,
+    val substitutesUsed: String,
+    val upcomingStatus: String,
+    val finalStatus: String,
+
+    // بروفايل النادي (Team Profile)
+    val clubProfileTitle: String,
+    val recentForm: String,
+    val tabFixtures: String,
+    val tabTable: String,
+    val tabSquad: String,
+    val upcomingFixturesCount: (Int) -> String,
+    val noUpcomingFixtures: String,
+    val goalkeepers: String,
+    val defenders: String,
+    val midfielders: String,
+    val forwards: String,
+
+    // تفاصيل اللاعب (Player Dialog)
+    val price: String,
+    val totalPts: String,
+    val gwPts: String,
+    val bonus: String,
+    val form: String,
+    val selected: String,
+    val upcomingFixturesFdr: String,
+    val recentGameweeks: String,
+    val addToBoard: String,
+    val close: String,
+    val tryAgain: String,
+
+    // الحساب والإعدادات (Account & Settings)
+    val appLanguage: String,
+    val appLanguageSubtitle: String,
+    val deadlineReminderOn: String,
+    val deadlineReminderOff: String,
+    val priceAlertsTitle: String,
+    val myTeamAlertsTitle: String,
+    val priceAlertsReminderOff: String,
+    val priceAlertsReminderOn: String,
+    val themeState: String,
+    val chooseTheme: String,
+    val fdrTitle: String,
+    val fdrSubtitle: String,
+    val stateOfAccount: String,
+    val stateOfID: String,
+    val autoSaveState: String,
+    val changeID: String,
+    val linkState: String,
+    val autoSaveID: String,
+    val saveTeam: String,
+    val displayMyTeam :String,
+    val totalPointWord  :String,
+    val gwPointWord     :String,
+    val overallRankWord :String,
+
+
+    )
+
+// ==============================================================================
+// File: LocalizationProvider.kt
+// ==============================================================================
+package com.example.fawrikapl.core.localization
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.edit
+
+private const val PREFS_NAME = "fpl_prefs"
+private const val KEY_APP_LANGUAGE = "app_language"
+
+val LocalAppStrings = staticCompositionLocalOf { StringsEn }
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
+
+object AppLanguageManager {
+
+    fun getSavedLanguage(context: Context): AppLanguage {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return AppLanguage.fromCode(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.ENGLISH.code))
+    }
+
+    fun saveLanguage(context: Context, language: AppLanguage) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { putString(KEY_APP_LANGUAGE, language.code) }
+    }
+
+    fun getStrings(language: AppLanguage): AppStrings =
+        if (language == AppLanguage.ARABIC) StringsAr else StringsEn
+
+    // مفيدة للاستخدام خارج Compose مثل إشعارات FplNotificationWorker
+    fun getStrings(context: Context): AppStrings =
+        getStrings(getSavedLanguage(context))
+}
+
+@Composable
+fun ProvideAppLocalization(
+    language: AppLanguage,
+    content: @Composable () -> Unit
+) {
+    val strings = AppLanguageManager.getStrings(language)
+    val layoutDirection = if (language == AppLanguage.ARABIC) {
+        LayoutDirection.Rtl
+    } else {
+        LayoutDirection.Ltr
+    }
+
+    CompositionLocalProvider(
+        LocalAppLanguage provides language,
+        LocalAppStrings provides strings,
+        LocalLayoutDirection provides layoutDirection,
+        content = content
+    )
+}
+
+// ==============================================================================
+// File: StringsAr.kt
+// ==============================================================================
+package com.example.fawrikapl.core.localization
+
+val StringsAr = AppStrings(
+    // التنقل السفلي
+    navHome = "الرئيسية",
+    navMarket = "السوق",
+    navHub = "المركز",
+    navPitch = "ع النجيلة",
+    navAccount = "حسابي",
+
+    // الشاشة الرئيسية
+    homeTitle = "الرئيسية",
+    awayTitle = "الضيف",
+    oneElseMatchCenterTitle = "مركز المباراة",
+    oneMatchCenterTitle = "مباشر الان",
+    viewTeamDetails = "عرض الفريق",
+    matchCenterTitle = "مركز المباريات والبونص",
+    matchCenterSubtitle = "اضغط للمزيد",
+    liveBadge = "مباشر",
+    upcomingBadge = "القادم",
+    finalBadge = "انتهاء",
+    liveNowBadge = "مباشر الان",
+    idBadge = "ادخل كود فريك لعرضه",
+    overallRank = "الترتيب العالمي",
+    showLess = "عرض أقل",
+    showAllMatches = { count -> "عرض كل المباريات ($count)" },
+    noFixturesAvailable = { gw -> "لا توجد مباريات متاحة للجولة $gw" },
+    captainRadarTitle = "رادار الكابتن",
+    yourPoints = "نقاطك",
+    displayTeam = "اعرض الملعب",
+    captainRadarSubtitle = "بناء على النقاط و الفورمه" ,
+
+    // نافذة تفاصيل المباراة
+    liveMatchTitle = "مباراة مباشرة",
+    matchCenterSheetTitle = "مركز المباراة",
+    tabGame = "المباراة",
+    tabLineup = "التشكيلة",
+    matchEvents = "أحداث المباراة",
+    goals = "⚽ الأهداف",
+    assists = "👟 صناعة الأهداف",
+    penaltiesSaved = "🧤 ركلات جزاء متصدى لها",
+    penaltiesMissed = "❌ ركلات جزاء مهدرة",
+    ownGoals = "🥅 أهداف عكسية",
+    redCards = "🟥 بطاقات حمراء",
+    yellowCards = "🟨 بطاقات صفراء",
+    liveBpsTitle = "⭐ نقاط الـ BPS والبونص المباشر",
+    tapPlayerForStats = "اضغط على اللاعب للإحصائيات",
+    inSquadBadge = "★ في فريقك",
+    viewClub = "ملف النادي ‹",
+    probableBadge = "متوقعة",
+    benchCandidates = "البدلاء المتوقعون",
+    substitutesUsed = "البدلاء المشاركون",
+    upcomingStatus = "قادمة",
+    finalStatus = "انتهت",
+
+    // بروفايل النادي
+    clubProfileTitle = "ملف النادي",
+    recentForm = "آخر 5 مباريات",
+    tabFixtures = "المباريات",
+    tabTable = "الجدول",
+    tabSquad = "الاسكواد",
+    upcomingFixturesCount = { count -> "المباريات القادمة ($count)" },
+    noUpcomingFixtures = "لا توجد مباريات قادمة متبقية هذا الموسم",
+    goalkeepers = "حراس المرمى",
+    defenders = "المدافعون",
+    midfielders = "لاعبو الوسط",
+    forwards = "المهاجمون",
+
+    // تفاصيل اللاعب
+    price = "السعر",
+    totalPts = "إجمالي النقاط",
+    gwPts = "نقاط الجولة",
+    bonus = "البونص",
+    form = "الفورم",
+    selected = "الملكية",
+    upcomingFixturesFdr = "المباريات القادمة (FDR)",
+    recentGameweeks = "آخر الجولات",
+    addToBoard = "إضافة إلى القائمة:",
+    close = "إغلاق",
+    tryAgain = "إعادة المحاولة",
+
+    // الحساب والإعدادات
+    appLanguage = "لغة التطبيق",
+    appLanguageSubtitle = "التبديل بين العربية والإنجليزية",
+    deadlineReminderOn = "تنبيه الديدلاين: مُفعّل ⏰",
+    priceAlertsReminderOn = "تنبيه الأسعار: مُفعّل 💰",
+    deadlineReminderOff = "تفعيل تنبيه ديدلاين الجولة",
+    priceAlertsReminderOff = "تفعيل تنبيه الأسعار ",
+    priceAlertsTitle = "تنبيهات تغيّر الأسعار",
+    myTeamAlertsTitle = "تنبيهات لاعبي فريقي",
+    themeState = "🎨 مظهر التطبيق",
+    chooseTheme = "اختر مظهر التطبيق",
+    fdrTitle = "FDR الوان",
+    fdrSubtitle = "لوحة تقييم صعوبة التثبيت. كما يعرض خيار «عمى الألوان» رقم الصعوبة داخل خلايا FDR.",
+    stateOfAccount = "الحساب الحالي",
+    stateOfID = "كود المدير",
+    autoSaveState = "كود محفوط تلقائيا",
+    changeID = "تغير الكود",
+    linkState = "الغاء الربط",
+    autoSaveID = "احفظ الكود تلقائيا",
+    saveTeam = "احفظ الفريق",
+    displayMyTeam = "اعرض فريقي",
+    totalPointWord = "النقاط الكلى",
+    gwPointWord = "نقاط الجولة",
+    overallRankWord = "الترتيب الكلى",
+
+
+)
+
+// ==============================================================================
+// File: StringsEn.kt
+// ==============================================================================
+package com.example.fawrikapl.core.localization
+
+val StringsEn = AppStrings(
+    // Bottom Navigation
+    navHome = "Home",
+    navMarket = "Market",
+    navHub = "Hub",
+    navPitch = "3la Nejela",
+    navAccount = "Account",
+
+    // Home
+    homeTitle = "HOME",
+    awayTitle = "AWAY",
+    oneMatchCenterTitle = "Live Match",
+    oneElseMatchCenterTitle = "Match Center",
+    matchCenterTitle = "Match Center & BPS",
+    matchCenterSubtitle = "Tap for more",
+    liveBadge = "LIVE",
+    upcomingBadge = "UPCOMING",
+    finalBadge = "FINAL",
+    idBadge = "Enter your team ID to view your squad",
+    liveNowBadge = "LIVE NOW",
+    overallRank = "Overall Rank",
+    showLess = "Show Less",
+    viewTeamDetails = "View Club ›",
+    showAllMatches = { count -> "Show All $count Matches" },
+    noFixturesAvailable = { gw -> "No fixtures available for GW$gw" },
+    captainRadarTitle = "Captain Radar",
+    yourPoints = "Your Points",
+    displayTeam = "View Pitch",
+    captainRadarSubtitle = "Based on Form & Pts",
+
+    // Match Sheet
+    liveMatchTitle = "Live Match",
+    matchCenterSheetTitle = "Match Center",
+    tabGame = "Game",
+    tabLineup = "Line-up",
+    matchEvents = "Match Events",
+    goals = "⚽ Goals",
+    assists = "👟 Assists",
+    penaltiesSaved = "🧤 Penalties Saved",
+    penaltiesMissed = "❌ Penalties Missed",
+    ownGoals = "GNU Own Goals",
+    redCards = "🟥 Red Cards",
+    yellowCards = "🟨 Yellow Cards",
+    liveBpsTitle = "⭐ Live BPS & Bonus",
+    tapPlayerForStats = "Tap player for stats",
+    inSquadBadge = "★ YOURS",
+    viewClub = "View Club ›",
+    probableBadge = "PROBABLE",
+    benchCandidates = "Bench Candidates",
+    substitutesUsed = "Substitutes Used",
+    upcomingStatus = "UPCOMING",
+    finalStatus = "FINAL",
+
+    // Team Profile
+    clubProfileTitle = "Club Profile",
+    recentForm = "Recent Form",
+    tabFixtures = "Fixtures",
+    tabTable = "Table",
+    tabSquad = "Squad",
+    upcomingFixturesCount = { count -> "Upcoming Fixtures ($count)" },
+    noUpcomingFixtures = "No upcoming fixtures remaining this season",
+    goalkeepers = "Goalkeepers",
+    defenders = "Defenders",
+    midfielders = "Midfielders",
+    forwards = "Forwards",
+
+    // Player Dialog
+    price = "Price",
+    totalPts = "Total Pts",
+    gwPts = "GW Pts",
+    bonus = "Bonus",
+    form = "Form",
+    selected = "Selected",
+    upcomingFixturesFdr = "Upcoming Fixtures (FDR)",
+    recentGameweeks = "Recent Gameweeks",
+    addToBoard = "Add to Board:",
+    close = "Close",
+    tryAgain = "Try Again",
+
+    // Account & Settings
+    appLanguage = "App Language",
+    appLanguageSubtitle = "Switch between English and Arabic",
+    deadlineReminderOn = "Deadline Reminder: ON ⏰",
+    priceAlertsReminderOn = "Price Alerts: ON 💰",
+    deadlineReminderOff = "Enable GW Deadline Reminder",
+    priceAlertsReminderOff = "Enable Price Change Alerts",
+    priceAlertsTitle = "Price Alerts",
+    myTeamAlertsTitle = "My Team Alerts",
+    themeState = "🎨 App Theme",
+    chooseTheme = "Choose the theme",
+    fdrTitle = "FDR Colors",
+    fdrSubtitle = "Palette for fixture difficulty. The color-blind option also shows the difficulty number inside FDR cells.",
+    stateOfAccount = "Current account",
+    stateOfID = "Manager ID",
+    autoSaveState = "Auto save for code",
+    changeID = "Change ID",
+    linkState = "Unlink",
+    autoSaveID = "Auto save ID",
+    saveTeam = "Save team",
+    displayMyTeam = "Display my team",
+    totalPointWord = "Total points",
+    gwPointWord = "GW points",
+    overallRankWord = "Overall rank",
+
+
+
+)

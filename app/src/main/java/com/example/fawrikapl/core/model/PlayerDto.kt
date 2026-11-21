@@ -32,7 +32,8 @@ data class PlayerDto(
     @SerializedName("team_code") val teamCode: Int = 0,
     val gwMinutes: Int = 0,
     val status: String = "a",
-    val news: String = ""
+    val news: String = "",
+    val gwBonus: Int = 0,
 ) {
     val price: Double
         get() = nowCost / 10.0

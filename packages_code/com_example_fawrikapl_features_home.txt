@@ -1,0 +1,875 @@
+// ==============================================================================
+// Package: com.example.fawrikapl.features.home
+// Files included:
+//   1. HomeScreen.kt
+//   2. PitchComponents.kt
+//   3. SquadBuilder.kt
+//   4. TeamProfileBottomSheet.kt
+// ==============================================================================
+
+// ==============================================================================
+// File: HomeScreen.kt
+// ==============================================================================
+package com.example.fawrikapl.features.home
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.FixturesRepository
+import com.example.fawrikapl.core.designsystem.FdrPalette
+import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.localization.LocalAppStrings
+import com.example.fawrikapl.core.model.FixtureDto
+import com.example.fawrikapl.core.model.FixtureStatEntryDto
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGradientTop
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplOrange
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSilver
+import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+@Composable
+fun HomeScreen(
+    players: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    currentGw: GameweekDto?,
+    nextGw: GameweekDto? = null,
+    managerInfo: ManagerDto?,
+    managerPicks: List<PickDto>,
+    activeMode: SquadDisplayMode,
+    onSelectMode: (SquadDisplayMode) -> Unit,
+    onGoToAccount: () -> Unit,
+    onSearchClick: () -> Unit = {},
+    showSquadsPage: Boolean,
+    onShowSquadsPageChange: (Boolean) -> Unit,
+    onPlayerClick: (PlayerDto) -> Unit,
+    onHighestManagerClick: (Int) -> Unit = {},
+) {
+
+    val baseGwId = currentGw?.id ?: 1
+    val strings = LocalAppStrings.current
+    var fixturesByGw by remember {
+        mutableStateOf(emptyMap<Int, Map<Int, String>>())
+    }
+
+    // جلب مباريات الجولات عند فتح صفحة التشكيلات فقط لتسريع الصفحة الرئيسية
+    LaunchedEffect(showSquadsPage, teamsMap) {
+        if (showSquadsPage && teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
+            fixturesByGw = fetchAllSeasonFixtures(teamsMap)
+        }
+    }
+
+    // دعم زر الرجوع في نظام أندرويد للعودة من صفحة التشكيلات إلى الرئيسية
+    BackHandler(enabled = showSquadsPage) {
+        onShowSquadsPageChange(false)
+    }
+
+    if (showSquadsPage) {
+        SquadsScreen(
+            players = players,
+            teamsMap = teamsMap,
+            teamStatuses = teamStatuses,
+            baseGwId = baseGwId,
+            managerInfo = managerInfo,
+            managerPicks = managerPicks,
+            activeMode = activeMode,
+            fixturesByGw = fixturesByGw,
+            onSelectMode = onSelectMode,
+            onPlayerClick = onPlayerClick,
+            onBack = { onShowSquadsPageChange(false) }
+        )
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = bottomBarContentPadding())
+    ) {
+        if (managerInfo != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = managerInfo.teamName,
+                        color = FplText,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${strings.overallRank}: ${
+                                String.format(
+                                    Locale.US,
+                                    "%,d",
+                                    managerInfo.overallRank
+                                )
+                            }",
+                            color = FplGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(FplSurface)
+                        .border(1.dp, FplText.copy(alpha = 0.15f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search Players",
+                        tint = FplGreen
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(FplSurface)
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.idBadge,
+                            color = FplText,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onGoToAccount,
+                            colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+                        ) {
+                            Text("Add Team ID", color = FplPurple, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(FplSurface)
+                        .border(1.dp, FplText.copy(alpha = 0.15f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search Players",
+                        tint = FplGreen
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val upcomingGw = nextGw ?: currentGw
+        DeadlineCountdownBanner(
+            gwId = if (nextGw != null) nextGw.id else baseGwId + 1,
+            deadlineIso = upcomingGw?.deadlineTime.orEmpty()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // الضغط على Your points يفتح صفحة التشكيلات الكاملة
+        GameweekBanner(
+            gw = currentGw,
+            manager = managerInfo,
+            onYourPointsClick = { onShowSquadsPageChange(true) }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (teamsMap.isNotEmpty()) {
+            LiveMatchCenterCard(
+                currentGwId = baseGwId,
+                players = players,
+                teamsMap = teamsMap,
+                myTeamPlayerIds = remember(managerPicks) {
+                    managerPicks.map { it.playerId }.toSet()
+                },
+                onPlayerClick = onPlayerClick
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (players.isNotEmpty()) {
+            CaptainRadarCard(
+                players = players,
+                teamsMap = teamsMap,
+                currentGwId = baseGwId,
+                myTeamPlayerIds = remember(managerPicks) {
+                    managerPicks.map { it.playerId }.toSet()
+                },
+                onPlayerClick = onPlayerClick
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+// ==============================================================================
+// File: PitchComponents.kt
+// ==============================================================================
+package com.example.fawrikapl.features.home
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+fun getUpcomingOpponentText(
+    teamId: Int,
+    targetGwId: Int,
+    fixturesByGw: Map<Int, Map<Int, String>>
+): String {
+    val gwFixtures = fixturesByGw[targetGwId] ?: return "..."
+    return gwFixtures[teamId] ?: "BGW" // BGW إذا لم يكن للفريق مباراة في هذه الجولة
+}
+
+@Composable
+fun FootballPitchView(
+    squad: BuiltSquad,
+    teamsMap: Map<Int, TeamDto>,
+    teamStatuses: Map<Int, MatchStatus>,
+    viceCaptainId: Int?,
+    currentGwId: Int = 1,
+    futureGwOffset: Int = 0,
+    activeChip: String? = null,
+    fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+
+    var isCapturing by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val pitchGraphicsLayer = rememberGraphicsLayer()
+
+    suspend fun sharePitchBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        gwId: Int
+    ) {
+        withContext(Dispatchers.IO) {
+            try {
+                val cacheDir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                val imageFile = File(cacheDir, "fawrika_fpl_gw${gwId}_squad.png")
+
+                FileOutputStream(imageFile).use { stream ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    stream.flush()
+                }
+
+                val contentUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    imageFile
+                )
+
+                withContext(Dispatchers.Main) {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            "تشكيلتي للجولة $gwId على تطبيق Fawrika FPL! ⚽🔥"
+                        )
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(shareIntent, "Share Squad via")
+                    )
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(500.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .drawWithContent {
+                pitchGraphicsLayer.record {
+                    this@drawWithContent.drawContent()
+                }
+                drawLayer(pitchGraphicsLayer)
+            }
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
+            .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeColor = FplText.copy(alpha = 0.25f)
+            val strokeWidth = 3f
+
+            drawLine(
+                strokeColor,
+                Offset(0f, size.height / 2),
+                Offset(size.width, size.height / 2),
+                strokeWidth
+            )
+            drawCircle(
+                strokeColor,
+                110f,
+                Offset(size.width / 2, size.height / 2),
+                style = Stroke(strokeWidth)
+            )
+
+            val rectWidth = size.width * 0.56f
+            val rectX = (size.width - rectWidth) / 2f
+
+            drawRect(
+                strokeColor,
+                Offset(rectX, 0f),
+                Size(rectWidth, 140f),
+                style = Stroke(strokeWidth)
+            )
+            drawRect(
+                strokeColor,
+                Offset(rectX, size.height - 140f),
+                Size(rectWidth, 140f),
+                style = Stroke(strokeWidth)
+            )
+        }
+
+        if (!activeChip.isNullOrBlank()) {
+            ActiveChipPitchBadge(
+                chipCode = activeChip,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 10.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            PitchLine(
+                players = squad.goalkeepers,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
+            )
+            PitchLine(
+                players = squad.defenders,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
+            )
+            PitchLine(
+                players = squad.midfielders,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
+            )
+            PitchLine(
+                players = squad.forwards,
+                teamsMap = teamsMap,
+                teamStatuses = teamStatuses,
+                captainId = squad.captainId,
+                viceCaptainId = viceCaptainId,
+                captainMultiplier = squad.captainMultiplier,
+                showGwPoints = squad.showGwPoints,
+                currentGwId = currentGwId,
+                futureGwOffset = futureGwOffset,
+                fixturesByGw = fixturesByGw,
+                onPlayerClick = onPlayerClick
+            )
+        }
+
+        if (!isCapturing) {
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        isCapturing = true // 1. إخفاء الزر قبل التصوير
+                        kotlinx.coroutines.delay(60) // انتظار رسم الفريم بدون الزر
+                        val imageBitmap = pitchGraphicsLayer.toImageBitmap()
+                        isCapturing = false // 2. إظهار الزر مرة أخرى فوراً
+                        sharePitchBitmap(
+                            context = appContext,
+                            bitmap = imageBitmap.asAndroidBitmap(),
+                            gwId = currentGwId
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = 14.dp)
+                    .size(38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share My Pitch",
+                    tint = FplText,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        }
+    }
+}
+
+// ==============================================================================
+// File: SquadBuilder.kt
+// ==============================================================================
+package com.example.fawrikapl.features.home
+
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SquadDisplayMode
+
+data class BuiltSquad(
+    val goalkeepers: List<PlayerDto> = emptyList(),
+    val defenders: List<PlayerDto> = emptyList(),
+    val midfielders: List<PlayerDto> = emptyList(),
+    val forwards: List<PlayerDto> = emptyList(),
+    val bench: List<PlayerDto> = emptyList(),
+    val captainId: Int? = null,
+    val viceCaptainId: Int? = null,
+    val captainMultiplier: Int = 2,
+    val showGwPoints: Boolean = true,
+    val autoSubInIds: Set<Int> = emptySet(),
+    val autoSubOutIds: Set<Int> = emptySet()
+)
+
+fun buildSquadForMode(
+    players: List<PlayerDto>,
+    managerPicks: List<PickDto>,
+    mode: SquadDisplayMode,
+    teamStatuses: Map<Int, MatchStatus> = emptyMap(),
+    activeChip: String? = null
+): BuiltSquad {
+    if (players.isEmpty()) return BuiltSquad()
+    val playersById = players.associateBy { it.id }
+
+    return when (mode) {
+        SquadDisplayMode.MY_TEAM -> {
+            if (managerPicks.isNotEmpty()) {
+                val starterPicks = managerPicks.filter { it.position <= 11 }.sortedBy { it.position }
+                val benchPicks = managerPicks.filter { it.position > 11 }.sortedBy { it.position }
+
+                val rawStarters = starterPicks.mapNotNull { playersById[it.playerId] }
+                val rawBench = benchPicks.mapNotNull { playersById[it.playerId] }
+
+                val isBenchBoost = activeChip.equals("bboost", ignoreCase = true) ||
+                        managerPicks.count { it.multiplier > 0 } > 11
+
+                val rawCapPick = managerPicks.find { it.isCaptain }
+                val rawCapId = rawCapPick?.playerId
+                val rawViceId = managerPicks.find { it.isViceCaptain }?.playerId
+                val capMult = if (rawCapPick != null && rawCapPick.multiplier >= 3) 3 else 2
+
+                applyLiveAutoSubs(
+                    initialStarters = rawStarters,
+                    initialBench = rawBench,
+                    captainId = rawCapId,
+                    captainMultiplier = capMult,
+                    isBenchBoost = isBenchBoost,
+                    viceCaptainId = rawViceId,
+                    teamStatuses = teamStatuses
+                )
+            } else {
+                buildBestEleven(players, byGwPoints = true)
+            }
+        }
+
+        SquadDisplayMode.TEAM_OF_THE_WEEK -> {
+            buildBestEleven(players, byGwPoints = true)
+        }
+
+        SquadDisplayMode.DREAM_TEAM -> {
+            buildBestEleven(players, byGwPoints = false)
+        }
+    }
+}
+
+// ==============================================================================
+// File: TeamProfileBottomSheet.kt
+// ==============================================================================
+package com.example.fawrikapl.features.home
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.FixturesRepository
+import com.example.fawrikapl.core.designsystem.FdrPalette
+import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.FixtureDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.ui.theme.FplCyan
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplPurple
+import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+private data class TeamStandingRow(
+    val rank: Int,
+    val team: TeamDto,
+    val played: Int,
+    val won: Int,
+    val drawn: Int,
+    val lost: Int,
+    val gf: Int,
+    val ga: Int,
+    val points: Int,
+    val recentForm: List<String>
+) {
+    val gd: Int get() = gf - ga
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TeamProfileBottomSheet(
+    team: TeamDto,
+    teamsMap: Map<Int, TeamDto>,
+    players: List<PlayerDto>,
+    myTeamPlayerIds: Set<Int> = emptySet(),
+    onTeamClick: (TeamDto) -> Unit = {},
+    onPlayerClick: (PlayerDto) -> Unit,
+    canGoBack: Boolean = false,
+    onBack: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedTab by remember(team.id) { mutableIntStateOf(0) }
+
+    var allSeasonFixtures by remember {
+        mutableStateOf(FixturesRepository.peekSeason() ?: emptyList())
+    }
+    var isLoading by remember { mutableStateOf(FixturesRepository.peekSeason() == null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            allSeasonFixtures = FixturesRepository.getSeason()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val teamSquad = remember(players, team.code) {
+        players
+            .filter { it.teamCode == team.code }
+            .sortedByDescending { it.totalPoints }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = FplDarkBg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        BackHandler(enabled = canGoBack) {
+            onBack()
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(FplSurface)
+                        .clickable { if (canGoBack) onBack() else onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color.White
+                    )
+                }
+
+                Text(
+                    text = team.name,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}

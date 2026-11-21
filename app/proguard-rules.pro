@@ -29,6 +29,9 @@
 -keep class com.example.fawrikapl.core.data.** { *; }
 -keep class com.example.fawrikapl.MainActivityKt** { *; }
 
+-keep class com.example.fawrikapl.core.model.** { *; }
+-keepattributes Signature, *Annotation*
+
 # 3. حماية Retrofit و Gson
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
@@ -60,9 +63,12 @@
 # واجهة Retrofit
 -keep interface com.example.fawrikapl.core.network.FplApi { *; }
 
-# ---------- تنضيف اللوجات من الـ Release ----------
+# Remove all debug/verbose/info logs in Release builds
 -assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
     public static int d(...);
     public static int i(...);
+    public static int w(...);
+    public static int e(...);
 }

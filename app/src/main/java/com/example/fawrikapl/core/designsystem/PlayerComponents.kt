@@ -85,7 +85,7 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 
-const val USE_SAFE_MODE = true
+const val USE_SAFE_MODE = false
 
 internal enum class KitPattern {
     SOLID,
@@ -1036,6 +1036,71 @@ fun SafeVectorClubBadge(
                 x = (w - measured.size.width) / 2f,
                 y = (h * 0.51f) - (measured.size.height / 2f)
             )
+        )
+    }
+}
+
+@Composable
+fun TeamBadgeIcon(
+    teamCode: Int?,
+    teamShort: String,
+    modifier: Modifier = Modifier
+) {
+    if (USE_SAFE_MODE || teamCode == null || teamCode <= 0) {
+        SafeVectorClubBadge(
+            teamCode = teamCode,
+            teamShort = teamShort,
+            modifier = modifier
+        )
+        return
+    }
+
+    var loadedBitmap by remember(teamCode) {
+        mutableStateOf(badgeBitmapCache[teamCode])
+    }
+    var loadFailed by remember(teamCode) { mutableStateOf(false) }
+
+    LaunchedEffect(teamCode) {
+        if (loadedBitmap == null && !loadFailed) {
+            val bmp = withContext(Dispatchers.IO) {
+                try {
+                    val url = URL("https://resources.premierleague.com/premierleague/badges/70/t${teamCode}.png")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
+                    }
+                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                        conn.inputStream.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (bmp != null) {
+                badgeBitmapCache[teamCode] = bmp
+                loadedBitmap = bmp
+            } else {
+                loadFailed = true
+            }
+        }
+    }
+
+    val currentBmp = loadedBitmap
+    if (currentBmp != null) {
+        Image(
+            bitmap = currentBmp,
+            contentDescription = "$teamShort Badge",
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+        )
+    } else {
+        SafeVectorClubBadge(
+            teamCode = teamCode,
+            teamShort = teamShort,
+            modifier = modifier
         )
     }
 }

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +65,7 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 
 
 private data class MyThreatContext(
@@ -84,8 +88,9 @@ fun RankThreatsTabScreen(
     var isLoading by remember { mutableStateOf(true) }
     var myPlayerIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var myOverallRank by remember { mutableIntStateOf(1_500_000) }
-    var filterMode by remember { mutableIntStateOf(0) }
 
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val coroutineScope = rememberCoroutineScope()
 
     val effectiveManagerId = remember(managerInfo) {
         managerInfo?.id?.takeIf { it > 0 } ?: getSafeSavedId(context)
@@ -103,22 +108,29 @@ fun RankThreatsTabScreen(
         isLoading = false
     }
 
-    val threatPlayers = remember(players, myPlayerIds, filterMode) {
+    // تجهيز قائمة التاب الأول (Highest Ownership)
+    val highestOwnershipPlayers = remember(players, myPlayerIds) {
+        players
+            .filter { it.id !in myPlayerIds }
+            .filter { (it.ownership.toDoubleOrNull() ?: 0.0) >= 12.0 }
+            .sortedWith(
+                compareByDescending<PlayerDto> { it.ownership.toDoubleOrNull() ?: 0.0 }
+                    .thenByDescending { it.gwPoints }
+            )
+            .take(30)
+    }
+
+    // تجهيز قائمة التاب الثاني (Scoring Big This GW)
+    val scoringBigPlayers = remember(players, myPlayerIds) {
         players
             .filter { it.id !in myPlayerIds }
             .filter { player ->
                 val own = player.ownership.toDoubleOrNull() ?: 0.0
-                if (filterMode == 1) own >= 10.0 && player.gwPoints >= 5
-                else own >= 12.0
+                own >= 10.0 && player.gwPoints >= 5
             }
             .sortedWith(
-                if (filterMode == 1) {
-                    compareByDescending<PlayerDto> { it.gwPoints }
-                        .thenByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }
-                } else {
-                    compareByDescending<PlayerDto> { it.ownership.toDoubleOrNull() ?: 0.0 }
-                        .thenByDescending { it.gwPoints }
-                }
+                compareByDescending<PlayerDto> { it.gwPoints }
+                    .thenByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }
             )
             .take(30)
     }
@@ -189,14 +201,16 @@ fun RankThreatsTabScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (filterMode == 0) FplPink else Color.Transparent)
-                        .clickable { filterMode = 0 }
+                        .background(if (pagerState.currentPage == 0) FplPink else Color.Transparent)
+                        .clickable {
+                            coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                        }
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Highest Ownership",
-                        color = if (filterMode == 0) Color.White else FplText, // أبيض فوق الوردي المحدد
+                        color = if (pagerState.currentPage == 0) Color.White else FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -206,14 +220,16 @@ fun RankThreatsTabScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (filterMode == 1) FplGreen else Color.Transparent)
-                        .clickable { filterMode = 1 }
+                        .background(if (pagerState.currentPage == 1) FplGreen else Color.Transparent)
+                        .clickable {
+                            coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                        }
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Scoring Big This GW 🔥",
-                        color = if (filterMode == 1) FplPurple else FplText,
+                        color = if (pagerState.currentPage == 1) FplPurple else FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -227,24 +243,35 @@ fun RankThreatsTabScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 FplHomeSkeleton()
             }
-        } else if (threatPlayers.isEmpty()) {
-            EmptyState(
-                icon = Icons.Default.Shield,
-                title = "No active rank threats found for this filter."
-            )
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                itemsIndexed(threatPlayers, key = { _, p -> p.id }) { index, player ->
-                    RankThreatPlayerCard(
-                        rankIndex = index + 1,
-                        player = player,
-                        team = teamsMap[player.teamId],
-                        userOverallRank = myOverallRank,
-                        onClick = { onPlayerClick(player) }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                pageSpacing = 12.dp
+            ) { page ->
+                val currentList = if (page == 0) highestOwnershipPlayers else scoringBigPlayers
+
+                if (currentList.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Default.Shield,
+                        title = "No active rank threats found for this filter."
                     )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(currentList, key = { _, p -> p.id }) { index, player ->
+                            RankThreatPlayerCard(
+                                rankIndex = index + 1,
+                                player = player,
+                                team = teamsMap[player.teamId],
+                                userOverallRank = myOverallRank,
+                                onClick = { onPlayerClick(player) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -464,7 +491,6 @@ private fun ClubShirtImage(
 
 @Composable
 private fun FallbackClubShirt(teamShortName: String) {
-    // ألوان ثابتة فوق قميص ملون: أبيض في كل الثيمات
     val (primary, secondary) = remember(teamShortName) {
         when (teamShortName.uppercase()) {
             "ARS" -> Color(0xFFEF0107) to Color.White

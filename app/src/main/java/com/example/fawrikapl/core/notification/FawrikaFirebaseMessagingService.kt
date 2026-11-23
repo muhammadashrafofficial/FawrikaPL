@@ -21,7 +21,4 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
         )
     }
 
-    override fun onNewToken(token: String) {
-        super.onNewToken(token)
-    }
 }

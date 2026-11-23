@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.FdrPalette
-import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.PlayerDto
@@ -77,7 +77,7 @@ private data class TeamStandingRow(
     val gf: Int,
     val ga: Int,
     val points: Int,
-    val recentForm: List<String> // آخر 5 نتائج: W, D, L
+    val recentForm: List<String>
 ) {
     val gd: Int get() = gf - ga
 }
@@ -96,11 +96,14 @@ fun TeamProfileBottomSheet(
     onDismiss: () -> Unit
 ) {
 
+    val resolvedTeam = remember(team, teamsMap) {
+        teamsMap[team.id]?.takeIf { it.code > 0 } ?: team
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 0 = Upcoming Matches, 1 = League Table, 2 = Squad
     var selectedTab by remember(team.id) { mutableIntStateOf(0) }
 
-    // لو الكاش موجود البروفايل يفتح فوراً من غير spinner
     var allSeasonFixtures by remember {
         mutableStateOf(FixturesRepository.peekSeason() ?: emptyList())
     }
@@ -125,7 +128,6 @@ fun TeamProfileBottomSheet(
         standings.find { it.team.id == team.id }
     }
 
-    // استخراج المباريات القادمة لهذا الفريق
     val upcomingMatches = remember(allSeasonFixtures, team.id) {
         allSeasonFixtures
             .filter { !it.finished && !it.finishedProvisional && (it.teamH == team.id || it.teamA == team.id) }
@@ -245,7 +247,7 @@ fun TeamProfileBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SafeVectorClubBadge(
+                        TeamBadgeIcon(
                             teamCode = team.code,
                             teamShort = team.shortName,
                             modifier = Modifier.size(62.dp)
@@ -497,7 +499,7 @@ private fun TeamUpcomingFixturesSection(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    SafeVectorClubBadge(
+                    TeamBadgeIcon(
                         teamCode = opponent?.code,
                         teamShort = opponent?.shortName ?: "OPP",
                         modifier = Modifier.size(28.dp)
@@ -515,7 +517,7 @@ private fun TeamUpcomingFixturesSection(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = formatFixtureKickoff(fix.kickoffTime),
+                            text = formatFixtureTime12h(fix.kickoffTime),
                             color = FplText.copy(alpha = 0.55f),
                             fontSize = 10.sp
                         )
@@ -633,7 +635,7 @@ private fun TeamStandingsTableSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    SafeVectorClubBadge(
+                    TeamBadgeIcon(
                         teamCode = row.team.code,
                         teamShort = row.team.shortName,
                         modifier = Modifier.size(20.dp)
@@ -978,7 +980,7 @@ private fun NextMatchCard(
             "Score: $h - $a"
         } else {
             val kickoff = parseKickoffMillis(fixture.kickoffTime)
-            val abs = formatFixtureKickoff(fixture.kickoffTime)
+            val abs = formatFixtureTime12h(fixture.kickoffTime)
             if (kickoff != null) "$abs • ${relativeKickoffLabel(kickoff)}" else abs
         }
     }
@@ -1002,7 +1004,7 @@ private fun NextMatchCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            SafeVectorClubBadge(
+            TeamBadgeIcon(
                 teamCode = opponent?.code,
                 teamShort = opponent?.shortName ?: "OPP",
                 modifier = Modifier.size(40.dp)

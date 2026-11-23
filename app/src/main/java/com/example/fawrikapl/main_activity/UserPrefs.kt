@@ -1,4 +1,4 @@
-package com.example.fawrikapl.main_activity
+package com.example.fawrikapl.core.data
 
 import android.content.Context
 import androidx.core.content.edit
@@ -7,23 +7,31 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
 /**
- * المكان الوحيد اللي بيقرأ ويكتب في "fpl_prefs" الخاصة بالمستخدم.
- * أسماء المفاتيح هي نفسها القديمة، فبيانات المستخدمين الحاليين (والـ Worker) مش هتتأثر.
+ * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم في "fpl_prefs" عبر كل طبقات التطبيق.
  */
 class UserPrefs(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     var savedManagerId: Int?
-        get() = prefs.getInt(KEY_MANAGER_ID, -1).takeIf { it > 0 }
+        get() {
+            val current = prefs.getInt(KEY_MANAGER_ID, -1)
+            if (current > 0) return current
+
+            val legacyId = migrateLegacyManagerId()
+            if (legacyId > 0) {
+                prefs.edit { putInt(KEY_MANAGER_ID, legacyId) }
+            }
+            return legacyId
+        }
         set(value) {
             prefs.edit {
-                if (value == null) remove(KEY_MANAGER_ID) else putInt(KEY_MANAGER_ID, value)
+                if (value != null && value > 0) putInt(KEY_MANAGER_ID, value)
+                else remove(KEY_MANAGER_ID)
             }
         }
-
     var favoriteIds: Set<Int>
         get() = readIntSet(KEY_FAVORITES)
         set(value) = writeIntSet(KEY_FAVORITES, value)
@@ -57,6 +65,32 @@ class UserPrefs(context: Context) {
         prefs.edit { putString(KEY_BOARDS, gson.toJson(boards)) }
     }
 
+    /**
+     * فحص المفاتيح والملفات القديمة لمرة واحدة فقط وترحيلها للمفتاح الموحد وحذف القديم.
+     */
+    private fun migrateLegacyManagerId(): Int {
+        val legacyKeys = listOf("manager_id", "fpl_manager_id", "entry_id", "team_id")
+        val legacyPrefsNames = listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs")
+
+        for (fileName in legacyPrefsNames) {
+            val targetPrefs = if (fileName == PREFS_NAME) prefs
+            else appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+
+            for (key in legacyKeys) {
+                val idInt = runCatching { targetPrefs.getInt(key, -1) }.getOrDefault(-1)
+                val idStr = if (idInt <= 0) {
+                    runCatching { targetPrefs.getString(key, null)?.toIntOrNull() ?: -1 }.getOrDefault(-1)
+                } else idInt
+
+                if (idStr > 0) {
+                    targetPrefs.edit { remove(key) }
+                    return idStr
+                }
+            }
+        }
+        return -1
+    }
+
     private fun readIntSet(key: String): Set<Int> =
         prefs.getStringSet(key, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
@@ -70,7 +104,7 @@ class UserPrefs(context: Context) {
         PlayerBoardDto("watchlist", "GW Targets")
     )
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "fpl_prefs"
         const val KEY_MANAGER_ID = "saved_manager_id"
         const val KEY_FAVORITES = "favorite_player_ids"
@@ -79,6 +113,6 @@ class UserPrefs(context: Context) {
         const val KEY_NOTIFY_MY_TEAM = "notify_my_team_enabled"
         const val KEY_NOTIFY_PRICES = "notify_all_prices_enabled"
         const val KEY_NOTIFY_DEADLINE = "notify_deadline_enabled"
-        val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
+        private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
     }
 }

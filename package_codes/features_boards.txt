@@ -1,6 +1,11 @@
+Package: com.example.fawrikapl.features.boards
 ================================================================================
-File: BoardsScreen.kt
-================================================================================
+
+// ==========================================
+// File: BoardsScreen.kt
+// Path: app/src/main/java/com/example/fawrikapl\features\boards\BoardsScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.boards
 
 import androidx.activity.compose.BackHandler
@@ -29,8 +34,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
@@ -441,7 +446,7 @@ private fun BoardDetailView(
                         .clip(CircleShape)
                         .background(FplSurface)
                 ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = FplGreen)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
@@ -610,3 +615,6 @@ private fun AddPlayersToBoardDialog(
         }
     )
 }
+
+--------------------------------------------------------------------------------
+

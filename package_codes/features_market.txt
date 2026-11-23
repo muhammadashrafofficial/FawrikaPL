@@ -1,10 +1,13 @@
+Package: com.example.fawrikapl.features.market
 ================================================================================
-File: MarketScreen.kt
-================================================================================
+
+// ==========================================
+// File: MarketScreen.kt
+// Path: app/src/main/java/com/example/fawrikapl\features\market\MarketScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.market
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +27,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Search
@@ -44,7 +49,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,20 +58,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.PlayerListItem
+import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
-import com.example.fawrikapl.core.designsystem.USE_SAFE_KITS
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.UpcomingFixtureUi
+import com.example.fawrikapl.core.model.isFinished
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -75,16 +79,16 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
+import androidx.compose.runtime.LaunchedEffect
+import com.example.fawrikapl.core.data.FixturesRepository
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
+
 
 @Composable
 fun MarketScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
+    fixtures: List<FixtureDto> = emptyList(),
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -112,11 +116,10 @@ fun MarketScreen(
     val filteredPlayers = remember(players, searchQuery, selectedPositionFilter, selectedTeamFilter, teamsMap) {
         val baseSequence = players
             .asSequence()
-            .filter { if (selectedPositionFilter == 0) true else it.position == selectedPositionFilter }
-            .filter { if (selectedTeamFilter <= 0) true else it.teamId == selectedTeamFilter }
+            .filter { selectedPositionFilter == 0 || it.position == selectedPositionFilter }
+            .filter { selectedTeamFilter <= 0 || it.teamId == selectedTeamFilter }
             .filter {
-                if (searchQuery.isBlank()) true
-                else it.name.contains(searchQuery, ignoreCase = true) ||
+                searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) ||
                         (teamsMap[it.teamId]?.name?.contains(searchQuery, ignoreCase = true) == true) ||
                         (teamsMap[it.teamId]?.shortName?.contains(searchQuery, ignoreCase = true) == true)
             }
@@ -165,7 +168,7 @@ fun MarketScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.CompareArrows,
+                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                     contentDescription = "Compare",
                     tint = FplPurple,
                     modifier = Modifier.size(18.dp)
@@ -378,7 +381,6 @@ fun MarketScreen(
                         }
                     )
 
-                    // قائمة أندية الدوري الإنجليزي مع لوجو النادي الرسمي
                     sortedTeams.forEach { team ->
                         val isSelected = selectedTeamFilter == team.id
                         DropdownMenuItem(
@@ -391,7 +393,7 @@ fun MarketScreen(
                             },
                             text = {
                                 Text(
-                                    text = "${team.name}",
+                                    text = team.name,
                                     color = if (isSelected) FplGreen else FplText,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                     fontSize = 13.sp
@@ -426,11 +428,11 @@ fun MarketScreen(
         }
     }
 
-    // نافذة المقارنة المباشرة (Player vs Player)
     if (showCompareModal) {
         PlayerVsPlayerDialog(
             allPlayers = players,
             teamsMap = teamsMap,
+            fixtures = fixtures,
             onDismiss = { showCompareModal = false }
         )
     }
@@ -440,11 +442,11 @@ fun MarketScreen(
 fun PlayerVsPlayerDialog(
     allPlayers: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
+    fixtures: List<FixtureDto> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val sortedTop = remember(allPlayers) { allPlayers.sortedByDescending { it.totalPoints } }
 
-    // استخدام ID اللاعب لضمان تحديث الأرقام فور وصولها من السيرفر (بدلاً من الكاش)
     var selectedPlayerAId by remember { mutableStateOf<Int?>(null) }
     var selectedPlayerBId by remember { mutableStateOf<Int?>(null) }
 
@@ -459,6 +461,20 @@ fun PlayerVsPlayerDialog(
 
     var pickingSlot by remember { mutableIntStateOf(0) }
     var pickerQuery by remember { mutableStateOf("") }
+
+    var loadedFixtures by remember(fixtures) { mutableStateOf(fixtures) }
+
+    LaunchedEffect(Unit) {
+        if (loadedFixtures.isEmpty()) {
+            try {
+                loadedFixtures = (1..38).flatMap { gw ->
+                    FixturesRepository.getGameweek(gw, force = false)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
 
     if (pickingSlot != 0) {
         val searchResults = remember(allPlayers, pickerQuery) {
@@ -502,7 +518,6 @@ fun PlayerVsPlayerDialog(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(FplDarkBg.copy(alpha = 0.65f))
                                     .clickable {
-                                        // حفظ الـ ID عند اختيار لاعب
                                         if (pickingSlot == 1) selectedPlayerAId = p.id else selectedPlayerBId = p.id
                                         pickingSlot = 0
                                         pickerQuery = ""
@@ -548,7 +563,7 @@ fun PlayerVsPlayerDialog(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CompareArrows, contentDescription = null, tint = FplGreen)
+                Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = FplGreen)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Head-to-Head Comparison",
@@ -559,7 +574,12 @@ fun PlayerVsPlayerDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -592,7 +612,18 @@ fun PlayerVsPlayerDialog(
                 val pA = playerA
                 val pB = playerB
                 if (pA != null && pB != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    if (loadedFixtures.isNotEmpty()) {
+                        val nextA = remember(pA.teamId, loadedFixtures, teamsMap) {
+                            resolveNextFixtures(pA.teamId, loadedFixtures, teamsMap, 5)
+                        }
+                        val nextB = remember(pB.teamId, loadedFixtures, teamsMap) {
+                            resolveNextFixtures(pB.teamId, loadedFixtures, teamsMap, 5)
+                        }
+                        if (nextA.isNotEmpty() || nextB.isNotEmpty()) {
+                            Next5FixturesCompareSection(fixturesA = nextA, fixturesB = nextB)
+                        }
+                    }
+
                     ComparisonStatBar(
                         label = "Total Points",
                         valA = pA.totalPoints.toDouble(),
@@ -608,6 +639,13 @@ fun PlayerVsPlayerDialog(
                         displayB = "${pB.gwPoints}"
                     )
                     ComparisonStatBar(
+                        label = "Points / Game",
+                        valA = pA.pointsPerGame.toDoubleOrNull() ?: 0.0,
+                        valB = pB.pointsPerGame.toDoubleOrNull() ?: 0.0,
+                        displayA = pA.pointsPerGame,
+                        displayB = pB.pointsPerGame
+                    )
+                    ComparisonStatBar(
                         label = "Form",
                         valA = pA.form.toDoubleOrNull() ?: 0.0,
                         valB = pB.form.toDoubleOrNull() ?: 0.0,
@@ -619,7 +657,14 @@ fun PlayerVsPlayerDialog(
                         valA = pA.goalsScored.toDouble(),
                         valB = pB.goalsScored.toDouble(),
                         displayA = "${pA.goalsScored}",
-                        displayB = "${pB.goalsScored}" //
+                        displayB = "${pB.goalsScored}"
+                    )
+                    ComparisonStatBar(
+                        label = "xG (Expected Goals)",
+                        valA = pA.expectedGoals.toDoubleOrNull() ?: 0.0,
+                        valB = pB.expectedGoals.toDoubleOrNull() ?: 0.0,
+                        displayA = pA.expectedGoals,
+                        displayB = pB.expectedGoals
                     )
                     ComparisonStatBar(
                         label = "Assists",
@@ -627,6 +672,20 @@ fun PlayerVsPlayerDialog(
                         valB = pB.assists.toDouble(),
                         displayA = "${pA.assists}",
                         displayB = "${pB.assists}"
+                    )
+                    ComparisonStatBar(
+                        label = "xA (Expected Assists)",
+                        valA = pA.expectedAssists.toDoubleOrNull() ?: 0.0,
+                        valB = pB.expectedAssists.toDoubleOrNull() ?: 0.0,
+                        displayA = pA.expectedAssists,
+                        displayB = pB.expectedAssists
+                    )
+                    ComparisonStatBar(
+                        label = "ICT Index",
+                        valA = pA.ictIndex.toDoubleOrNull() ?: 0.0,
+                        valB = pB.ictIndex.toDoubleOrNull() ?: 0.0,
+                        displayA = pA.ictIndex,
+                        displayB = pB.ictIndex
                     )
                     ComparisonStatBar(
                         label = "Bonus Points",
@@ -670,7 +729,7 @@ fun PlayerVsPlayerDialog(
                         valB = pB.ownGoals.toDouble(),
                         displayA = "${pA.ownGoals}",
                         displayB = "${pB.ownGoals}",
-                        lowerIsBetter = true // الأقل هو الأفضل في الأهداف العكسية!
+                        lowerIsBetter = true
                     )
                 }
             }
@@ -685,6 +744,118 @@ fun PlayerVsPlayerDialog(
         }
     )
 }
+
+private fun resolveNextFixtures(
+    teamId: Int,
+    fixtures: List<FixtureDto>,
+    teamsMap: Map<Int, TeamDto>,
+    limit: Int = 5
+): List<UpcomingFixtureUi> {
+    return fixtures
+        .asSequence()
+        .filter { !it.isFinished && it.event != null && (it.teamH == teamId || it.teamA == teamId) }
+        .sortedBy { it.event }
+        .take(limit)
+        .map { f ->
+            val isHome = f.teamH == teamId
+            val oppId = if (isHome) f.teamA else f.teamH
+            val diff = if (isHome) f.teamHDifficulty else f.teamADifficulty
+            UpcomingFixtureUi(
+                event = f.event ?: 0,
+                opponentShortName = teamsMap[oppId]?.shortName ?: "TBD",
+                isHome = isHome,
+                difficulty = diff
+            )
+        }
+        .toList()
+}
+
+private fun fdrBgColor(difficulty: Int): Color = when (difficulty) {
+    1 -> Color(0xFF01FC7A)
+    2 -> Color(0xFF00FF87)
+    3 -> Color(0xFFE7E7E7)
+    4 -> Color(0xFFFF1751)
+    else -> Color(0xFF80072D)
+}
+
+private fun fdrTextColor(difficulty: Int): Color = when (difficulty) {
+    1, 2, 3 -> Color(0xFF1A0024)
+    else -> Color.White
+}
+
+@Composable
+private fun Next5FixturesCompareSection(
+    fixturesA: List<UpcomingFixtureUi>,
+    fixturesB: List<UpcomingFixtureUi>
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FplDarkBg.copy(alpha = 0.7f))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "NEXT 5 FIXTURES (FDR)",
+            color = FplText.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                fixturesA.forEach { fix ->
+                    FixtureDifficultyChip(fix)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                fixturesB.forEach { fix ->
+                    FixtureDifficultyChip(fix)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FixtureDifficultyChip(fixture: UpcomingFixtureUi) {
+    val bg = fdrBgColor(fixture.difficulty)
+    val fg = fdrTextColor(fixture.difficulty)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "GW${fixture.event}",
+            color = fg.copy(alpha = 0.75f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "${fixture.opponentShortName} (${if (fixture.isHome) "H" else "A"})",
+            color = fg,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
 @Composable
 private fun ComparePlayerHeaderSlot(
     player: PlayerDto?,
@@ -732,7 +903,7 @@ private fun ComparePlayerHeaderSlot(
 }
 
 @Composable
-fun ComparisonStatBar(
+private fun ComparisonStatBar(
     label: String,
     valA: Double,
     valB: Double,
@@ -740,17 +911,21 @@ fun ComparisonStatBar(
     displayB: String,
     lowerIsBetter: Boolean = false
 ) {
-    val isBetterA = if (!lowerIsBetter) valA > valB else valA < valB
-    val isBetterB = if (!lowerIsBetter) valB > valA else valB < valA
+    val isTie = kotlin.math.abs(valA - valB) < 0.001
+    val aWins = !isTie && (if (lowerIsBetter) valA < valB else valA > valB)
+    val bWins = !isTie && (if (lowerIsBetter) valB < valA else valB > valA)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(FplDarkBg.copy(alpha = 0.6f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    val safeA = valA.coerceAtLeast(0.0)
+    val safeB = valB.coerceAtLeast(0.0)
+    val total = safeA + safeB
+
+    val ratioA = when {
+        isTie || total <= 0.0 -> 0.5f
+        lowerIsBetter -> (safeB / total).toFloat().coerceIn(0.12f, 0.88f)
+        else -> (safeA / total).toFloat().coerceIn(0.12f, 0.88f)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -758,88 +933,69 @@ fun ComparisonStatBar(
         ) {
             Text(
                 text = displayA,
-                color = if (isBetterA) FplGreen else FplText,
-                fontSize = 13.sp,
-                fontWeight = if (isBetterA) FontWeight.Black else FontWeight.Bold
+                color = when {
+                    aWins -> FplGreen
+                    isTie -> FplText
+                    else -> FplText.copy(alpha = 0.6f)
+                },
+                fontWeight = if (aWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
+                fontSize = 12.sp
             )
             Text(
                 text = label,
-                color = FplText.copy(alpha = 0.6f),
+                color = FplText.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = displayB,
-                color = if (isBetterB) FplCyan else FplText,
-                fontSize = 13.sp,
-                fontWeight = if (isBetterB) FontWeight.Black else FontWeight.Bold
+                color = when {
+                    bWins -> FplCyan
+                    isTie -> FplText
+                    else -> FplText.copy(alpha = 0.6f)
+                },
+                fontWeight = if (bWins || isTie) FontWeight.ExtraBold else FontWeight.Medium,
+                fontSize = 12.sp
             )
         }
-    }
-}
 
-private val badgeBitmapCache = ConcurrentHashMap<Int, ImageBitmap?>()
+        Spacer(modifier = Modifier.height(4.dp))
 
-@Composable
-fun TeamBadgeIcon(
-    teamCode: Int?,
-    teamShort: String,
-    modifier: Modifier = Modifier
-) {
-    if (teamCode == null || teamCode <= 0) {
-        Box(
-            modifier = modifier
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
                 .clip(CircleShape)
-                .background(FplSurface),
-            contentAlignment = Alignment.Center
+                .background(FplDarkBg)
         ) {
-            Text(
-                text = teamShort.take(3),
-                color = Color.White,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .weight(ratioA)
+                    .background(
+                        when {
+                            aWins -> FplGreen
+                            isTie -> FplGreen.copy(alpha = 0.7f)
+                            else -> FplGreen.copy(alpha = 0.25f)
+                        }
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .weight(1f - ratioA)
+                    .background(
+                        when {
+                            bWins -> FplCyan
+                            isTie -> FplCyan.copy(alpha = 0.7f)
+                            else -> FplCyan.copy(alpha = 0.25f)
+                        }
+                    )
             )
         }
-        return
-    }
-
-    var bitmap by remember(teamCode) { mutableStateOf(badgeBitmapCache[teamCode]) }
-
-    LaunchedEffect(teamCode) {
-        if (!badgeBitmapCache.containsKey(teamCode)) {
-            val loaded = withContext(Dispatchers.IO) {
-                try {
-                    val url = URL("https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 4_000
-                        readTimeout = 4_000
-                        setRequestProperty("User-Agent", "Mozilla/5.0")
-                    }
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            badgeBitmapCache[teamCode] = loaded
-            bitmap = loaded
-        }
-    }
-
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap!!,
-            contentDescription = teamShort,
-            contentScale = ContentScale.Fit,
-            modifier = modifier
-        )
-    } else {
-        TeamKitIcon(
-            teamCode = teamCode,
-            teamShort = teamShort,
-            isGoalkeeper = false,
-            modifier = modifier
-        )
     }
 }
+
+--------------------------------------------------------------------------------
+

@@ -1,5 +1,6 @@
 package com.example.fawrikapl.core.designsystem
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,13 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.R
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
@@ -75,7 +79,11 @@ fun FplTopAppBar(currentGwName: String) {
                     .background(Brush.linearGradient(listOf(FplGreen, FplCyan))),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = FplPurple)
+                Image(
+                    painter = painterResource(R.drawable.logoo),
+                    contentDescription = null,
+                    modifier = Modifier.background(Color.Black)
+                )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column {

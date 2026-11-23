@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
+import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.data.cacheMyTeamIds
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.network.FplNativeNetwork

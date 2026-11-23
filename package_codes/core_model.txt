@@ -1,22 +1,11 @@
-// ==============================================================================
-// Package: com.example.fawrikapl.core.model
-// Files included:
-//   1. GameweekDto.kt
-//   2. LeagueStandingEntryDto.kt
-//   3. LeagueSummaryDto.kt
-//   4. ManagerDto.kt
-//   5. Models.kt
-//   6. NetworkResponses.kt
-//   7. PickDto.kt
-//   8. PlayerBoardDto.kt
-//   9. PlayerDto.kt
-//   10. SquadDisplayMode.kt
-//   11. TeamDto.kt
-// ==============================================================================
+Package: com.example.fawrikapl.core.model
+================================================================================
 
-// ==============================================================================
+// ==========================================
 // File: GameweekDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\GameweekDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -39,9 +28,13 @@ fun List<GameweekDto>.resolveCurrent(): GameweekDto? =
         ?: firstOrNull { it.isPrevious }
         ?: firstOrNull()
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: LeagueStandingEntryDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\LeagueStandingEntryDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 data class LeagueStandingEntryDto(
@@ -55,9 +48,13 @@ data class LeagueStandingEntryDto(
     val totalPoints: Int
 )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: LeagueSummaryDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\LeagueSummaryDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 data class LeagueSummaryDto(
@@ -67,9 +64,13 @@ data class LeagueSummaryDto(
     val entryLastRank: Int
 )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: ManagerDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\ManagerDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 data class ManagerDto(
@@ -84,9 +85,13 @@ data class ManagerDto(
     val activeChip: String? = null
 )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: Models.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\Models.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 enum class MatchStatus {
@@ -101,9 +106,16 @@ enum class LeagueSortMode(val title: String) {
     MONTHLY("Month Rank")
 }
 
-// ==============================================================================
+
+
+
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: NetworkResponses.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\NetworkResponses.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -250,9 +262,14 @@ data class PlayerHistoryRawDto(
     val bonus: Int = 0
 )
 
-// ==============================================================================
+
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: PickDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\PickDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -276,9 +293,13 @@ fun PickRawDto.toPickDto() = PickDto(
     isViceCaptain = isViceCaptain
 )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: PlayerBoardDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\PlayerBoardDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -289,9 +310,14 @@ data class PlayerBoardDto(
     @SerializedName("playerIds") val playerIds: List<Int> = emptyList()
 )
 
-// ==============================================================================
+
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: PlayerDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\PlayerDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -326,7 +352,8 @@ data class PlayerDto(
     @SerializedName("team_code") val teamCode: Int = 0,
     val gwMinutes: Int = 0,
     val status: String = "a",
-    val news: String = ""
+    val news: String = "",
+    val gwBonus: Int = 0,
 ) {
     val price: Double
         get() = nowCost / 10.0
@@ -340,9 +367,13 @@ data class PlayerDto(
         }
 }
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: SquadDisplayMode.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\SquadDisplayMode.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 enum class SquadDisplayMode(val title: String) {
@@ -351,9 +382,13 @@ enum class SquadDisplayMode(val title: String) {
     DREAM_TEAM("Dream team")
 }
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: TeamDto.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\model\TeamDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName
@@ -365,3 +400,6 @@ data class TeamDto(
     val name: String,
     @SerializedName("short_name") val shortName: String
 )
+
+--------------------------------------------------------------------------------
+

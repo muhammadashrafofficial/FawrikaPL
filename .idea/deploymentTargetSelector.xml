@@ -4,10 +4,10 @@
     <selectionStates>
       <SelectionState runConfigName="app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-11-19T17:39:49.409356800Z">
+        <DropdownSelection timestamp="2026-11-23T13:07:37.128231400Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="LocalEmulator" identifier="path=C:\Users\MohammedAshraf\.android\avd\Small_Phone.avd" />
+              <DeviceId pluginId="Wireless" identifier="serviceName=adb-A7LQCP4A26200323-M0RDxP" />
             </handle>
           </Target>
         </DropdownSelection>

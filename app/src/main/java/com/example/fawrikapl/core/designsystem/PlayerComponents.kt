@@ -69,6 +69,7 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -86,7 +87,7 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 
-const val USE_SAFE_MODE = false
+const val USE_SAFE_MODE = true
 
 internal enum class KitPattern {
     SOLID,
@@ -393,6 +394,7 @@ fun PlayerListItem(
     }
 }
 
+
 @Composable
 fun PlayerDetailDialog(
     player: PlayerDto,
@@ -414,13 +416,6 @@ fun PlayerDetailDialog(
         mutableStateOf<List<PlayerHistoryRawDto>>(emptyList())
     }
     var isLoadingHistory by remember { mutableStateOf(true) }
-
-    val context = LocalContext.current
-    var subscribedAlert by remember(player.id) {
-        mutableStateOf(
-            isNotificationEnabled || (player.id in com.example.fawrikapl.core.notification.FplAlertManager.getSubscribedPlayerIds(context))
-        )
-    }
 
     LaunchedEffect(player.id) {
         isLoadingHistory = true
@@ -463,32 +458,15 @@ fun PlayerDetailDialog(
                         )
                     }
 
-                    IconButton(
-                        onClick = {
-                            val newState = com.example.fawrikapl.core.notification.FplAlertManager
-                                .togglePlayerSubscription(context, player.id)
-                            subscribedAlert = newState
-                            onToggleNotification()
-                            val msg = if (newState) {
-                                "🔔 Player alerts ON (${player.name})"
-                            } else {
-                                "🔕 Player alerts OFF"
-                            }
-                            android.widget.Toast.makeText(
-                                context,
-                                msg,
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    ) {
+                    IconButton(onClick = onToggleNotification) {
                         Icon(
-                            imageVector = if (subscribedAlert) {
+                            imageVector = if (isNotificationEnabled) {
                                 Icons.Filled.NotificationsActive
                             } else {
                                 Icons.Outlined.NotificationsNone
                             },
                             contentDescription = "Player Alerts",
-                            tint = if (subscribedAlert) FplCyan else FplText.copy(alpha = 0.5f)
+                            tint = if (isNotificationEnabled) FplCyan else FplText.copy(alpha = 0.5f)
                         )
                     }
 
@@ -504,7 +482,6 @@ fun PlayerDetailDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 1. شريط تنبيه الإصابة أو الإيقاف (إن وجد)
                 if (player.news.isNotBlank()) {
                     Box(
                         modifier = Modifier
@@ -704,6 +681,7 @@ fun PlayerDetailDialog(
         )
     }
 }
+
 
 @Composable
 fun MiniStatItem(label: String, value: String) {

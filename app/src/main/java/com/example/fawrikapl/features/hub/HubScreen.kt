@@ -1,6 +1,5 @@
 package com.example.fawrikapl.features.hub
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -54,6 +53,7 @@ import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.features.home.TeamProfileBottomSheet
 import com.example.fawrikapl.features.hub.leagues.LeaguesScreen
 import com.example.fawrikapl.features.hub.pricetracker.PriceTrackerScreen
 import com.example.fawrikapl.features.hub.threats.RankThreatsTabScreen
@@ -90,6 +90,7 @@ fun HubScreen(
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     var selectedSection by remember { mutableIntStateOf(0) }
+    var selectedTeamForProfile by remember { mutableStateOf<TeamDto?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -151,10 +152,31 @@ fun HubScreen(
                 )
                 3 -> FdrMatrixSection(
                     teamsMap = teamsMap,
-                    upcomingFixtures = upcomingFixtures
+                    upcomingFixtures = upcomingFixtures,
+                    onTeamClick = { clickedTeam ->
+                        selectedTeamForProfile = clickedTeam
+                    }
                 )
             }
         }
+    }
+
+    selectedTeamForProfile?.let { team ->
+        TeamProfileBottomSheet(
+            team = team,
+            teamsMap = teamsMap,
+            players = players,
+            onTeamClick = { nextTeam ->
+                selectedTeamForProfile = nextTeam
+            },
+            onPlayerClick = { clickedPlayer ->
+                selectedTeamForProfile = null
+                onPlayerClick(clickedPlayer)
+            },
+            onDismiss = {
+                selectedTeamForProfile = null
+            }
+        )
     }
 }
 
@@ -190,12 +212,12 @@ private fun HubSectionButton(
 @Composable
 private fun FdrMatrixSection(
     teamsMap: Map<Int, TeamDto>,
-    upcomingFixtures: List<FixtureDto>
+    upcomingFixtures: List<FixtureDto>,
+    onTeamClick: (TeamDto) -> Unit = {}
 ) {
     var sortByEasiest by remember { mutableStateOf(true) }
 
     val horizontalScrollState = rememberScrollState()
-
 
     val allUpcomingGws = remember(upcomingFixtures) {
         upcomingFixtures
@@ -238,7 +260,6 @@ private fun FdrMatrixSection(
                     }
                 }
 
-
                 val next5Diffs = byGw.filterKeys { it in next5Set }.values.flatten().map { it.difficulty }
                 val allDiffs = byGw.values.flatten().map { it.difficulty }
                 val avg = when {
@@ -267,7 +288,6 @@ private fun FdrMatrixSection(
             .fillMaxSize()
             .padding(horizontal = 12.dp)
     ) {
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -327,7 +347,6 @@ private fun FdrMatrixSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-
         if (allUpcomingGws.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -381,7 +400,8 @@ private fun FdrMatrixSection(
                     FdrTeamScheduleRow(
                         row = row,
                         allUpcomingGws = allUpcomingGws,
-                        scrollState = horizontalScrollState
+                        scrollState = horizontalScrollState,
+                        onTeamClick = { onTeamClick(row.team) }
                     )
                 }
             }
@@ -389,25 +409,27 @@ private fun FdrMatrixSection(
     }
 }
 
-@SuppressLint("DefaultLocale")
 @Composable
 private fun FdrTeamScheduleRow(
     row: TeamFdrRowUi,
     allUpcomingGws: List<Int>,
-    scrollState: ScrollState
+    scrollState: ScrollState,
+    onTeamClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
         Row(
-            modifier = Modifier.width(105.dp),
+            modifier = Modifier
+                .width(105.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onTeamClick() }
+                .padding(vertical = 4.dp, horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ClubLogoImage(
@@ -437,7 +459,6 @@ private fun FdrTeamScheduleRow(
             }
         }
 
-        // خلايا كل الجولات القادمة متزامنة في التمرير الأفقي
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -537,9 +558,9 @@ private fun ClubLogoImage(
         }
     }
 }
+
 @Composable
 private fun FallbackClubShield(teamShortName: String) {
-    // ألوان ثابتة فوق درع ملون: أبيض في كل الثيمات
     val (primary, secondary) = remember(teamShortName) {
         when (teamShortName.uppercase()) {
             "ARS" -> Color(0xFFEF0107) to Color.White

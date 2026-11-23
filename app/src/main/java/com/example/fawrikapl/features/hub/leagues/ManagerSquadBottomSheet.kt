@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.MatchStatus
@@ -71,28 +72,10 @@ import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
-private fun getSafeSavedManagerId(context: Context): Int? {
-    val prefNames = listOf("fpl_prefs", "fawrika_prefs", "${context.packageName}_preferences")
-    val keys = listOf("saved_manager_id", "manager_id", "account_code", "entry_id", "last_manager_id")
 
-    for (prefName in prefNames) {
-        val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
-        val allEntries = prefs.all
-        for (key in keys) {
-            val value = allEntries[key] ?: continue
-            when (value) {
-                is Int -> if (value > 0) return value
-                is Long -> if (value > 0L) return value.toInt()
-                is String -> value.trim().toIntOrNull()?.let { if (it > 0) return it }
-            }
-        }
-    }
-    return null
-}
+
+fun getSafeSavedManagerId(context: Context): Int = UserPrefs(context).savedManagerId ?: -1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,6 +117,7 @@ fun ManagerSquadBottomSheet(
     val viceCaptainId = remember(managerPicks) {
         managerPicks.find { it.isViceCaptain }?.element
     }
+
 
     LaunchedEffect(managerId, currentGwId) {
         isLoading = true

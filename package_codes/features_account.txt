@@ -1,12 +1,258 @@
-// ==============================================================================
-// Package: com.example.fawrikapl.features.account
-// Files included:
-//   1. ManagerAccountScreen.kt
-// ==============================================================================
+Package: com.example.fawrikapl.features.account
+================================================================================
 
-// ==============================================================================
+// ==========================================
+// File: FollowedNotificationsBottomSheet.kt
+// Path: app/src/main/java/com/example/fawrikapl\features\account\FollowedNotificationsBottomSheet.kt
+// ==========================================
+
+package com.example.fawrikapl.features.account
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.ui.theme.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FollowedNotificationsBottomSheet(
+    followedPlayerIds: Set<Int>,
+    playersById: Map<Int, PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    onTogglePlayerNotification: (Int) -> Unit,
+    onClearAllNotifications: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val followedPlayersList = remember(followedPlayerIds, playersById) {
+        followedPlayerIds.mapNotNull { playersById[it] }
+            .sortedBy { it.name }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = FplDarkBg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 4.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(FplText.copy(alpha = 0.25f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 320.dp, max = 580.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // الهيدر العلوي
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(FplGreen.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = FplGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "إشعارات اللاعبين",
+                            color = FplText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "المفعّل حالياً: ${followedPlayerIds.size} لاعب",
+                            color = FplCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (followedPlayerIds.isNotEmpty()) {
+                        TextButton(
+                            onClick = onClearAllNotifications,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "إلغاء الكل",
+                                color = FplPink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(FplSurface)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = FplText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // قائمة اللاعبين المفعّلين
+            if (followedPlayersList.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(FplSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsOff,
+                            contentDescription = null,
+                            tint = FplText.copy(alpha = 0.45f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Text(
+                        text = "لم تقم بتفعيل إشعارات لأي لاعب بعد.\nاضغط على أيقونة الجرس داخل بطاقة أي لاعب لمتابعته.",
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(followedPlayersList, key = { it.id }) { player ->
+                        val team = teamsMap[player.teamId]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(FplSurface)
+                                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                TeamKitIcon(
+                                    teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
+                                    teamShort = team?.shortName ?: "PL",
+                                    isGoalkeeper = player.position == 1,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = player.name,
+                                        color = FplText,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${team?.shortName ?: "PL"} • ${player.positionName} • £${player.price}m",
+                                        color = FplText.copy(alpha = 0.65f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+
+                            Switch(
+                                checked = followedPlayerIds.contains(player.id),
+                                onCheckedChange = { onTogglePlayerNotification(player.id) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = FplPurple,
+                                    checkedTrackColor = FplGreen,
+                                    uncheckedThumbColor = FplText.copy(alpha = 0.6f),
+                                    uncheckedTrackColor = FplDarkBg
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: ManagerAccountScreen.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\features\account\ManagerAccountScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.account
 
 import androidx.compose.foundation.BorderStroke
@@ -31,6 +277,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -65,6 +312,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,6 +330,8 @@ import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -99,6 +349,10 @@ fun ManagerAccountScreen(
     managerError: String?,
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
+    players: List<PlayerDto> = emptyList(),
+    teamsMap: Map<Int, TeamDto> = emptyMap(),
+    watchedPlayerIds: Set<Int> = emptySet(),
+    onToggleWatchPlayer: (PlayerDto) -> Unit = {},
     myTeamNotificationsEnabled: Boolean = false,
     onToggleMyTeamNotifications: () -> Unit = {},
     priceAlertsEnabled: Boolean = false,
@@ -109,12 +363,15 @@ fun ManagerAccountScreen(
     onLanguageSelected: (AppLanguage) -> Unit = {},
     onGoToMyTeamPitch: () -> Unit,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
         mutableStateOf(savedManagerId?.toString() ?: "")
     }
 
+    var showFollowedNotificationsSheet by remember { mutableStateOf(false) }
+    val playersById = remember(players) { players.associateBy { it.id } }
     val focusManager = LocalFocusManager.current
 
     LazyColumn(
@@ -331,6 +588,13 @@ fun ManagerAccountScreen(
             }
         }
 
+        item {
+            FollowedNotificationsAccountCard(
+                playersCount = watchedPlayerIds.size,
+                onClick = { showFollowedNotificationsSheet = true }
+            )
+        }
+
         // ─── زر اختيار اللغة مع Dialog ───
         item {
             LanguageSelectorCard(
@@ -416,6 +680,25 @@ fun ManagerAccountScreen(
                 }
             }
         }
+    }
+
+    if (showFollowedNotificationsSheet) {
+        FollowedNotificationsBottomSheet(
+            followedPlayerIds = watchedPlayerIds,
+            playersById = playersById,
+            teamsMap = teamsMap,
+            onTogglePlayerNotification = { playerId ->
+                playersById[playerId]?.let { player ->
+                    onToggleWatchPlayer(player)
+                }
+            },
+            onClearAllNotifications = {
+                watchedPlayerIds.mapNotNull { playersById[it] }.forEach { player ->
+                    onToggleWatchPlayer(player)
+                }
+            },
+            onDismiss = { showFollowedNotificationsSheet = false }
+        )
     }
 }
 
@@ -610,7 +893,6 @@ fun ThemeSelectorCard() {
     }
 }
 
-
 @Composable
 fun LanguageSelectorCard(
     currentLanguage: AppLanguage,
@@ -746,214 +1028,11 @@ fun LanguageSelectorCard(
 }
 
 @Composable
-fun AlertsSelectorCard(
-    hasManager: Boolean,
-    myTeamNotificationsEnabled: Boolean,
-    onToggleMyTeamNotifications: () -> Unit,
-    priceAlertsEnabled: Boolean,
-    onTogglePriceAlerts: () -> Unit,
-    deadlineAlertsEnabled: Boolean,
-    onToggleDeadlineAlerts: () -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var showAlertsDialog by remember { mutableStateOf(false) }
-
-    val activeCount = listOf(
-        myTeamNotificationsEnabled,
-        priceAlertsEnabled,
-        deadlineAlertsEnabled
-    ).count { it }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showAlertsDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = if (activeCount > 0) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                contentDescription = "Alerts Settings",
-                tint = if (activeCount > 0) FplCyan else FplText.copy(alpha = 0.5f),
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "🔔 " + "Notification Settings",
-                    color = FplText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "My team • Deadline • Price changes",
-                    color = FplText.copy(alpha = 0.6f),
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(FplDarkBg)
-                .border(
-                    1.dp,
-                    if (activeCount > 0) FplGreen.copy(alpha = 0.5f) else FplText.copy(alpha = 0.2f),
-                    RoundedCornerShape(10.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = if (activeCount > 0) "Active ($activeCount)" else "Off",
-                color = if (activeCount > 0) FplGreen else FplText.copy(alpha = 0.5f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
-
-    if (showAlertsDialog) {
-        AlertDialog(
-            onDismissRequest = { showAlertsDialog = false },
-            containerColor = FplSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Column {
-                    Text(
-                        text = "🔔 " + "Notifications Control",
-                        color = FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
-                    Text(
-                        text = "Enable alerts you wish to receive",
-                        color = FplText.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // 1. تنبيهات فريقي
-                    if (hasManager) {
-                        AlertToggleRow(
-                            icon = Icons.Default.NotificationsActive,
-                            iconTint = FplGreen,
-                            title = strings.myTeamAlertsTitle,
-                            subtitle = if (myTeamNotificationsEnabled) "My team alerts: ON ⚽" else "Notify for goals, assists, bonus & injuries",
-                            checked = myTeamNotificationsEnabled,
-                            onCheckedChange = { onToggleMyTeamNotifications() }
-                        )
-                    }
-
-                    // 2. تنبيه الديدلاين
-                    AlertToggleRow(
-                        icon = Icons.Default.Timer,
-                        iconTint = FplOrange,
-                        title = "GW Deadline Alert",
-                        subtitle = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
-                        checked = deadlineAlertsEnabled,
-                        onCheckedChange = { onToggleDeadlineAlerts() }
-                    )
-
-                    // 3. تنبيهات تغير الأسعار
-                    AlertToggleRow(
-                        icon = Icons.Default.MonetizationOn,
-                        iconTint = FplCyan,
-                        title = strings.priceAlertsTitle,
-                        subtitle = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
-                        checked = priceAlertsEnabled,
-                        onCheckedChange = { onTogglePriceAlerts() }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAlertsDialog = false }) {
-                    Text("Done", color = FplGreen, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun AlertToggleRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (checked) iconTint.copy(alpha = 0.12f) else FplDarkBg)
-            .border(
-                width = if (checked) 1.5.dp else 1.dp,
-                color = if (checked) iconTint else FplText.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp)
-            )
-            .clickable { onCheckedChange() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = if (checked) iconTint else FplText.copy(alpha = 0.5f),
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = if (checked) iconTint else FplText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                )
-                Text(
-                    text = subtitle,
-                    color = FplText.copy(alpha = 0.65f),
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        Switch(
-            checked = checked,
-            onCheckedChange = { onCheckedChange() },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = FplPurple,
-                checkedTrackColor = iconTint,
-                uncheckedThumbColor = FplText.copy(alpha = 0.5f),
-                uncheckedTrackColor = FplSurface
-            )
-        )
-    }
-}
-
-@Composable
 fun FdrPaletteCard() {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    val currentMode = FdrPalette.mode
-    var showPaletteDialog by remember { mutableStateOf(false) }
+    val current = FdrPalette.mode
+    var showFdrDialog by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -961,71 +1040,55 @@ fun FdrPaletteCard() {
             .clip(RoundedCornerShape(16.dp))
             .background(FplSurface)
             .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showPaletteDialog = true }
+            .clickable { showFdrDialog = true }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Palette,
-                contentDescription = strings.fdrTitle,
-                tint = FplCyan,
-                modifier = Modifier.size(22.dp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = strings.fdrTitle,
+                color = FplText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = strings.fdrTitle,
-                    color = FplText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = strings.fdrSubtitle,
-                    color = FplText.copy(alpha = 0.6f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = current.title,
+                color = FplText.copy(alpha = 0.6f),
+                fontSize = 11.sp
+            )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .background(FplDarkBg)
-                .border(1.dp, FplCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             (1..5).forEach { d ->
                 Box(
                     modifier = Modifier
-                        .size(14.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(FdrPalette.bg(d)),
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(FdrPalette.bgFor(current, d)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (currentMode == FdrPaletteMode.COLOR_BLIND) {
-                        Text(
-                            text = "$d",
-                            color = FdrPalette.text(d),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "$d",
+                        color = FdrPalette.textFor(current, d),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
     }
 
-    if (showPaletteDialog) {
+    if (showFdrDialog) {
         AlertDialog(
-            onDismissRequest = { showPaletteDialog = false },
+            onDismissRequest = { showFdrDialog = false },
             containerColor = FplSurface,
             shape = RoundedCornerShape(24.dp),
             title = {
@@ -1045,76 +1108,374 @@ fun FdrPaletteCard() {
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FdrPaletteMode.entries.forEach { modeItem ->
-                        val isSelected = currentMode == modeItem
+                    FdrPaletteMode.entries.forEach { mode ->
+                        val selected = current == mode
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                                .background(if (selected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
                                 .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) FplGreen else FplText.copy(alpha = 0.08f),
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 .clickable {
-                                    FdrPalette.setMode(context, modeItem)
-                                    showPaletteDialog = false
+                                    FdrPalette.setMode(context, mode)
+                                    showFdrDialog = false
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = modeItem.title,
-                                    color = if (isSelected) FplGreen else FplText,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    (1..5).forEach { d ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(FdrPalette.bgFor(modeItem, d)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (modeItem == FdrPaletteMode.COLOR_BLIND) {
-                                                Text(
-                                                    text = "$d",
-                                                    color = FdrPalette.textFor(modeItem, d),
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
+                            Text(
+                                text = mode.title,
+                                color = if (selected) FplGreen else FplText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                (1..5).forEach { d ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(FdrPalette.bgFor(mode, d)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$d",
+                                            color = FdrPalette.textFor(mode, d),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
                                     }
                                 }
                             }
-
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    FdrPalette.setMode(context, modeItem)
-                                    showPaletteDialog = false
-                                },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = FplGreen,
-                                    unselectedColor = FplText.copy(alpha = 0.5f)
-                                )
-                            )
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPaletteDialog = false }) {
+                TextButton(onClick = { showFdrDialog = false }) {
                     Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
                 }
             }
         )
     }
 }
+
+@Composable
+fun AlertsSelectorCard(
+    hasManager: Boolean,
+    myTeamNotificationsEnabled: Boolean,
+    onToggleMyTeamNotifications: () -> Unit,
+    priceAlertsEnabled: Boolean,
+    onTogglePriceAlerts: () -> Unit,
+    deadlineAlertsEnabled: Boolean,
+    onToggleDeadlineAlerts: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var showAlertsDialog by remember { mutableStateOf(false) }
+
+    val totalAlerts = if (hasManager) 3 else 2
+    val activeCount = listOfNotNull(
+        if (hasManager) myTeamNotificationsEnabled else null,
+        priceAlertsEnabled,
+        deadlineAlertsEnabled
+    ).count { it }
+
+    val hasAnyActive = activeCount > 0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .clickable { showAlertsDialog = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = if (hasAnyActive) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                contentDescription = "Notifications",
+                tint = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.7f),
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Notifications & Alerts",
+                    color = FplText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Manage deadline, price & squad alerts",
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .border(
+                    width = 1.dp,
+                    color = if (hasAnyActive) FplCyan.copy(alpha = 0.45f) else FplText.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = if (hasAnyActive) "$activeCount / $totalAlerts Active" else "All Off",
+                color = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+
+    if (showAlertsDialog) {
+        AlertDialog(
+            onDismissRequest = { showAlertsDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = "Notifications & Alerts",
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "Choose which FPL alerts you want to receive",
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hasManager) {
+                        AlertToggleDialogItem(
+                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                            accentColor = FplGreen,
+                            checked = myTeamNotificationsEnabled,
+                            onToggle = onToggleMyTeamNotifications
+                        )
+                    }
+
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.MonetizationOn,
+                        title = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
+                        accentColor = FplCyan,
+                        checked = priceAlertsEnabled,
+                        onToggle = onTogglePriceAlerts
+                    )
+
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.Timer,
+                        title = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
+                        accentColor = FplOrange,
+                        checked = deadlineAlertsEnabled,
+                        onToggle = onToggleDeadlineAlerts
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAlertsDialog = false }) {
+                    Text("Done", color = FplGreen, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AlertToggleDialogItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    accentColor: Color,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (checked) accentColor.copy(alpha = 0.14f) else FplDarkBg)
+            .border(
+                width = if (checked) 1.5.dp else 1.dp,
+                color = if (checked) accentColor else FplText.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable { onToggle() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (checked) accentColor else FplText.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = title,
+                color = if (checked) accentColor else FplText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = FplPurple,
+                checkedTrackColor = accentColor
+            )
+        )
+    }
+}
+
+@Composable
+fun FollowedNotificationsAccountCard(
+    playersCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (playersCount > 0) FplGreen.copy(alpha = 0.35f) else FplText.copy(alpha = 0.08f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            FplPurple.copy(alpha = 0.35f),
+                            FplSurface
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FplDarkBg)
+                        .border(
+                            width = 1.dp,
+                            color = if (playersCount > 0) FplGreen.copy(alpha = 0.45f) else FplCyan.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (playersCount > 0) FplGreen else FplCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Text(
+                        text = "إشعارات اللاعبين",
+                        color = FplText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (playersCount == 0) {
+                            "لا توجد تنبيهات مفعّلة حالياً"
+                        } else {
+                            "متابعة $playersCount لاعب"
+                        },
+                        color = if (playersCount > 0) FplCyan else FplText.copy(alpha = 0.6f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (playersCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FplGreen.copy(alpha = 0.18f))
+                            .border(1.dp, FplGreen.copy(alpha = 0.5f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$playersCount",
+                            color = FplGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(FplDarkBg.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Manage Notifications",
+                        tint = FplText.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+--------------------------------------------------------------------------------
+

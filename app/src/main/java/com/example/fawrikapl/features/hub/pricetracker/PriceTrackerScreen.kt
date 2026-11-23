@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +96,9 @@ fun PriceTrackerScreen(
     }
 
     // 0 = Expected Tonight (Live Predictor), 1 = GW Risers, 2 = GW Fallers
-    var selectedMode by remember { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    val selectedMode = pagerState.currentPage
+
     // في وضع التوقعات: 0 = الكل، 1 = متوقع ارتفاعهم، 2 = متوقع انخفاضهم
     var predictorSubFilter by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -124,7 +127,6 @@ fun PriceTrackerScreen(
     val predictedItems = remember(livePlayers, predictorSubFilter, searchQuery) {
         if (livePlayers.isEmpty()) emptyList()
         else {
-            // تحديد سقف التحويلات القياسي في الجولة الحالية لمعايرة المؤشر بدقة
             val maxNetRise = livePlayers
                 .maxOfOrNull { (it.transfersInEvent - it.transfersOutEvent).coerceAtLeast(1) }
                 ?.coerceAtLeast(45_000) ?: 60_000
@@ -143,11 +145,9 @@ fun PriceTrackerScreen(
                     val own = (p.ownership.toDoubleOrNull() ?: 1.0).coerceAtLeast(0.5)
 
                     val rawTarget = if (net >= 0) {
-                        // اللاعبون الذين لم يرتفعوا بعد أو عليهم طلب هائل يقتربون من +100%
                         val threshold = (maxNetRise * 0.62) + (own * 900.0)
                         (net / threshold) * 100.0
                     } else {
-                        // اللاعبون المصابون أو ذوو الملكية المنخفضة ينخفضون بسرعة أكبر
                         val injuryFactor = if (p.status != "a" && p.news.isNotBlank()) 1.25 else 1.0
                         val threshold = ((maxNetFall * 0.52) + (own * 1_200.0)) * injuryFactor
                         (net / threshold) * 100.0
@@ -173,28 +173,32 @@ fun PriceTrackerScreen(
         }
     }
 
-    val officialChangesList = remember(livePlayers, selectedMode, searchQuery) {
-        if (selectedMode == 0) emptyList()
-        else {
-            livePlayers
-                .filter { p ->
-                    val matchesSearch = searchQuery.isBlank() ||
-                            p.name.contains(searchQuery.trim(), ignoreCase = true)
-                    val matchesType = if (selectedMode == 1) p.priceChangeEvent > 0 else p.priceChangeEvent < 0
-                    matchesSearch && matchesType
-                }
-                .sortedWith(
-                    compareByDescending<PlayerDto> { abs(it.priceChangeEvent) }
-                        .thenByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
-                )
-        }
+    // تجهيز قائمة الارتفاعات الرسمية (Page 1)
+    val gwRisersList = remember(livePlayers, searchQuery) {
+        livePlayers
+            .filter { p ->
+                val matchesSearch = searchQuery.isBlank() ||
+                        p.name.contains(searchQuery.trim(), ignoreCase = true)
+                matchesSearch && p.priceChangeEvent > 0
+            }
+            .sortedWith(
+                compareByDescending<PlayerDto> { abs(it.priceChangeEvent) }
+                    .thenByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
+            )
     }
 
-    val tonightRisersCount = remember(predictedItems) {
-        predictedItems.count { it.targetPercent >= 95.0 }
-    }
-    val tonightFallersCount = remember(predictedItems) {
-        predictedItems.count { it.targetPercent <= -95.0 }
+    // تجهيز قائمة الانخفاضات الرسمية (Page 2)
+    val gwFallersList = remember(livePlayers, searchQuery) {
+        livePlayers
+            .filter { p ->
+                val matchesSearch = searchQuery.isBlank() ||
+                        p.name.contains(searchQuery.trim(), ignoreCase = true)
+                matchesSearch && p.priceChangeEvent < 0
+            }
+            .sortedWith(
+                compareByDescending<PlayerDto> { abs(it.priceChangeEvent) }
+                    .thenByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
+            )
     }
 
     Column(
@@ -296,7 +300,9 @@ fun PriceTrackerScreen(
                                 else -> FplPink
                             }
                         )
-                        .clickable { selectedMode = idx }
+                        .clickable {
+                            scope.launch { pagerState.animateScrollToPage(idx) }
+                        }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -304,7 +310,7 @@ fun PriceTrackerScreen(
                         text = title,
                         color = when {
                             !isSelected -> FplText
-                            idx == 2 -> Color.White // نص أبيض فوق الوردي المحدد في كل الثيمات
+                            idx == 2 -> Color.White
                             else -> FplPurple
                         },
                         fontWeight = FontWeight.ExtraBold,
@@ -323,10 +329,6 @@ fun PriceTrackerScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-
-
-
-
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -389,7 +391,7 @@ fun PriceTrackerScreen(
                                 text = label,
                                 color = when {
                                     !active -> FplText
-                                    filterVal == 2 -> Color.White // نص أبيض فوق الوردي المحدد
+                                    filterVal == 2 -> Color.White
                                     else -> FplPurple
                                 },
                                 fontWeight = FontWeight.ExtraBold,
@@ -403,47 +405,79 @@ fun PriceTrackerScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 3. قائمة اللاعبين
-        if (selectedMode == 0) {
-            if (predictedItems.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.BarChart,
-                    title = "No players matching this live filter."
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(predictedItems, key = { it.player.id }) { item ->
-                        LivePredictorCard(
-                            item = item,
-                            team = teamsMap[item.player.teamId],
-                            onClick = { onPlayerClick(item.player) }
+        // 3. قائمة اللاعبين مع السحب الأفقي بين التابات
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            pageSpacing = 12.dp
+        ) { page ->
+            when (page) {
+                0 -> {
+                    if (predictedItems.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Default.BarChart,
+                            title = "No players matching this live filter."
                         )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(predictedItems, key = { it.player.id }) { item ->
+                                LivePredictorCard(
+                                    item = item,
+                                    team = teamsMap[item.player.teamId],
+                                    onClick = { onPlayerClick(item.player) }
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        } else {
-            if (officialChangesList.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.BarChart,
-                    title = if (selectedMode == 1)
-                        "No official price rises recorded in this GW yet."
-                    else
-                        "No official price falls recorded in this GW yet."
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(officialChangesList, key = { it.id }) { player ->
-                        OfficialPriceChangeCard(
-                            player = player,
-                            team = teamsMap[player.teamId],
-                            onClick = { onPlayerClick(player) }
+
+                1 -> {
+                    if (gwRisersList.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Default.BarChart,
+                            title = "No official price rises recorded in this GW yet."
                         )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(gwRisersList, key = { it.id }) { player ->
+                                OfficialPriceChangeCard(
+                                    player = player,
+                                    team = teamsMap[player.teamId],
+                                    onClick = { onPlayerClick(player) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    if (gwFallersList.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Default.BarChart,
+                            title = "No official price falls recorded in this GW yet."
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(gwFallersList, key = { it.id }) { player ->
+                                OfficialPriceChangeCard(
+                                    player = player,
+                                    team = teamsMap[player.teamId],
+                                    onClick = { onPlayerClick(player) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -549,7 +583,6 @@ private fun LivePredictorCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // السعر الحالي -> السعر المتوقع
                 Column(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier
@@ -572,7 +605,6 @@ private fun LivePredictorCard(
                 }
             }
 
-            // شريط التقدم المئوي نحو الـ 100%
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

@@ -1,8 +1,12 @@
 package com.example.fawrikapl.main_activity
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -67,6 +72,7 @@ fun FplMainScreen(
     userVm: UserDataViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val main by mainVm.state.collectAsStateWithLifecycle()
     val user by userVm.state.collectAsStateWithLifecycle()
     val playersById = remember(main.players) { main.players.associateBy { it.id } }
@@ -79,7 +85,6 @@ fun FplMainScreen(
     var selectedPlayerBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedExternalManagerId by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // بنخزّن الـ id بس ونجيب اللاعب من القائمة الحالية (أضمن من تخزين الكائن كله)
     val selectedPlayer = selectedPlayerId?.let { playersById[it] }
 
     fun openPlayer(player: PlayerDto, boardId: String? = null) {
@@ -112,16 +117,58 @@ fun FplMainScreen(
         }
     }
 
-    // --- صلاحية الإشعارات (محتاجة Activity فبتفضل هنا) ---
+    // --- مزامنة إشعارات لاعبي فريقك تلقائياً مع FCM ---
+    LaunchedEffect(main.managerPicks) {
+        if (main.managerPicks.isNotEmpty()) {
+            userVm.syncMyTeamAlerts(main.managerPicks)
+        }
+    }
+
+    // --- صلاحية الإشعارات محفوظة في الـ ViewModel + فتح الإعدادات عند الرفض النهائي ---
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { isGranted ->
+        if (isGranted) {
+            userVm.consumePendingNotificationAction()
+        } else {
+            userVm.setPendingNotificationAction(null)
+            val permanentlyDenied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    activity != null &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
 
-    fun ensureNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
+            if (permanentlyDenied) {
+                Toast.makeText(
+                    context,
+                    "تم رفض إذن الإشعارات نهائياً. يرجى تفعيله من إعدادات التطبيق",
+                    Toast.LENGTH_LONG
+                ).show()
+                openAppNotificationSettings(context)
+            } else {
+                Toast.makeText(
+                    context,
+                    "⚠️ يجب السماح بإذن الإشعارات لتفعيل التنبيهات",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun runWithNotificationPermission(
+        isCurrentlyEnabled: Boolean = false,
+        pendingAction: PendingNotificationAction,
+        executeImmediately: () -> Unit
+    ) {
+        val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+
+        if (isCurrentlyEnabled || hasPermission) {
+            executeImmediately()
+        } else {
+            userVm.setPendingNotificationAction(pendingAction)
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -235,6 +282,20 @@ fun FplMainScreen(
                             )
 
                             NavTab.LOGIN -> ManagerAccountScreen(
+                                players = main.players,
+                                teamsMap = main.teamsMap,
+                                watchedPlayerIds = user.watchedPlayerIds,
+                                onToggleWatchPlayer = { player ->
+                                    runWithNotificationPermission(
+                                        isCurrentlyEnabled = player.id in user.watchedPlayerIds,
+                                        pendingAction = PendingNotificationAction.ToggleWatchPlayer(
+                                            player = player,
+                                            allPlayers = main.players
+                                        )
+                                    ) {
+                                        userVm.toggleWatchPlayer(player, main.players)
+                                    }
+                                },
                                 savedManagerId = main.savedManagerId,
                                 managerInfo = main.managerInfo,
                                 isManagerLoading = main.isManagerLoading,
@@ -245,23 +306,41 @@ fun FplMainScreen(
                                 onClearManager = mainVm::clearSavedManager,
                                 myTeamNotificationsEnabled = user.myTeamNotifications,
                                 onToggleMyTeamNotifications = {
-                                    ensureNotificationPermission()
-                                    userVm.toggleMyTeamNotifications(
-                                        allPlayers = main.players,
-                                        managerInfo = main.managerInfo,
-                                        managerPicks = main.managerPicks,
-                                        currentGwId = main.currentGw?.id ?: 1
-                                    )
+                                    val gwId = main.currentGw?.id ?: 1
+                                    runWithNotificationPermission(
+                                        isCurrentlyEnabled = user.myTeamNotifications,
+                                        pendingAction = PendingNotificationAction.ToggleMyTeam(
+                                            allPlayers = main.players,
+                                            managerInfo = main.managerInfo,
+                                            managerPicks = main.managerPicks,
+                                            currentGwId = gwId
+                                        )
+                                    ) {
+                                        userVm.toggleMyTeamNotifications(
+                                            allPlayers = main.players,
+                                            managerInfo = main.managerInfo,
+                                            managerPicks = main.managerPicks,
+                                            currentGwId = gwId
+                                        )
+                                    }
                                 },
                                 priceAlertsEnabled = user.allPricesNotifications,
                                 onTogglePriceAlerts = {
-                                    ensureNotificationPermission()
-                                    userVm.toggleAllPricesNotifications()
+                                    runWithNotificationPermission(
+                                        isCurrentlyEnabled = user.allPricesNotifications,
+                                        pendingAction = PendingNotificationAction.ToggleAllPrices
+                                    ) {
+                                        userVm.toggleAllPricesNotifications()
+                                    }
                                 },
                                 deadlineAlertsEnabled = user.deadlineNotifications,
                                 onToggleDeadlineAlerts = {
-                                    ensureNotificationPermission()
-                                    userVm.toggleDeadlineNotifications()
+                                    runWithNotificationPermission(
+                                        isCurrentlyEnabled = user.deadlineNotifications,
+                                        pendingAction = PendingNotificationAction.ToggleDeadline
+                                    ) {
+                                        userVm.toggleDeadlineNotifications()
+                                    }
                                 },
                                 currentLanguage = currentLanguage,
                                 onLanguageSelected = onLanguageSelected,
@@ -315,8 +394,15 @@ fun FplMainScreen(
             onTogglePlayerInBoard = userVm::togglePlayerInBoard,
             onToggleFavorite = { userVm.toggleFav(p.id) },
             onToggleNotification = {
-                ensureNotificationPermission()
-                userVm.toggleWatchPlayer(p, main.players)
+                runWithNotificationPermission(
+                    isCurrentlyEnabled = p.id in user.watchedPlayerIds,
+                    pendingAction = PendingNotificationAction.ToggleWatchPlayer(
+                        player = p,
+                        allPlayers = main.players
+                    )
+                ) {
+                    userVm.toggleWatchPlayer(p, main.players)
+                }
             },
             onRemoveFromBoard = selectedPlayerBoardId?.let { boardId ->
                 {
@@ -343,4 +429,12 @@ fun FplMainScreen(
             onPlayerClick = { openPlayer(it) }
         )
     }
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+    context.startActivity(intent)
 }

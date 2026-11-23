@@ -1,15 +1,11 @@
-// ==============================================================================
-// Package: com.example.fawrikapl.core.localization
-// Files included:
-//   1. AppStrings.kt
-//   2. LocalizationProvider.kt
-//   3. StringsAr.kt
-//   4. StringsEn.kt
-// ==============================================================================
+Package: com.example.fawrikapl.core.localization
+================================================================================
 
-// ==============================================================================
+// ==========================================
 // File: AppStrings.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\localization\AppStrings.kt
+// ==========================================
+
 package com.example.fawrikapl.core.localization
 
 enum class AppLanguage(val code: String, val displayName: String) {
@@ -129,9 +125,13 @@ data class AppStrings(
 
     )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: LocalizationProvider.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\localization\LocalizationProvider.kt
+// ==========================================
+
 package com.example.fawrikapl.core.localization
 
 import android.content.Context
@@ -188,9 +188,13 @@ fun ProvideAppLocalization(
     )
 }
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: StringsAr.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\localization\StringsAr.kt
+// ==========================================
+
 package com.example.fawrikapl.core.localization
 
 val StringsAr = AppStrings(
@@ -300,9 +304,13 @@ val StringsAr = AppStrings(
 
 )
 
-// ==============================================================================
+--------------------------------------------------------------------------------
+
+// ==========================================
 // File: StringsEn.kt
-// ==============================================================================
+// Path: app/src/main/java/com/example/fawrikapl\core\localization\StringsEn.kt
+// ==========================================
+
 package com.example.fawrikapl.core.localization
 
 val StringsEn = AppStrings(
@@ -345,7 +353,7 @@ val StringsEn = AppStrings(
     assists = "👟 Assists",
     penaltiesSaved = "🧤 Penalties Saved",
     penaltiesMissed = "❌ Penalties Missed",
-    ownGoals = "GNU Own Goals",
+    ownGoals = "🥅 Own Goals",
     redCards = "🟥 Red Cards",
     yellowCards = "🟨 Yellow Cards",
     liveBpsTitle = "⭐ Live BPS & Bonus",
@@ -412,3 +420,6 @@ val StringsEn = AppStrings(
 
 
 )
+
+--------------------------------------------------------------------------------
+

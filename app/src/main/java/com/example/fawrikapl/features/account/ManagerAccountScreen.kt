@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -73,6 +75,8 @@ import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -81,7 +85,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import com.example.fawrikapl.core.notification.FplAlertManager
 
 @Composable
 fun ManagerAccountScreen(
@@ -91,6 +94,10 @@ fun ManagerAccountScreen(
     managerError: String?,
     onLoadManager: (String) -> Unit,
     onClearManager: () -> Unit,
+    players: List<PlayerDto> = emptyList(),
+    teamsMap: Map<Int, TeamDto> = emptyMap(),
+    watchedPlayerIds: Set<Int> = emptySet(),
+    onToggleWatchPlayer: (PlayerDto) -> Unit = {},
     myTeamNotificationsEnabled: Boolean = false,
     onToggleMyTeamNotifications: () -> Unit = {},
     priceAlertsEnabled: Boolean = false,
@@ -101,12 +108,15 @@ fun ManagerAccountScreen(
     onLanguageSelected: (AppLanguage) -> Unit = {},
     onGoToMyTeamPitch: () -> Unit,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
         mutableStateOf(savedManagerId?.toString() ?: "")
     }
 
+    var showFollowedNotificationsSheet by remember { mutableStateOf(false) }
+    val playersById = remember(players) { players.associateBy { it.id } }
     val focusManager = LocalFocusManager.current
 
     LazyColumn(
@@ -323,6 +333,13 @@ fun ManagerAccountScreen(
             }
         }
 
+        item {
+            FollowedNotificationsAccountCard(
+                playersCount = watchedPlayerIds.size,
+                onClick = { showFollowedNotificationsSheet = true }
+            )
+        }
+
         // ─── زر اختيار اللغة مع Dialog ───
         item {
             LanguageSelectorCard(
@@ -408,6 +425,25 @@ fun ManagerAccountScreen(
                 }
             }
         }
+    }
+
+    if (showFollowedNotificationsSheet) {
+        FollowedNotificationsBottomSheet(
+            followedPlayerIds = watchedPlayerIds,
+            playersById = playersById,
+            teamsMap = teamsMap,
+            onTogglePlayerNotification = { playerId ->
+                playersById[playerId]?.let { player ->
+                    onToggleWatchPlayer(player)
+                }
+            },
+            onClearAllNotifications = {
+                watchedPlayerIds.mapNotNull { playersById[it] }.forEach { player ->
+                    onToggleWatchPlayer(player)
+                }
+            },
+            onDismiss = { showFollowedNotificationsSheet = false }
+        )
     }
 }
 
@@ -601,7 +637,6 @@ fun ThemeSelectorCard() {
         )
     }
 }
-
 
 @Composable
 fun LanguageSelectorCard(
@@ -875,6 +910,7 @@ fun FdrPaletteCard() {
         )
     }
 }
+
 @Composable
 fun AlertsSelectorCard(
     hasManager: Boolean,
@@ -885,19 +921,12 @@ fun AlertsSelectorCard(
     deadlineAlertsEnabled: Boolean,
     onToggleDeadlineAlerts: () -> Unit
 ) {
-    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var showAlertsDialog by remember { mutableStateOf(false) }
 
-    var fcmMyTeamEnabled by remember {
-        mutableStateOf(
-            myTeamNotificationsEnabled || FplAlertManager.isMyTeamAlertsEnabled(context)
-        )
-    }
-
     val totalAlerts = if (hasManager) 3 else 2
     val activeCount = listOfNotNull(
-        if (hasManager) fcmMyTeamEnabled else null,
+        if (hasManager) myTeamNotificationsEnabled else null,
         priceAlertsEnabled,
         deadlineAlertsEnabled
     ).count { it }
@@ -985,27 +1014,11 @@ fun AlertsSelectorCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (hasManager) {
                         AlertToggleDialogItem(
-                            icon = if (fcmMyTeamEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                            title = if (fcmMyTeamEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
                             accentColor = FplGreen,
-                            checked = fcmMyTeamEnabled,
-                            onToggle = {
-                                val nextState = !fcmMyTeamEnabled
-                                fcmMyTeamEnabled = nextState
-                                val cachedSquad = context
-                                    .getSharedPreferences("fawrika_match_alerts", android.content.Context.MODE_PRIVATE)
-                                    .getStringSet("latest_squad_cache", emptySet())
-                                    .orEmpty()
-                                    .mapNotNull { it.toIntOrNull() }
-                                    .toSet()
-
-                                FplAlertManager.setMyTeamAlertsEnabled(
-                                    context = context,
-                                    enabled = nextState,
-                                    currentTeamIds = cachedSquad
-                                )
-                                onToggleMyTeamNotifications()
-                            }
+                            checked = myTeamNotificationsEnabled,
+                            onToggle = onToggleMyTeamNotifications
                         )
                     }
 
@@ -1085,5 +1098,126 @@ private fun AlertToggleDialogItem(
                 checkedTrackColor = accentColor
             )
         )
+    }
+}
+
+@Composable
+fun FollowedNotificationsAccountCard(
+    playersCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (playersCount > 0) FplGreen.copy(alpha = 0.35f) else FplText.copy(alpha = 0.08f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            FplPurple.copy(alpha = 0.35f),
+                            FplSurface
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FplDarkBg)
+                        .border(
+                            width = 1.dp,
+                            color = if (playersCount > 0) FplGreen.copy(alpha = 0.45f) else FplCyan.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (playersCount > 0) FplGreen else FplCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Text(
+                        text = "إشعارات اللاعبين",
+                        color = FplText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (playersCount == 0) {
+                            "لا توجد تنبيهات مفعّلة حالياً"
+                        } else {
+                            "متابعة $playersCount لاعب"
+                        },
+                        color = if (playersCount > 0) FplCyan else FplText.copy(alpha = 0.6f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (playersCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FplGreen.copy(alpha = 0.18f))
+                            .border(1.dp, FplGreen.copy(alpha = 0.5f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$playersCount",
+                            color = FplGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(FplDarkBg.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Manage Notifications",
+                        tint = FplText.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

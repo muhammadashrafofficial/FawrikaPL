@@ -56,6 +56,7 @@ import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.model.calculateSquadPoints
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.network.RetrofitClient
@@ -72,8 +73,6 @@ import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-
-
 
 fun getSafeSavedManagerId(context: Context): Int? = UserPrefs(context).savedManagerId?.takeIf { it > 0 }
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +119,8 @@ fun ManagerSquadBottomSheet(
 
     LaunchedEffect(managerId, currentGwId) {
         isLoading = true
+        managerPicks = emptyList()
+        myPicks = emptyList()
         val mySavedId = try {
             getSafeSavedManagerId(context)
         } catch (e: Exception) {
@@ -156,14 +157,8 @@ fun ManagerSquadBottomSheet(
         isLoading = false
     }
 
-    val totalGwPts = remember(managerPicks, players, activeChip) {
-        val playersById = players.associateBy { it.id }
-        val isBenchBoost = activeChip == "bboost"
-        managerPicks
-            .filter { isBenchBoost || it.position <= 11 }
-            .sumOf { pick ->
-                (playersById[pick.playerId]?.gwPoints ?: 0) * pick.multiplier.coerceAtLeast(1)
-            }
+    val totalGwPts = remember(managerPicks, players) {
+        calculateSquadPoints(managerPicks, players.associate { it.id to it.gwPoints })
     }
 
     ModalBottomSheet(
@@ -532,13 +527,13 @@ fun RivalComparisonContent(
     val myCaptain = remember(myCapPick, playersById) {
         myCapPick?.let { playersById[it.element] }
     }
-    val myCapMultiplier = (myCapPick?.multiplier ?: 2).coerceAtLeast(2)
+    val myCapMultiplier = myCapPick?.multiplier ?: 0
 
     val rivalCapPick = remember(rivalPicks) { rivalPicks.find { it.isCaptain } }
     val rivalCaptain = remember(rivalCapPick, playersById) {
         rivalCapPick?.let { playersById[it.element] }
     }
-    val rivalCapMultiplier = (rivalCapPick?.multiplier ?: 2).coerceAtLeast(2)
+    val rivalCapMultiplier = rivalCapPick?.multiplier ?: 0
 
     val similarityPercent = remember(sharedIds) { ((sharedIds.size / 15.0) * 100).toInt() }
 
@@ -546,8 +541,8 @@ fun RivalComparisonContent(
         myDiffIds.sumOf { id ->
             val pick = myPicksById[id]
             val p = playersById[id]
-            if (pick != null && p != null && pick.position <= 11) {
-                p.gwPoints * pick.multiplier.coerceAtLeast(1)
+            if (pick != null && p != null && pick.multiplier != 0) {
+                p.gwPoints * pick.multiplier
             } else 0
         }
     }
@@ -556,8 +551,8 @@ fun RivalComparisonContent(
         rivalDiffIds.sumOf { id ->
             val pick = rivalPicksById[id]
             val p = playersById[id]
-            if (pick != null && p != null && pick.position <= 11) {
-                p.gwPoints * pick.multiplier.coerceAtLeast(1)
+            if (pick != null && p != null && pick.multiplier != 0) {
+                p.gwPoints * pick.multiplier
             } else 0
         }
     }

@@ -1,3 +1,7 @@
+// ==========================================
+// File: HubScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.hub
 
 import androidx.compose.foundation.Canvas

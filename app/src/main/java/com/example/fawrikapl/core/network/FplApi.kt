@@ -1,3 +1,7 @@
+// ==========================================
+// File: FplApi.kt
+// ==========================================
+
 package com.example.fawrikapl.core.network
 
 import com.example.fawrikapl.core.model.BootstrapResponse
@@ -38,3 +42,4 @@ interface FplApi {
         @Query("phase") phase: Int = 1
     ): LeagueStandingsResponse
 }
+

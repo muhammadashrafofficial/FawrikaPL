@@ -1,3 +1,7 @@
+// ==========================================
+// File: NotificationCoordinator.kt
+// ==========================================
+
 package com.example.fawrikapl.core.notification
 
 import android.content.Context
@@ -27,7 +31,7 @@ object NotificationCoordinator {
             .mapNotNull { it.toIntOrNull() }.toSet()
         val favoriteIds = prefs.getStringSet("favorite_player_ids", emptySet()).orEmpty()
             .mapNotNull { it.toIntOrNull() }.toSet()
-        val managerId = com.example.fawrikapl.core.data.UserPrefs(context).savedManagerId
+        val managerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
 
         val myTeamIds: Set<Int> =
             if (myTeamAlertsEnabled && managerId != null) {

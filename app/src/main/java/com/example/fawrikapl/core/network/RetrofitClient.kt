@@ -1,3 +1,7 @@
+// ==========================================
+// File: RetrofitClient.kt
+// ==========================================
+
 package com.example.fawrikapl.core.network
 
 import android.os.SystemClock

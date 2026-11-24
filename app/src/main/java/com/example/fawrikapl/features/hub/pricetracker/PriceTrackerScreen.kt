@@ -115,6 +115,8 @@ fun PriceTrackerScreen(
                     livePlayers = freshList
                     lastSyncTime = SimpleDateFormat("hh:mm:ss a", Locale.ENGLISH).format(Date())
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {

@@ -1,3 +1,7 @@
+// ==========================================
+// File: ManagerDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 data class ManagerDto(

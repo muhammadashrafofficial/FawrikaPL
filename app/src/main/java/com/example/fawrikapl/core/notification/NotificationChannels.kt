@@ -1,3 +1,7 @@
+// ==========================================
+// File: NotificationChannels.kt
+// ==========================================
+
 package com.example.fawrikapl.core.notification
 
 import android.app.NotificationChannel

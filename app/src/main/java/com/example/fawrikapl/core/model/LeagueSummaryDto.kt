@@ -1,3 +1,7 @@
+// ==========================================
+// File: LeagueSummaryDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 data class LeagueSummaryDto(

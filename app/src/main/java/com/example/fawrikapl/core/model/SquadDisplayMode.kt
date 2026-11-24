@@ -1,3 +1,7 @@
+// ==========================================
+// File: SquadDisplayMode.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 enum class SquadDisplayMode(val title: String) {

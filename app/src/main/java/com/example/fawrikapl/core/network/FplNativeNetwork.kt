@@ -1,3 +1,7 @@
+// ==========================================
+// File: FplNativeNetwork.kt
+// ==========================================
+
 package com.example.fawrikapl.core.network
 
 import com.example.fawrikapl.core.data.FixturesRepository
@@ -158,10 +162,10 @@ object FplNativeNetwork {
                 id = entryRes.id,
                 playerName = "${entryRes.firstName.orEmpty()} ${entryRes.lastName.orEmpty()}".trim(),
                 teamName = entryRes.teamName ?: "FPL Team",
-                overallPoints = picksRes?.entryHistory?.totalPoints?.takeIf { it > 0 } ?: entryRes.overallPoints,
+                overallPoints = picksRes?.entryHistory?.totalPoints ?: entryRes.overallPoints,
                 overallRank = picksRes?.entryHistory?.overallRank?.takeIf { it > 0 } ?: entryRes.overallRank,
                 eventPoints = picksRes?.entryHistory?.points ?: entryRes.eventPoints,
-                currentEvent = eventId,
+                currentEvent = if (picksRes != null) eventId else entryRes.currentEvent,
                 classicLeagues = classicLeagues,
                 activeChip = picksRes?.activeChip
             )
@@ -198,31 +202,12 @@ object FplNativeNetwork {
     }
 }
 
-suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> = withContext(
-    Dispatchers.IO) {
-    try {
-        val url = java.net.URL("https://fantasy.premierleague.com/api/event/$eventId/live/")
-        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 8_000
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-        }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        conn.disconnect()
+suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> =
+    safeApiCall("eventLivePoints gw$eventId") {
+        RetrofitClient.api.getEventLive(eventId).elements.orEmpty()
+            .associate { it.id to (it.stats?.totalPoints ?: 0) }
+    } ?: emptyMap()
 
-        val elements = org.json.JSONObject(body).getJSONArray("elements")
-        val result = HashMap<Int, Int>(elements.length())
-        for (i in 0 until elements.length()) {
-            val el = elements.getJSONObject(i)
-            val id = el.getInt("id")
-            val pts = el.getJSONObject("stats").optInt("total_points", 0)
-            result[id] = pts
-        }
-        result
-    } catch (_: Exception) {
-        emptyMap()
-    }
-}
 suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<Int, String>> =
     safeApiCall("allSeasonFixtures") {
         withContext(Dispatchers.IO) {
@@ -242,3 +227,4 @@ suspend fun fetchAllSeasonFixtures(teamsMap: Map<Int, TeamDto>): Map<Int, Map<In
             }
         }
     } ?: emptyMap()
+

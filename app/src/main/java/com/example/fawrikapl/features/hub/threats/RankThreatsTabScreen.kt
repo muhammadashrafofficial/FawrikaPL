@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.hub.threats
 
+
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.Canvas
@@ -98,6 +99,8 @@ fun RankThreatsTabScreen(
 
     LaunchedEffect(effectiveManagerId) {
         if (effectiveManagerId == null || effectiveManagerId <= 0) {
+            myPlayerIds = emptySet()
+            myOverallRank = 1_500_000
             isLoading = false
             return@LaunchedEffect
         }
@@ -163,7 +166,7 @@ fun RankThreatsTabScreen(
                     )
                     Text(
                         text = if (myPlayerIds.isNotEmpty())
-                            "Players NOT in your squad &\nhow many places they dropped you"
+                            "Players NOT in your squad &\nestimated rank impact"
                         else
                             "Most owned FPL players\ncapable of dropping your rank",
                         color = FplText.copy(alpha = 0.65f),
@@ -542,24 +545,8 @@ private fun formatRankPlaces(places: Int): String {
     }
 }
 
-private fun getSafeSavedId(context: Context): Int? {
-    val prefNames = listOf("fpl_prefs", "fawrika_prefs", "${context.packageName}_preferences")
-    val keys = listOf("saved_manager_id", "manager_id", "account_code", "entry_id", "last_manager_id")
-    for (prefName in prefNames) {
-        try {
-            val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
-            val all = prefs.all
-            for (k in keys) {
-                when (val v = all[k]) {
-                    is Int -> if (v > 0) return v
-                    is Long -> if (v > 0L) return v.toInt()
-                    is String -> v.trim().toIntOrNull()?.let { if (it > 0) return it }
-                }
-            }
-        } catch (_: Exception) {}
-    }
-    return null
-}
+private fun getSafeSavedId(context: Context): Int? =
+    com.example.fawrikapl.core.data.UserPrefs(context).savedManagerId
 
 private suspend fun fetchMyThreatContext(managerId: Int): MyThreatContext = try {
     val entry = RetrofitClient.api.getManagerEntry(managerId)

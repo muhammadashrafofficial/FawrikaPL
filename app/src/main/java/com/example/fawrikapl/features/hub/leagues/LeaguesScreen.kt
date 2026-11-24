@@ -36,6 +36,7 @@ import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.data.fetchLeagueStandingsByPhase
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
 import com.example.fawrikapl.core.model.LeagueStandingsResponse
@@ -148,6 +149,16 @@ fun LeaguesScreen(
         }
     }
 
+    LaunchedEffect(managerInfo?.id) {
+        loadJob?.cancel()
+        selectedLeague = null
+        rawStandings = emptyList()
+        searchQuery = ""
+        standingsError = null
+        standingsComplete = true
+        isLoadingStandings = false
+    }
+
     val displayedStandings = remember(rawStandings, sortMode) {
         if (sortMode == LeagueSortMode.WEEKLY) {
             rawStandings
@@ -155,7 +166,15 @@ fun LeaguesScreen(
                     compareByDescending<LeagueStandingEntryDto> { it.eventPoints }
                         .thenByDescending { it.totalPoints }
                 )
-                .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
+                .let { sorted ->
+                    var previousPoints: Int? = null
+                    var rank = 0
+                    sorted.mapIndexed { idx, item ->
+                        if (previousPoints != item.eventPoints) rank = idx + 1
+                        previousPoints = item.eventPoints
+                        item.copy(rank = rank)
+                    }
+                }
         } else {
             rawStandings
         }
@@ -752,72 +771,4 @@ fun StandingRowItem(
             }
         }
     }
-}
-
-
-
-private data class StandingsLoadResult(
-    val entries: List<LeagueStandingEntryDto>,
-    /** false لو صفحة فشلت أو الليج أكبر من maxPages: يعني ممكن الأول الحقيقي مش في القايمة */
-    val isComplete: Boolean
-)
-
-private fun StandingResultRawDto.toEntryDto() = LeagueStandingEntryDto(
-    id = id.toInt(),
-    entryId = entry.toInt(),
-    playerName = playerName.orEmpty(),
-    teamName = teamName.orEmpty(),
-    rank = rank,
-    lastRank = lastRank,
-    eventPoints = eventPoints,
-    totalPoints = total
-)
-
-private suspend fun fetchStandingsPage(
-    leagueId: Int,
-    page: Int,
-    phaseId: Int,
-    attempts: Int = 3
-): LeagueStandingsResponse? {
-    repeat(attempts) { attempt ->
-        try {
-            return RetrofitClient.api.getLeagueStandings(leagueId, page, phaseId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: HttpException) {
-            android.util.Log.w("Leagues", "page $page HTTP ${e.code()}", e)
-            // أخطاء العميل (زي 404) مفيش فايدة من إعادتها، ما عدا 429 (ضغط على السيرفر)
-            if (e.code() in 400..499 && e.code() != 429) return null
-        } catch (e: Exception) {
-            android.util.Log.w("Leagues", "page $page attempt ${attempt + 1} failed", e)
-        }
-        if (attempt < attempts - 1) delay((500L * (attempt + 1)).milliseconds)
-    }
-    return null
-}
-
-private suspend fun fetchLeagueStandingsByPhase(
-    leagueId: Int,
-    phaseId: Int,
-    maxPages: Int = 100
-): StandingsLoadResult {
-    val list = ArrayList<LeagueStandingEntryDto>()
-    var page = 1
-    var hasNext = true
-    var failed = false
-
-    while (hasNext && page <= maxPages) {
-        val response = fetchStandingsPage(leagueId, page, phaseId)
-        if (response == null) {
-            failed = true
-            break
-        }
-        val results = response.standings?.results ?: response.newEntries?.results
-        if (results == null) break
-
-        results.mapTo(list) { it.toEntryDto() }
-        hasNext = response.standings?.hasNext ?: false
-        page++
-    }
-    return StandingsLoadResult(entries = list, isComplete = !failed && !hasNext)
 }

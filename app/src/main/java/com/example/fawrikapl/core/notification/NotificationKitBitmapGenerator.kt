@@ -1,3 +1,7 @@
+// ==========================================
+// File: NotificationKitBitmapGenerator.kt
+// ==========================================
+
 package com.example.fawrikapl.core.notification
 
 import android.content.Context

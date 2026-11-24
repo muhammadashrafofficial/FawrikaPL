@@ -1,3 +1,7 @@
+// ==========================================
+// File: Models.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 enum class MatchStatus {
@@ -13,3 +17,9 @@ enum class LeagueSortMode(val title: String) {
 }
 
 
+/** Pure scoring rule. API multipliers already encode captaincy and active bench players. */
+fun calculateSquadPoints(picks: List<PickDto>, pointsByPlayerId: Map<Int, Int>): Int =
+    picks.sumOf { pick -> (pointsByPlayerId[pick.playerId] ?: 0) * pick.multiplier }
+
+/** Return only real, positive manager IDs; useful for persistence adapters and tests. */
+fun validManagerId(value: Int): Int? = value.takeIf { it > 0 }

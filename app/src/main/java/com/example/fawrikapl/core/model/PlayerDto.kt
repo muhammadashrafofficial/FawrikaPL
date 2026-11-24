@@ -1,3 +1,7 @@
+// ==========================================
+// File: PlayerDto.kt
+// ==========================================
+
 package com.example.fawrikapl.core.model
 
 import com.google.gson.annotations.SerializedName

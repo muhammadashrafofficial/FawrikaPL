@@ -72,3 +72,16 @@
     public static int w(...);
     public static int e(...);
 }
+
+# Fawrika team-analysis Retrofit/Gson reflection models only.
+# Append to app/proguard-rules.pro. Keep existing rules unchanged.
+# -dontobfuscate alone does not prevent shrinking or optimization.
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisPlayer { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisEventRaw { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisTeam { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisBootstrap { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisHistoryRaw { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisHistoryResponse { *; }
+-keep class com.example.fawrikapl.features.home.analysis.AnalysisFixtureRaw { *; }
+-keep interface com.example.fawrikapl.features.home.analysis.AnalysisApi { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*

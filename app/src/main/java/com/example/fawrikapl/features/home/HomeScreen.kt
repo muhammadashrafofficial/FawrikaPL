@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +87,9 @@ import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.LocalAppStrings
+import com.example.fawrikapl.core.localization.LocalAppLanguage
+import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.features.home.analysis.TeamAnalysisDialog
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.FixtureStatEntryDto
 import com.example.fawrikapl.core.model.GameweekDto
@@ -138,6 +143,18 @@ fun HomeScreen(
 
     val context = LocalContext.current
     val baseGwId = currentGw?.id ?: 1
+    var showTeamAnalysis by remember { mutableStateOf(false) }
+    if (showTeamAnalysis && managerInfo != null) {
+        TeamAnalysisDialog(
+            teamName = managerInfo.teamName,
+            squadGameweek = managerInfo.currentEvent,
+            picks = managerPicks,
+            onDismiss = { showTeamAnalysis = false },
+            profilePlayerIds = players.map { it.id }.toSet(),
+            onPlayerClick = { id -> players.firstOrNull { it.id == id }?.let(onPlayerClick) }
+        )
+    }
+
     val strings = LocalAppStrings.current
     var fixturesByGw by remember {
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
@@ -183,6 +200,7 @@ fun HomeScreen(
             fixturesByGw = fixturesByGw,
             onSelectMode = onSelectMode,
             onPlayerClick = onPlayerClick,
+            onAnalyze = { showTeamAnalysis = true },
             onBack = { onShowSquadsPageChange(false) }
         )
         return
@@ -402,7 +420,8 @@ fun SquadsScreen(
     onRetryFixtures: () -> Unit = {},
     onSelectMode: (SquadDisplayMode) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onAnalyze: () -> Unit = {}
 ) {
     val modes = remember {
         listOf(
@@ -481,6 +500,16 @@ fun SquadsScreen(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
+            }
+            if (pagerState.currentPage == 0 && managerInfo != null) {
+                TextButton(onClick = onAnalyze, enabled = managerPicks.isNotEmpty()) {
+                    Text(
+                        text = if (LocalAppLanguage.current == AppLanguage.ARABIC) "تحليل" else "Analyze",
+                        color = FplGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
 

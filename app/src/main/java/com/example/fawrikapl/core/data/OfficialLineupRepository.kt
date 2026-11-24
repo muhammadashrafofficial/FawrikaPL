@@ -24,7 +24,8 @@ data class OfficialMatchLineupResult(
     val awaySubs: List<PlayerDto>
 ) {
     val isOfficial: Boolean
-        get() = homeStarters.size >= 8 && awayStarters.size >= 8
+        get() = homeStarters.map { it.id }.distinct().size == 11 &&
+                awayStarters.map { it.id }.distinct().size == 11
 }
 
 object OfficialLineupRepository {
@@ -101,6 +102,8 @@ object OfficialLineupRepository {
                 awayTeam = awayTeam,
                 allPlayers = allPlayers
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -150,6 +153,7 @@ object OfficialLineupRepository {
         if (team == null) return false
         val normEspnName = normalizeName(espnName)
         val normEspnAbbr = espnAbbr.trim().lowercase(Locale.US)
+        if (normEspnName.isBlank() && normEspnAbbr.isBlank()) return false
 
         val aliases = fplTeamCodeToAliases[team.code].orEmpty() +
                 setOf(normalizeName(team.name), team.shortName.trim().lowercase(Locale.US))
@@ -158,8 +162,7 @@ object OfficialLineupRepository {
             alias.isNotEmpty() && (
                     alias == normEspnAbbr ||
                             alias == normEspnName ||
-                            normEspnName.contains(alias) ||
-                            alias.contains(normEspnName)
+                            normEspnName == alias
                     )
         }
     }
@@ -233,6 +236,7 @@ object OfficialLineupRepository {
             val formation = rosterObj.optString("formation").takeIf { it.isNotBlank() && it != "null" }
             val rosterEntries = rosterObj.optJSONArray("roster") ?: continue
 
+            if (homeAway != "home" && homeAway != "away") continue
             val isHome = homeAway == "home"
             val pool = if (isHome) homePool else awayPool
 

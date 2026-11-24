@@ -118,8 +118,10 @@ fun FplMainScreen(
     }
 
     // --- مزامنة إشعارات لاعبي فريقك تلقائياً مع FCM ---
-    LaunchedEffect(main.managerPicks) {
-        if (main.managerPicks.isNotEmpty()) {
+    LaunchedEffect(main.managerPicks, main.savedManagerId) {
+        if (main.savedManagerId == null) {
+            userVm.clearManagerAlerts()
+        } else if (main.managerPicks.isNotEmpty()) {
             userVm.syncMyTeamAlerts(main.managerPicks)
         }
     }
@@ -303,7 +305,11 @@ fun FplMainScreen(
                                 onLoadManager = { code ->
                                     mainVm.loadManager(code, navigateHomeOnSuccess = true)
                                 },
-                                onClearManager = mainVm::clearSavedManager,
+                                onClearManager = {
+                                    userVm.clearManagerAlerts()
+                                    mainVm.clearSavedManager()
+                                },
+                                onClearAllWatchedPlayers = userVm::clearAllWatchedPlayers,
                                 myTeamNotificationsEnabled = user.myTeamNotifications,
                                 onToggleMyTeamNotifications = {
                                     val gwId = main.currentGw?.id ?: 1

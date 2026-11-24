@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.fawrikapl.core.data.BootstrapRepository
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.data.UserPrefs
@@ -33,7 +34,7 @@ import java.io.IOException
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository = FplRepository(app)
+    private val repository: BootstrapRepository = FplRepository(app)
     private val userPrefs = UserPrefs(app)
 
     private val _state = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))
@@ -43,7 +44,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
     private var loadJob: Job? = null
+    private var managerJob: Job? = null
+    private var managerGeneration = 0L
     private var lastLiveSync = SystemClock.elapsedRealtime()
+    private var lastDeadlineRefresh = 0L
 
     init {
         loadInitialData()
@@ -53,6 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Initial load (كاش أولاً ثم الشبكة)
     // ------------------------------------------------------------------
     fun loadInitialData() {
+        if (_state.value.isRefreshing) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(errorMessage = null, isLoading = it.players.isEmpty()) }
@@ -90,7 +95,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
                 _state.update {
-                    it.copy(players = players, teamsMap = teams, currentGw = gw, isLoading = false)
+                    it.copy(players = players, teamsMap = teams, currentGw = gw, isLoading = false,
+                        managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
+                        managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null)
                 }
                 val gwId = gw?.id ?: 1
 
@@ -128,13 +135,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Pull to refresh
     // ------------------------------------------------------------------
     fun refreshData() {
-        if (_state.value.isRefreshing) return
+        if (_state.value.isRefreshing || loadJob?.isActive == true) return
+        _state.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
-            _state.update { it.copy(isRefreshing = true) }
             try {
                 FixturesRepository.invalidate()
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
-                _state.update { it.copy(players = players, teamsMap = teams, currentGw = gw) }
+                _state.update { it.copy(players = players, teamsMap = teams, currentGw = gw,
+                    managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
+                    managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null) }
                 val gwId = gw?.id ?: 1
                 loadFixtures(gwId)
                 _state.value.savedManagerId?.let { refreshManager(it, gwId) }
@@ -160,12 +169,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        viewModelScope.launch {
+        managerJob?.cancel()
+        val generation = ++managerGeneration
+        managerJob = viewModelScope.launch {
             _state.update { it.copy(isManagerLoading = true, managerError = null) }
             try {
                 val gwId = _state.value.currentGw?.id ?: 1
                 val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
 
+                if (generation != managerGeneration) return@launch
+                if ((_state.value.currentGw?.id ?: 1) != gwId) {
+                    loadManager(codeText, navigateHomeOnSuccess)
+                    return@launch
+                }
                 userPrefs.savedManagerId = id
                 cacheMyTeamIds(getApplication(), id, gwId, picks)
                 _state.update {
@@ -192,13 +208,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSavedManager() {
+        managerGeneration++
+        managerJob?.cancel()
         userPrefs.savedManagerId = null
+        userPrefs.clearManagerCache()
         _state.update {
             it.copy(
                 savedManagerId = null,
                 managerInfo = null,
                 managerPicks = emptyList(),
-                managerError = null
+                managerError = null,
+                isManagerLoading = false
             )
         }
     }
@@ -225,6 +245,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * ولو فيه ماتش جاري (أو لسه منتهي من آخر دورة) نجيب نقاط/دقائق اللايف بس بدل bootstrap كامل.
      */
     private suspend fun refreshLive() {
+        val prefs = getApplication<Application>().getSharedPreferences(UserPrefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val deadline = FplNotificationHelper.parseIsoDeadlineMillis(prefs.getString("next_deadline_iso", "").orEmpty())
+        val elapsed = SystemClock.elapsedRealtime()
+        if (deadline > 0L && deadline <= System.currentTimeMillis() && elapsed - lastDeadlineRefresh >= 60_000L) {
+            lastDeadlineRefresh = elapsed
+            refreshData()
+            return
+        }
         val snapshot = _state.value
         if (snapshot.isLoading || snapshot.isRefreshing || snapshot.players.isEmpty()) return
         val gwId = snapshot.currentGw?.id ?: return
@@ -240,7 +268,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val updated = repository.overlayLiveStats(snapshot.players, gwId) ?: return
             // لو المستخدم عمل refresh كامل في الأثناء، منكتبش فوق بيانات أحدث
             _state.update { current ->
-                if (current.players === snapshot.players) current.copy(players = updated) else current
+                if (current.players === snapshot.players && current.currentGw?.id == gwId)
+                    current.copy(players = updated) else current
+            }
+            if (_state.value.players === updated) {
+                NotificationCoordinator.evaluate(getApplication(), updated, gwId, false)
             }
         }
     }
@@ -258,8 +290,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** فشل جلب المدير مش لازم يوقف باقي التحميل. */
     private suspend fun refreshManager(managerId: Int, gwId: Int) {
+        val generation = managerGeneration
         try {
             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(managerId, gwId)
+            if (generation != managerGeneration || _state.value.savedManagerId != managerId ||
+                _state.value.currentGw?.id != gwId) return
             _state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
             cacheMyTeamIds(getApplication(), managerId, gwId, picks)
         } catch (e: CancellationException) {

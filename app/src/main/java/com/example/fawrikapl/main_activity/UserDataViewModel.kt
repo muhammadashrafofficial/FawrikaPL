@@ -177,7 +177,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     context = appContext,
                     freshPlayers = allPlayers,
                     myTeamIds = emptySet(),
-                    watchedIds = setOf(player.id),
+                    watchedIds = _state.value.watchedPlayerIds,
                     trackAllPlayersPrices = false
                 )
             }
@@ -225,7 +225,8 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     freshPlayers = allPlayers,
                     myTeamIds = teamIds,
                     watchedIds = watchedSnapshot,
-                    trackAllPlayersPrices = false
+                    trackAllPlayersPrices = false,
+                    currentGwId = currentGwId
                 )
             }
             FplNotificationHelper.schedulePeriodicChecks(appContext)
@@ -239,7 +240,30 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearAllWatchedPlayers() {
+        val current = _state.value
+        val protectedIds = if (current.myTeamNotifications) {
+            FplAlertManager.getSavedMyTeamIds(appContext)
+        } else emptySet()
+        current.watchedPlayerIds.filterNot { it in protectedIds }.forEach { id ->
+            FirebaseMessaging.getInstance().unsubscribeFromTopic("player_$id")
+        }
+        userPrefs.watchedPlayerIds = emptySet()
+        _state.update { it.copy(watchedPlayerIds = emptySet()) }
+    }
+
+    fun clearManagerAlerts() {
+        pendingAction = null
+        userPrefs.myTeamNotificationsEnabled = false
+        FplAlertManager.syncMyTeamSubscriptions(
+            appContext, emptySet(), false, _state.value.watchedPlayerIds
+        )
+        userPrefs.clearManagerCache()
+        _state.update { it.copy(myTeamNotifications = false) }
+    }
+
     private fun toast(message: String) {
         _events.trySend(UiEvent.Toast(message))
     }
 }
+

@@ -27,7 +27,7 @@ object NotificationCoordinator {
             .mapNotNull { it.toIntOrNull() }.toSet()
         val favoriteIds = prefs.getStringSet("favorite_player_ids", emptySet()).orEmpty()
             .mapNotNull { it.toIntOrNull() }.toSet()
-        val managerId = prefs.getInt("saved_manager_id", -1).takeIf { it > 0 }
+        val managerId = com.example.fawrikapl.core.data.UserPrefs(context).savedManagerId
 
         val myTeamIds: Set<Int> =
             if (myTeamAlertsEnabled && managerId != null) {
@@ -54,7 +54,8 @@ object NotificationCoordinator {
             myTeamIds = myTeamIds,
             watchedIds = watchedIds,
             favoriteIds = favoriteIds,
-            trackAllPlayersPrices = allPricesEnabled
+            trackAllPlayersPrices = allPricesEnabled,
+            currentGwId = currentGwId
         )
     }
 }

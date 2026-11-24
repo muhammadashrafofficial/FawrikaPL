@@ -169,14 +169,14 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
         val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
         val formattedDeadline = localTimeFormat.format(Date(deadlineMillis))
 
-        FplNotificationHelper.sendNotification(
+        val sent = FplNotificationHelper.sendNotification(
             context = context,
             title = "⏰ اقترب ديدلاين الجولة GW$gwId!",
             message = "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!",
             channelId = NotificationChannels.DEADLINE_ALERTS,
             uniqueKey = "deadline_gw_$gwId"
         )
-        prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
+        if (sent) prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
     }
 }
 
@@ -264,14 +264,14 @@ object FplNotificationHelper {
             val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
             val formattedDeadline = localTimeFormat.format(Date(deadlineMillis))
 
-            sendNotification(
+            val sent = sendNotification(
                 context = context,
                 title = "⏰ اقترب ديدلاين الجولة GW$gwId!",
                 message = "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!",
                 channelId = NotificationChannels.DEADLINE_ALERTS,
                 uniqueKey = "deadline_gw_$gwId"
             )
-            prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
+            if (sent) prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
         }
     }
 
@@ -297,6 +297,12 @@ object FplNotificationHelper {
             return false
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (manager.getNotificationChannel(channelId)?.importance == android.app.NotificationManager.IMPORTANCE_NONE) {
+                return false
+            }
+        }
         val notificationId = uniqueKey.hashCode()
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -406,10 +412,11 @@ fun evaluateAndSendNotifications(
     myTeamIds: Set<Int>,
     watchedIds: Set<Int>,
     favoriteIds: Set<Int> = emptySet(),
-    trackAllPlayersPrices: Boolean = true
+    trackAllPlayersPrices: Boolean = true,
+    currentGwId: Int? = null
 ) = synchronized(evaluationLock) {
     evaluateAndSendNotificationsLocked(
-        context, freshPlayers, myTeamIds, watchedIds, favoriteIds, trackAllPlayersPrices
+        context, freshPlayers, myTeamIds, watchedIds, favoriteIds, trackAllPlayersPrices, currentGwId
     )
 }
 
@@ -426,7 +433,8 @@ private fun evaluateAndSendNotificationsLocked(
     myTeamIds: Set<Int>,
     watchedIds: Set<Int>,
     favoriteIds: Set<Int> = emptySet(),
-    trackAllPlayersPrices: Boolean = true
+    trackAllPlayersPrices: Boolean = true,
+    currentGwId: Int? = null
 ) {
     // 1. خروج مبكر قبل لمس الـ Snapshots لو الإذن مسحوب أو الإشعارات مقفولة من النظام
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -605,7 +613,8 @@ private fun evaluateAndSendNotificationsLocked(
                         )
                     )
                 }
-                if (player.gwBonus > oldBonus) {
+                val sameGameweek = currentGwId == null || oldObj.optInt("gwId", -1) == currentGwId
+                if (sameGameweek && player.gwBonus > oldBonus) {
                     pendingNotifications.add(
                         PendingNotification(
                             title = "⭐ نقاط بونص لـ ${player.name}!",
@@ -613,7 +622,7 @@ private fun evaluateAndSendNotificationsLocked(
                             player = player
                         )
                     )
-                } else if (player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
+                } else if (sameGameweek && player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
                     val diff = player.gwPoints - oldGwPts
                     pendingNotifications.add(
                         PendingNotification(
@@ -631,6 +640,7 @@ private fun evaluateAndSendNotificationsLocked(
             put("assists", player.assists)
             put("bonus", player.gwBonus)
             put("gwPts", player.gwPoints)
+            put("gwId", currentGwId ?: oldObj?.optInt("gwId", -1) ?: -1)
             put("news", currentNews)
             put("nowCost", player.nowCost)
             put("priceAlertDate", lastPriceAlertDate)

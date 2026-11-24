@@ -1,3 +1,7 @@
+// ==========================================
+// File: UserDataViewModel.kt
+// ==========================================
+
 package com.example.fawrikapl.main_activity
 
 import android.app.Application
@@ -266,4 +270,3 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         _events.trySend(UiEvent.Toast(message))
     }
 }
-

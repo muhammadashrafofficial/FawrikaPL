@@ -1,3 +1,7 @@
+// ==========================================
+// File: AlaNejila.kt
+// ==========================================
+
 package com.example.fawrikapl.features.alanejila
 
 import android.content.Context
@@ -144,7 +148,7 @@ fun AlaNejilaScreen(
             if (!savedPos.isNullOrBlank()) {
                 val parts = savedPos.split(",")
                 for (i in 0 until 15) {
-                    add(parts.getOrNull(i)?.toIntOrNull() ?: DEFAULT_SLOT_POSITIONS[i])
+                    add(parts.getOrNull(i)?.toIntOrNull()?.takeIf { it in 1..4 } ?: DEFAULT_SLOT_POSITIONS[i])
                 }
             } else {
                 addAll(DEFAULT_SLOT_POSITIONS)
@@ -153,7 +157,7 @@ fun AlaNejilaScreen(
     }
 
     // 15 خانة للاعبين مرتبطة برقم الجولة activeGwId (تفرغ تلقائياً عند كل جولة Next جديدة)
-    val slotPlayerIds = remember(activeGwId, players.size) {
+    val slotPlayerIds = remember(activeGwId) {
         mutableStateListOf<Int?>().apply {
             val saved = prefs.getString("draft_slots_gw_$activeGwId", null)
             if (!saved.isNullOrBlank()) {
@@ -170,6 +174,21 @@ fun AlaNejilaScreen(
                 }
             } else {
                 repeat(15) { add(null) }
+            }
+        }
+    }
+
+    LaunchedEffect(activeGwId, playersById) {
+        if (playersById.isNotEmpty()) {
+            val seen = mutableSetOf<Int>()
+            slotPlayerIds.indices.forEach { i ->
+                val id = slotPlayerIds[i]
+                if (id != null) {
+                    val player = playersById[id]
+                    if (player == null || player.position != slotPositions[i] || !seen.add(id)) {
+                        slotPlayerIds[i] = null
+                    }
+                }
             }
         }
     }

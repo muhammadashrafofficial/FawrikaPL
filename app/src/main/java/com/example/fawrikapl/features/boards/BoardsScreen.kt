@@ -1,3 +1,7 @@
+// ==========================================
+// File: BoardsScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.boards
 
 import androidx.activity.compose.BackHandler

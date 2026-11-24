@@ -1,3 +1,7 @@
+// ==========================================
+// File: MarketScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.market
 
 import androidx.compose.foundation.background

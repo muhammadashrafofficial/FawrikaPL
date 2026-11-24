@@ -1,3 +1,7 @@
+// ==========================================
+// File: MainUiState.kt
+// ==========================================
+
 package com.example.fawrikapl.main_activity
 
 import com.example.fawrikapl.core.model.FixtureDto

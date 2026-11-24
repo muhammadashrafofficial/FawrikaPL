@@ -1,3 +1,7 @@
+// ==========================================
+// File: FplDimens.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 import androidx.compose.foundation.layout.WindowInsets

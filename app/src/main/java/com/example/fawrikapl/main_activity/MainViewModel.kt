@@ -1,3 +1,7 @@
+// ==========================================
+// File: MainViewModel.kt
+// ==========================================
+
 package com.example.fawrikapl.main_activity
 
 import android.app.Application
@@ -5,7 +9,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fawrikapl.core.data.BootstrapRepository
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.data.UserPrefs
@@ -34,7 +37,7 @@ import java.io.IOException
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository: BootstrapRepository = FplRepository(app)
+    private val repository: com.example.fawrikapl.core.data.BootstrapRepository = FplRepository(app)
     private val userPrefs = UserPrefs(app)
 
     private val _state = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))

@@ -1,3 +1,7 @@
+// ==========================================
+// File: MainActivity.kt
+// ==========================================
+
 package com.example.fawrikapl
 
 import android.app.Activity

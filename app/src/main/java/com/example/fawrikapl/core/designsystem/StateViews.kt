@@ -1,3 +1,7 @@
+// ==========================================
+// File: StateViews.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 
@@ -139,3 +143,4 @@ fun EmptyState(
         }
     }
 }
+

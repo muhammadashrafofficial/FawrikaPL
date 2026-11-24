@@ -250,7 +250,6 @@ fun ManagerAccountScreen(
                                     focusManager.clearFocus()
                                     if (managerIdInput.isNotBlank()) {
                                         onLoadManager(managerIdInput)
-                                        isEditingCode = false
                                     }
                                 }
                             ),
@@ -276,7 +275,6 @@ fun ManagerAccountScreen(
                                     focusManager.clearFocus()
                                     if (managerIdInput.isNotBlank()) {
                                         onLoadManager(managerIdInput)
-                                        isEditingCode = false
                                     }
                                 },
                                 enabled = managerIdInput.isNotBlank(),

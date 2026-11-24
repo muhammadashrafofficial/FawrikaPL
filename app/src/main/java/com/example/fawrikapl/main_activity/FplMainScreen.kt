@@ -1,3 +1,7 @@
+// ==========================================
+// File: FplMainScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.main_activity
 
 import android.Manifest
@@ -47,6 +51,8 @@ import com.example.fawrikapl.core.designsystem.FplTopAppBar
 import com.example.fawrikapl.core.designsystem.NavTab
 import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
 import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
@@ -84,6 +90,19 @@ fun FplMainScreen(
     var selectedPlayerId by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedPlayerBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedExternalManagerId by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    // Keep the resolved next deadline above the tab switch. Home is disposed off-tab.
+    var upcomingDeadlineGwId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var upcomingDeadlineIso by rememberSaveable { mutableStateOf<String?>(null) }
+    val savedDeadlineGwId = upcomingDeadlineGwId
+    val savedDeadlineIso = upcomingDeadlineIso
+    val nextCountdownGw = if (
+        savedDeadlineGwId != null && savedDeadlineIso != null &&
+        savedDeadlineGwId >= (main.currentGw?.id ?: 1) &&
+        FplNotificationHelper.parseIsoDeadlineMillis(savedDeadlineIso) > System.currentTimeMillis()
+    ) {
+        GameweekDto(id = savedDeadlineGwId, deadlineTime = savedDeadlineIso)
+    } else null
 
     val selectedPlayer = selectedPlayerId?.let { playersById[it] }
 
@@ -224,6 +243,11 @@ fun FplMainScreen(
                                 teamsMap = main.teamsMap,
                                 teamStatuses = main.teamStatuses,
                                 currentGw = main.currentGw,
+                                nextGw = nextCountdownGw,
+                                onUpcomingDeadlineResolved = { id, iso ->
+                                    upcomingDeadlineGwId = id
+                                    upcomingDeadlineIso = iso
+                                },
                                 managerInfo = main.managerInfo,
                                 managerPicks = main.managerPicks,
                                 activeMode = activeMode,

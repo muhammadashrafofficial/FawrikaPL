@@ -1,3 +1,7 @@
+// ==========================================
+// File: FdrPalette.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 import android.content.Context
@@ -59,3 +63,4 @@ object FdrPalette {
         FdrPaletteMode.COLOR_BLIND -> if (difficulty in 2..4) Color.Black else Color.White
     }
 }
+

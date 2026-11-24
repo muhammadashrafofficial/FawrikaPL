@@ -1,8 +1,13 @@
+// ==========================================
+// File: UserPrefs.kt
+// ==========================================
+
 package com.example.fawrikapl.core.data
 
 import android.content.Context
 import androidx.core.content.edit
 import com.example.fawrikapl.core.model.PlayerBoardDto
+import com.example.fawrikapl.core.model.validManagerId
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -17,17 +22,22 @@ class UserPrefs(context: Context) {
 
     var savedManagerId: Int?
         get() {
-            val current = readManagerId(prefs.all[KEY_MANAGER_ID])
-            if (current != null) {
+            val current = when (val stored = prefs.all[KEY_MANAGER_ID]) {
+                is Int -> stored
+                is Long -> stored.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: -1
+                is String -> stored.toIntOrNull() ?: -1
+                else -> -1
+            }
+            if (current > 0) {
                 if (prefs.all[KEY_MANAGER_ID] !is Int) prefs.edit { putInt(KEY_MANAGER_ID, current) }
                 return current
             }
 
             val legacyId = migrateLegacyManagerId()
-            if (legacyId != null) {
+            if (legacyId > 0) {
                 prefs.edit { putInt(KEY_MANAGER_ID, legacyId) }
             }
-            return legacyId
+            return validManagerId(legacyId)
         }
         set(value) {
             clearLegacyManagerIds()
@@ -88,27 +98,27 @@ class UserPrefs(context: Context) {
     /**
      * فحص المفاتيح والملفات القديمة لمرة واحدة فقط وترحيلها للمفتاح الموحد وحذف القديم.
      */
-    private fun readManagerId(value: Any?): Int? = when (value) {
-        is Int -> value.takeIf { it > 0 }
-        is Long -> value.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
-        is String -> value.trim().toIntOrNull()?.takeIf { it > 0 }
-        else -> null
-    }
-
-    private fun migrateLegacyManagerId(): Int? {
+    private fun migrateLegacyManagerId(): Int {
         val legacyKeys = listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id")
         val legacyPrefsNames = listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")
 
         for (fileName in legacyPrefsNames) {
             val targetPrefs = if (fileName == PREFS_NAME) prefs
             else appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+
             for (key in legacyKeys) {
-                val id = readManagerId(targetPrefs.all[key]) ?: continue
-                targetPrefs.edit { remove(key) }
-                return id
+                val idInt = runCatching { targetPrefs.getInt(key, -1) }.getOrDefault(-1)
+                val idStr = if (idInt <= 0) {
+                    runCatching { targetPrefs.getString(key, null)?.toIntOrNull() ?: -1 }.getOrDefault(-1)
+                } else idInt
+
+                if (idStr > 0) {
+                    targetPrefs.edit { remove(key) }
+                    return idStr
+                }
             }
         }
-        return null
+        return -1
     }
 
     private fun readIntSet(key: String): Set<Int> =

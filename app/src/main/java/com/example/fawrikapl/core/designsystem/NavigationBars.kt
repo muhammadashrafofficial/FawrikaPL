@@ -1,3 +1,7 @@
+// ==========================================
+// File: NavigationBars.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 import androidx.compose.foundation.Image

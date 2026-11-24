@@ -1,3 +1,7 @@
+// ==========================================
+// File: FawrikaApp.kt
+// ==========================================
+
 package com.example.fawrikapl
 
 import com.example.fawrikapl.core.notification.FplNotificationHelper

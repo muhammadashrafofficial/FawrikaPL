@@ -1,3 +1,4 @@
+
 package com.example.fawrikapl.features.home
 
 import androidx.activity.compose.BackHandler
@@ -110,7 +111,9 @@ import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
@@ -130,6 +133,7 @@ fun HomeScreen(
     onShowSquadsPageChange: (Boolean) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit,
     onHighestManagerClick: (Int) -> Unit = {},
+    onUpcomingDeadlineResolved: (Int, String) -> Unit = { _, _ -> },
 ) {
 
     val context = LocalContext.current
@@ -303,10 +307,11 @@ fun HomeScreen(
         DeadlineCountdownBanner(
             gwId = upcomingGwId,
             deadlineIso = upcomingDeadlineIso,
+            onDeadlineResolved = onUpcomingDeadlineResolved,
             onDeadlineReached = { reachedGwId ->
-                if (reachedGwId == activeMatchCenterGw + 1) {
-                    activeMatchCenterGw = reachedGwId
-                }
+                // The parent must refresh bootstrap and picks together before advancing the round.
+                // Countdown completion alone does not make the next round's picks available.
+                if (reachedGwId == baseGwId) activeMatchCenterGw = baseGwId
             }
         )
 
@@ -337,10 +342,7 @@ fun HomeScreen(
                 if (managerInfo == null || managerPicks.isEmpty() || livePointsByPlayerId.isEmpty()) {
                     null
                 } else {
-                    managerPicks.sumOf { pick ->
-                        val pts = livePointsByPlayerId[pick.playerId] ?: 0
-                        pts * pick.multiplier
-                    }.coerceAtLeast(0)
+                    com.example.fawrikapl.core.model.calculateSquadPoints(managerPicks, livePointsByPlayerId)
                 }
             }
 
@@ -349,7 +351,8 @@ fun HomeScreen(
             gw = currentGw,
             manager = managerInfo,
             liveEventPoints = liveCalculatedGwPoints,
-            onYourPointsClick = { onShowSquadsPageChange(true) }
+            onYourPointsClick = { onShowSquadsPageChange(true) },
+            onHighestClick = onHighestManagerClick
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -661,7 +664,8 @@ fun SquadsScreen(
 fun DeadlineCountdownBanner(
     gwId: Int,
     deadlineIso: String,
-    onDeadlineReached: (Int) -> Unit = {}
+    onDeadlineReached: (Int) -> Unit = {},
+    onDeadlineResolved: (Int, String) -> Unit = { _, _ -> }
 ) {
 
     val strings = LocalAppStrings.current
@@ -676,6 +680,7 @@ fun DeadlineCountdownBanner(
             fetchNextUpcomingDeadline()?.let { (nextId, nextIso) ->
                 resolvedGwId = nextId
                 resolvedIso = nextIso
+                onDeadlineResolved(nextId, nextIso)
             }
         }
     }
@@ -804,7 +809,6 @@ private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? {
     return try {
         val bootstrap = RetrofitClient.api.getBootstrap()
         val now = System.currentTimeMillis()
-
         val nextEvent = bootstrap.events.firstOrNull { ev ->
             val deadlineMillis = FplNotificationHelper.parseIsoDeadlineMillis(ev.deadlineTime.orEmpty())
             deadlineMillis > now
@@ -847,6 +851,8 @@ fun CaptainRadarCard(
             upcomingFixtures = nextFixtures.ifEmpty {
                 FixturesRepository.getGameweek(currentGwId, force = false)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
         }
     }
@@ -1476,10 +1482,10 @@ fun LiveMatchCenterCard(
     val hasLiveMatch = remember(fixtures) {
         fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
     }
-    LaunchedEffect(hasLiveMatch, selectedGwId) {
-        if (hasLiveMatch) {
-            while (true) {
-                delay(60_000L)
+    LaunchedEffect(selectedGwId) {
+        while (true) {
+            delay(if (fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }) 60_000L else 120_000L)
+            if (fixtures.isEmpty() || fixtures.any { !it.finished }) {
                 loadFixtures(selectedGwId, showSpinner = false, force = true)
             }
         }
@@ -2315,348 +2321,60 @@ private fun MatchDetailBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                FdrDifficultyPill(
-                                    teamShort = homeTeam?.shortName ?: "HOME",
+                                FdrBadgePill(
+                                    label = "${homeTeam?.shortName ?: "Home"} FDR",
                                     difficulty = fixture.teamHDifficulty
                                 )
-                                FdrDifficultyPill(
-                                    teamShort = awayTeam?.shortName ?: "AWAY",
+                                Text("VS", color = FplText.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                FdrBadgePill(
+                                    label = "${awayTeam?.shortName ?: "Away"} FDR",
                                     difficulty = fixture.teamADifficulty
                                 )
                             }
-                            Text(
-                                text = "Live Goals, Assists & BPS leaderboard will unlock automatically at kickoff.",
-                                color = FplText.copy(alpha = 0.6f),
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 } else {
-                    val statsList = fixture.stats.orEmpty()
-                    val eventSections = remember(statsList) {
-                        listOf(
-                            MatchEventCategory(
-                                identifier = "goals_scored",
-                                badge = "⚽",
-                                title = "Goals",
-                                accentColor = FplGreen
-                            ),
-                            MatchEventCategory(
-                                identifier = "assists",
-                                badge = "👟",
-                                title = "Assists",
-                                accentColor = FplCyan
-                            ),
-                            MatchEventCategory(
-                                identifier = "penalties_saved",
-                                badge = "🧤",
-                                title = "Penalties Saved",
-                                accentColor = FplGreen
-                            ),
-                            MatchEventCategory(
-                                identifier = "penalties_missed",
-                                badge = "❌",
-                                title = "Penalties Missed",
-                                accentColor = FplPink
-                            ),
-                            MatchEventCategory(
-                                identifier = "own_goals",
-                                badge = "🥅",
-                                title = "Own Goals",
-                                accentColor = FplPink
-                            ),
-                            MatchEventCategory(
-                                identifier = "red_cards",
-                                badge = "🟥",
-                                title = "Red Cards",
-                                accentColor = FplPink
-                            ),
-                            MatchEventCategory(
-                                identifier = "yellow_cards",
-                                badge = "🟨",
-                                title = "Yellow Cards",
-                                accentColor = Color(0xFFFFD600)
-                            )
-                        ).mapNotNull { category ->
-                            val group = statsList.find { it.identifier == category.identifier }
-                            if (group != null && (!group.home.isNullOrEmpty() || !group.away.isNullOrEmpty())) {
-                                category to group
-                            } else null
-                        }
-                    }
-
-                    if (eventSections.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(FplSurface)
-                                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = homeTeam?.shortName ?: "HOME",
-                                    color = FplCyan,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(FplGreen)
-                                    )
-                                    Text(
-                                        text = "MATCH EVENTS",
-                                        color = FplText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                }
-
-                                Text(
-                                    text = awayTeam?.shortName ?: "AWAY",
-                                    color = FplPink,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-
-                            HorizontalDivider(color = FplText.copy(alpha = 0.07f))
-
-                            eventSections.forEachIndexed { index, (category, group) ->
-                                RedesignedFixtureEventRow(
-                                    category = category,
-                                    homeEntries = group.home.orEmpty(),
-                                    awayEntries = group.away.orEmpty(),
-                                    playersById = playersById,
-                                    myTeamPlayerIds = myTeamPlayerIds,
-                                    onPlayerClick = onPlayerClick
-                                )
-
-                                if (index < eventSections.lastIndex) {
-                                    HorizontalDivider(color = FplText.copy(alpha = 0.05f))
-                                }
-                            }
-                        }
-                    }
-
-                    val bpsGroup = statsList.find { it.identifier == "bps" }
-                    val homeBpsIds = remember(bpsGroup) {
-                        bpsGroup?.home.orEmpty().map { it.element }.toSet()
-                    }
-                    val allBpsEntries = remember(bpsGroup) {
-                        val combined = (bpsGroup?.home.orEmpty() + bpsGroup?.away.orEmpty())
-                            .sortedByDescending { it.value }
-                        computeProjectedBonusList(combined).take(8)
-                    }
-
-                    if (allBpsEntries.isNotEmpty()) {
-                        val maxBps = (allBpsEntries.firstOrNull()?.second ?: 1).coerceAtLeast(1)
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(FplSurface)
-                                .border(
-                                    1.dp,
-                                    FplText.copy(alpha = 0.08f),
-                                    RoundedCornerShape(20.dp)
-                                )
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "⭐ Live BPS & Bonus",
-                                    color = FplCyan,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Tap player for stats",
-                                    color = FplText.copy(alpha = 0.45f),
-                                    fontSize = 10.sp
-                                )
-                            }
-
-                            allBpsEntries.forEachIndexed { index, (playerId, bpsValue, projectedBonus) ->
-                                val player = playersById[playerId]
-                                val isMyPlayer = playerId in myTeamPlayerIds
-                                val clubShort = if (playerId in homeBpsIds) {
-                                    homeTeam?.shortName ?: "H"
-                                } else {
-                                    awayTeam?.shortName ?: "A"
-                                }
-
-                                val bonusColor = when (projectedBonus) {
-                                    3 -> FplGreen
-                                    2 -> FplCyan
-                                    1 -> FplOrange
-                                    else -> FplText.copy(alpha = 0.4f)
-                                }
-
-                                val progressFraction =
-                                    (bpsValue.toFloat() / maxBps.toFloat()).coerceIn(0.08f, 1f)
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (isMyPlayer) FplGreen.copy(alpha = 0.14f)
-                                            else FplDarkBg.copy(alpha = 0.85f)
-                                        )
-                                        .border(
-                                            width = if (isMyPlayer) 1.dp else 0.dp,
-                                            color = if (isMyPlayer) FplGreen.copy(alpha = 0.45f) else Color.Transparent,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable(enabled = player != null) {
-                                            player?.let { onPlayerClick(it) }
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = "#${index + 1}",
-                                                color = if (projectedBonus > 0) bonusColor else FplText.copy(
-                                                    alpha = 0.45f
-                                                ),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                modifier = Modifier.width(24.dp)
-                                            )
-                                            Text(
-                                                text = player?.name ?: "Player #$playerId",
-                                                color = if (isMyPlayer) FplGreen else FplText,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(FplText.copy(alpha = 0.08f))
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
-                                                Text(
-                                                    text = clubShort,
-                                                    color = FplText.copy(alpha = 0.7f),
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                            if (isMyPlayer) {
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Text(
-                                                    text = "★ YOURS",
-                                                    color = FplGreen,
-                                                    fontSize = 8.sp,
-                                                    fontWeight = FontWeight.ExtraBold
-                                                )
-                                            }
-                                        }
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "$bpsValue BPS",
-                                                color = FplText.copy(alpha = 0.85f),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold
-                                            )
-
-                                            if (projectedBonus > 0) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(bonusColor.copy(alpha = 0.22f))
-                                                        .border(
-                                                            0.8.dp,
-                                                            bonusColor,
-                                                            RoundedCornerShape(6.dp)
-                                                        )
-                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "+$projectedBonus",
-                                                        color = bonusColor,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.ExtraBold
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(3.5.dp)
-                                            .clip(CircleShape)
-                                            .background(FplText.copy(alpha = 0.08f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(progressFraction)
-                                                .height(3.5.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (projectedBonus > 0) bonusColor else FplCyan.copy(
-                                                        alpha = 0.5f
-                                                    )
-                                                )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    // أحداث المباراة (الأهداف، الأسيست، الكروت، البونص)
+                    MatchStatsAndEventsSection(
+                        fixture = fixture,
+                        homeTeam = homeTeam,
+                        awayTeam = awayTeam,
+                        playersById = playersById,
+                        myTeamPlayerIds = myTeamPlayerIds,
+                        onPlayerClick = onPlayerClick
+                    )
                 }
             } else {
-                // ================= TAB 2: LINE-UP (التشكيلة على الملعب) =================
-                MatchLineupTabContent(
+                // ================= TAB 2: LINE-UP (التشكيلات الرسمية) =================
+                MatchOfficialLineupsSection(
                     fixture = fixture,
                     homeTeam = homeTeam,
                     awayTeam = awayTeam,
                     playersById = playersById,
                     myTeamPlayerIds = myTeamPlayerIds,
                     showHomeLineup = showHomeLineup,
-                    onToggleTeam = { showHomeLineup = it },
+                    onToggleTeamLineup = { showHome -> showHomeLineup = showHome },
                     onPlayerClick = onPlayerClick
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FdrBadgePill(label: String, difficulty: Int) {
+    val bg = FdrPalette.bg(difficulty)
+    val txt = FdrPalette.text(difficulty)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = FplText.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(text = "FDR $difficulty", color = txt, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -2670,22 +2388,18 @@ private fun MatchSheetPillTab(
 ) {
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(42.dp)
             .clip(CircleShape)
             .background(
                 if (isSelected) {
-                    Brush.horizontalGradient(
-                        colors = listOf(FplPurple, FplPurple.copy(alpha = 0.75f))
-                    )
+                    Brush.horizontalGradient(listOf(FplPurple, FplPurple.copy(alpha = 0.8f)))
                 } else {
-                    Brush.horizontalGradient(
-                        colors = listOf(FplSurface, FplSurface)
-                    )
+                    Brush.horizontalGradient(listOf(FplSurface, FplSurface))
                 }
             )
             .border(
                 width = 1.dp,
-                color = if (isSelected) FplGreen.copy(alpha = 0.75f) else FplText.copy(alpha = 0.08f),
+                color = if (isSelected) FplGreen.copy(alpha = 0.8f) else FplText.copy(alpha = 0.1f),
                 shape = CircleShape
             )
             .clickable { onClick() },
@@ -2700,495 +2414,305 @@ private fun MatchSheetPillTab(
     }
 }
 
-private data class TeamMatchLineup(
-    val formation: String,
-    val isProbable: Boolean,
-    val gk: List<PlayerDto>,
-    val def: List<PlayerDto>,
-    val mid: List<PlayerDto>,
-    val fwd: List<PlayerDto>,
-    val subs: List<PlayerDto>
-)
-
 @Composable
-private fun MatchLineupTabContent(
+private fun MatchStatsAndEventsSection(
     fixture: FixtureDto,
     homeTeam: TeamDto?,
     awayTeam: TeamDto?,
     playersById: Map<Int, PlayerDto>,
     myTeamPlayerIds: Set<Int>,
-    showHomeLineup: Boolean,
-    onToggleTeam: (Boolean) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    val activeTeam = if (showHomeLineup) homeTeam else awayTeam
-    val isMatchStarted = fixture.started == true || fixture.finished || fixture.finishedProvisional
+    val isFinished = fixture.finished &&
+            fixture.stats?.any { it.identifier == "bonus" &&
+                    (!it.home.isNullOrEmpty() || !it.away.isNullOrEmpty()) } == true
 
-    // استخراج أحداث المباراة لعرض أيقونة هدف أو أسيست فوق اللاعب في الملعب
-    val goalScorerIds = remember(fixture) {
-        val g = fixture.stats.orEmpty().find { it.identifier == "goals_scored" }
-        (g?.home.orEmpty() + g?.away.orEmpty()).map { it.element }.toSet()
-    }
-    val assisterIds = remember(fixture) {
-        val a = fixture.stats.orEmpty().find { it.identifier == "assists" }
-        (a?.home.orEmpty() + a?.away.orEmpty()).map { it.element }.toSet()
-    }
-
-    var eventMinutesMap: Map<Int, Int> by remember(fixture.event) { mutableStateOf(emptyMap()) }
-    LaunchedEffect(fixture.event, isMatchStarted) {
-        val gw = fixture.event
-        if (isMatchStarted && gw != null) {
-            eventMinutesMap =
-                com.example.fawrikapl.core.network.FplNativeNetwork.fetchEventPlayerMinutes(gw)
-        }
-    }
-
-    val allPlayersList = remember(playersById) { playersById.values.toList() }
-    var officialResult by remember(fixture.id) {
-        mutableStateOf<com.example.fawrikapl.core.data.OfficialMatchLineupResult?>(null)
-    }
-
-    LaunchedEffect(fixture.id) {
-        officialResult = com.example.fawrikapl.core.data.OfficialLineupRepository.getOfficialLineup(
-            fixture = fixture,
-            homeTeam = homeTeam,
-            awayTeam = awayTeam,
-            allPlayers = allPlayersList
-        )
-    }
-
-    val lineup = remember(
-        fixture,
-        activeTeam,
-        playersById,
-        showHomeLineup,
-        eventMinutesMap,
-        officialResult
-    ) {
-        val official = officialResult
-        if (official != null && official.isOfficial) {
-            val starters = if (showHomeLineup) official.homeStarters else official.awayStarters
-            val subs = if (showHomeLineup) official.homeSubs else official.awaySubs
-            val apiFormation =
-                if (showHomeLineup) official.homeFormation else official.awayFormation
-
-            val gk = starters.filter { it.position == 1 }.take(1)
-            val outfield = starters.filter { it.position in 2..4 }
-            val defs = outfield.filter { it.position == 2 }
-            val mids = outfield.filter { it.position == 3 }
-            val fwds = outfield.filter { it.position == 4 }
-
-            val formationText = apiFormation ?: "${defs.size}-${mids.size}-${fwds.size}"
-            TeamMatchLineup(
-                formation = formationText,
-                isProbable = false,
-                gk = gk,
-                def = defs,
-                mid = mids,
-                fwd = fwds,
-                subs = subs
-            )
-        } else {
-            val bpsGroup = fixture.stats.orEmpty().find { it.identifier == "bps" }
-            val activeBpsEntries =
-                if (showHomeLineup) bpsGroup?.home.orEmpty() else bpsGroup?.away.orEmpty()
-
-            val activePlayers: List<PlayerDto> =
-                if (isMatchStarted && activeBpsEntries.isNotEmpty()) {
-                    activeBpsEntries.mapNotNull { playersById[it.element] }
-                } else {
-                    val code = activeTeam?.code
-                    if (code != null) {
-                        playersById.values.filter { it.teamCode == code }
-                    } else {
-                        emptyList()
-                    }
-                }
-
-            buildTeamMatchLineup(
-                teamPlayers = activePlayers,
-                isProbable = !isMatchStarted || activeBpsEntries.isEmpty(),
-                matchMinutesByPlayerId = eventMinutesMap
-            )
-        }
-    }
+    val bpsGroup = fixture.stats?.find { it.identifier == "bps" }
+    val bonusGroup = fixture.stats?.find { it.identifier == "bonus" }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // مبدّل الفريقين (Home vs Away)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(FplSurface)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(true to homeTeam, false to awayTeam).forEach { (isHome, team) ->
-                val active = showHomeLineup == isHome
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) FplDarkBg else Color.Transparent)
-                        .border(
-                            width = if (active) 1.dp else 0.dp,
-                            color = if (active) FplCyan.copy(alpha = 0.5f) else Color.Transparent,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .clickable { onToggleTeam(isHome) }
-                        .padding(vertical = 7.dp, horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TeamBadgeIcon(
-                        teamCode = team?.code,
-                        teamShort = team?.shortName ?: if (isHome) "H" else "A",
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = team?.shortName ?: if (isHome) "Home" else "Away",
-                        color = if (active) FplCyan else FplText.copy(alpha = 0.65f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
+        val statsList = fixture.stats.orEmpty()
+        val eventSections = remember(statsList) {
+            listOf(
+                MatchEventCategory(
+                    identifier = "goals_scored",
+                    badge = "⚽",
+                    title = "Goals",
+                    accentColor = FplGreen
+                ),
+                MatchEventCategory(
+                    identifier = "assists",
+                    badge = "👟",
+                    title = "Assists",
+                    accentColor = FplCyan
+                ),
+                MatchEventCategory(
+                    identifier = "penalties_saved",
+                    badge = "🧤",
+                    title = "Penalties Saved",
+                    accentColor = FplGreen
+                ),
+                MatchEventCategory(
+                    identifier = "penalties_missed",
+                    badge = "❌",
+                    title = "Penalties Missed",
+                    accentColor = FplPink
+                ),
+                MatchEventCategory(
+                    identifier = "own_goals",
+                    badge = "🥅",
+                    title = "Own Goals",
+                    accentColor = FplPink
+                ),
+                MatchEventCategory(
+                    identifier = "red_cards",
+                    badge = "🟥",
+                    title = "Red Cards",
+                    accentColor = FplPink
+                ),
+                MatchEventCategory(
+                    identifier = "yellow_cards",
+                    badge = "🟨",
+                    title = "Yellow Cards",
+                    accentColor = Color(0xFFFFD600)
+                )
+            ).mapNotNull { category ->
+                val group = statsList.find { it.identifier == category.identifier }
+                if (group != null && (!group.home.isNullOrEmpty() || !group.away.isNullOrEmpty())) {
+                    category to group
+                } else null
             }
         }
 
-        // بطاقة الملعب التكتيكية (مطابقة لتصميم الملعب في الصورة)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            FplSurface,
-                            FplPurple.copy(alpha = 0.45f),
-                            FplSurface
-                        )
-                    )
-                )
-                .border(1.dp, FplText.copy(alpha = 0.1f), RoundedCornerShape(24.dp))
-        ) {
-            // خطوط الملعب المرسومة بالخلفية
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                val lineColor = FplText.copy(alpha = 0.11f)
-                val stroke = Stroke(width = 1.3.dp.toPx())
-
-                // خط المنتصف ودائرة المنتصف
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, h * 0.5f),
-                    end = Offset(w, h * 0.5f),
-                    strokeWidth = 1.3.dp.toPx()
-                )
-                drawCircle(
-                    color = lineColor,
-                    radius = w * 0.16f,
-                    center = Offset(w * 0.5f, h * 0.5f),
-                    style = stroke
-                )
-
-                // منطقة الجزاء العلوية (عند حارس المرمى)
-                val boxW = w * 0.46f
-                val boxH = h * 0.13f
-                drawRect(
-                    color = lineColor,
-                    topLeft = Offset((w - boxW) / 2f, 0f),
-                    size = Size(boxW, boxH),
-                    style = stroke
-                )
-
-                // منطقة الجزاء السفلية (عند المهاجمين)
-                drawRect(
-                    color = lineColor,
-                    topLeft = Offset((w - boxW) / 2f, h - boxH),
-                    size = Size(boxW, boxH),
-                    style = stroke
-                )
-            }
-
+        if (eventSections.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(FplSurface)
+                    .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // سطر الخطة واسم الفريق في أعلى الملعب (مثل 4-2-2 و Chelsea في الصورة)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = lineup.formation,
-                            color = FplText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
+                    Text(
+                        text = homeTeam?.shortName ?: "HOME",
+                        color = FplCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(FplGreen)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (lineup.isProbable) "PROBABLE" else "OFFICIAL",
-                            color = if (lineup.isProbable) FplCyan else FplGreen,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            text = "MATCH EVENTS",
+                            color = FplText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp
                         )
                     }
 
                     Text(
-                        text = activeTeam?.name ?: activeTeam?.shortName ?: "",
-                        color = FplText.copy(alpha = 0.9f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        text = awayTeam?.shortName ?: "AWAY",
+                        color = FplPink,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
 
-                // صفوف التشكيلة الـ 4 على الملعب (حارس -> دفاع -> وسط -> هجوم)
-                val rows = listOf(lineup.gk, lineup.def, lineup.mid, lineup.fwd)
-                rows.forEach { rowPlayers ->
-                    if (rowPlayers.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
+                HorizontalDivider(color = FplText.copy(alpha = 0.07f))
+
+                eventSections.forEachIndexed { index, (category, group) ->
+                    RedesignedFixtureEventRow(
+                        category = category,
+                        homeEntries = group.home.orEmpty(),
+                        awayEntries = group.away.orEmpty(),
+                        playersById = playersById,
+                        myTeamPlayerIds = myTeamPlayerIds,
+                        onPlayerClick = onPlayerClick
+                    )
+
+                    if (index < eventSections.lastIndex) {
+                        HorizontalDivider(color = FplText.copy(alpha = 0.05f))
+                    }
+                }
+            }
+        }
+
+
+
+        // 2. قسم الـ BPS والبونص المباشر / النهائي
+        val bpsHome = bpsGroup?.home.orEmpty().sortedByDescending { it.value }.take(5)
+        val bpsAway = bpsGroup?.away.orEmpty().sortedByDescending { it.value }.take(5)
+
+        val combinedBps = (bpsHome + bpsAway)
+            .sortedByDescending { it.value }
+            .take(6)
+
+        if (combinedBps.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = FplSurface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isFinished) "⭐ Final Bonus Points (BPS)" else "⭐ Live BPS & Projected Bonus",
+                            color = FplGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FplDarkBg)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
-                            rowPlayers.forEach { player ->
-                                PitchLineupPlayerNode(
-                                    player = player,
-                                    teamShort = activeTeam?.shortName ?: "PL",
-                                    isMyPlayer = player.id in myTeamPlayerIds,
-                                    hasGoal = player.id in goalScorerIds,
-                                    hasAssist = player.id in assisterIds,
-                                    onClick = { onPlayerClick(player) }
+                            Text(
+                                text = if (isFinished) "CONFIRMED" else "PROJECTION",
+                                color = if (isFinished) FplGreen else Color(0xFFFFB703),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = FplText.copy(alpha = 0.08f))
+
+                    // حساب البونص المتوقع (3, 2, 1) بناءً على ترتيب الـ BPS
+                    val projectedBonusMap = if (isFinished) {
+                        (bonusGroup?.home.orEmpty() + bonusGroup?.away.orEmpty())
+                            .associate { it.element to it.value }
+                    } else computeProjectedBonusMap(bpsHome + bpsAway)
+
+                    combinedBps.forEachIndexed { rankIndex, entry ->
+                        val player = playersById[entry.element]
+                        val isHomePlayer = bpsHome.any { it.element == entry.element }
+                        val team = if (isHomePlayer) homeTeam else awayTeam
+                        val bonusPts = projectedBonusMap[entry.element] ?: 0
+                        val isMine = entry.element in myTeamPlayerIds
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isMine) FplGreen.copy(alpha = 0.15f) else FplDarkBg.copy(alpha = 0.6f))
+                                .clickable(enabled = player != null) { player?.let { onPlayerClick(it) } }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (bonusPts > 0) FplGreen else FplSurface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${rankIndex + 1}",
+                                        color = if (bonusPts > 0) FplPurple else FplText,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                TeamKitIcon(
+                                    teamCode = team?.code,
+                                    teamShort = team?.shortName ?: "PL",
+                                    isGoalkeeper = player?.position == 1,
+                                    modifier = Modifier.size(30.dp)
                                 )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = player?.name ?: "Player #${entry.element}",
+                                            color = if (isMine) FplGreen else FplText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (isMine) {
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "★ YOURS",
+                                                color = FplGreen,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${team?.shortName ?: ""} • ${player?.positionName ?: ""}",
+                                        color = FplText.copy(alpha = 0.55f),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${entry.value} bps",
+                                    color = FplText.copy(alpha = 0.7f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                if (bonusPts > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(FplGreen)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "+$bonusPts PTS",
+                                            color = FplPurple,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-
-        // دكة البدلاء (اللاعبون المشاركون كبدلاء أو الاحتياط المتوقع)
-        if (lineup.subs.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(FplSurface)
-                    .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = if (lineup.isProbable) "Bench Candidates" else "Substitutes Used",
-                    color = FplCyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    lineup.subs.forEach { sub ->
-                        PitchLineupPlayerNode(
-                            player = sub,
-                            teamShort = activeTeam?.shortName ?: "PL",
-                            isMyPlayer = sub.id in myTeamPlayerIds,
-                            hasGoal = sub.id in goalScorerIds,
-                            hasAssist = sub.id in assisterIds,
-                            onClick = { onPlayerClick(sub) }
-                        )
-                    }
-                }
-            }
-        }
     }
 }
-
-@Composable
-private fun PitchLineupPlayerNode(
-    player: PlayerDto,
-    teamShort: String,
-    isMyPlayer: Boolean,
-    hasGoal: Boolean,
-    hasAssist: Boolean,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(66.dp)
-            .clickable { onClick() }
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            // الدائرة الخارجية للاعب (مطابقة للأفاتار الدائري في الصورة)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(FplDarkBg)
-                    .border(
-                        width = if (isMyPlayer) 2.dp else 1.2.dp,
-                        color = if (isMyPlayer) FplGreen else FplText.copy(alpha = 0.25f),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                TeamKitIcon(
-                    teamCode = player.teamCode.takeIf { it > 0 },
-                    teamShort = teamShort,
-                    isGoalkeeper = player.position == 1,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-
-            // شارة صغيرة عند تسجيل هدف أو صناعة أسيست
-            if (hasGoal || hasAssist) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .clip(CircleShape)
-                        .background(FplDarkBg)
-                        .padding(horizontal = 3.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = if (hasGoal) "⚽" else "👟",
-                        fontSize = 9.sp
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // كبسولة اسم اللاعب أسفل الدائرة (مطابقة لكبسولة الاسم الداكنة في الصورة)
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(
-                    if (isMyPlayer) FplGreen.copy(alpha = 0.22f)
-                    else FplDarkBg.copy(alpha = 0.9f)
-                )
-                .border(
-                    width = if (isMyPlayer) 0.8.dp else 0.dp,
-                    color = if (isMyPlayer) FplGreen else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = player.name,
-                color = if (isMyPlayer) FplGreen else FplText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-private fun buildTeamMatchLineup(
-    teamPlayers: List<PlayerDto>,
-    isProbable: Boolean,
-    matchMinutesByPlayerId: Map<Int, Int> = emptyMap()
-): TeamMatchLineup {
-    if (teamPlayers.isEmpty()) {
-        return TeamMatchLineup(
-            "4-3-3",
-            isProbable,
-            emptyList(),
-            emptyList(),
-            emptyList(),
-            emptyList(),
-            emptyList()
-        )
-    }
-
-    // أثناء/بعد المباراة: نرتب بالدقائق الفعلية في الماتش أولاً ثم النقاط
-    // قبل المباراة (Probable): نرتب بالدقائق الإجمالية في الموسم ثم الفورم
-    val rankedPlayers = if (!isProbable && matchMinutesByPlayerId.isNotEmpty()) {
-        teamPlayers.sortedWith(
-            compareByDescending<PlayerDto> { matchMinutesByPlayerId[it.id] ?: 0 }
-                .thenByDescending { it.totalPoints }
-        )
-    } else {
-        teamPlayers.sortedWith(
-            compareByDescending<PlayerDto> { it.minutes }
-                .thenByDescending { it.totalPoints }
-        )
-    }
-
-    // 1. اختيار الحارس الأساسي (الأكثر دقائق)
-    val startingGk = rankedPlayers.filter { it.position == 1 }.take(1)
-
-    // 2. اختيار أعلى 10 لاعبي ميدان مشاركة في الدقائق الفعلية (يكشف الخطة الحقيقية تلقائياً: 3-4-3, 4-5-1, 4-4-2, إلخ)
-    val outfieldRanked = rankedPlayers.filter { it.position in 2..4 }
-    val startingOutfield = outfieldRanked.take(10)
-
-    val selectedDefs = startingOutfield.filter { it.position == 2 }
-    val selectedMids = startingOutfield.filter { it.position == 3 }
-    val selectedFwds = startingOutfield.filter { it.position == 4 }
-
-    val pickedIds = (startingGk + startingOutfield).map { it.id }.toSet()
-    val subs = rankedPlayers.filter { it.id !in pickedIds }.take(5)
-
-    val formation = if (startingOutfield.size == 10) {
-        "${selectedDefs.size}-${selectedMids.size}-${selectedFwds.size}"
-    } else {
-        "4-3-3"
-    }
-
-    return TeamMatchLineup(
-        formation = formation,
-        isProbable = isProbable,
-        gk = startingGk,
-        def = selectedDefs,
-        mid = selectedMids,
-        fwd = selectedFwds,
-        subs = subs
-    )
-}
-
-
-@Composable
-private fun FdrDifficultyPill(teamShort: String, difficulty: Int) {
-
-    val bgColor = FdrPalette.bg(difficulty)
-    val textColor = FdrPalette.text(difficulty)
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bgColor)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = teamShort,
-            color = textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = "FDR $difficulty",
-            color = textColor.copy(alpha = 0.85f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
 
 private data class MatchEventCategory(
     val identifier: String,
@@ -3385,36 +2909,431 @@ private fun EventMultiplierBadge(
     }
 }
 
-private fun computeProjectedBonusList(
-    sortedBps: List<FixtureStatEntryDto>
-): List<Triple<Int, Int, Int>> {
-    if (sortedBps.isEmpty()) return emptyList()
-    val result = mutableListOf<Triple<Int, Int, Int>>()
-
-    for (i in sortedBps.indices) {
-        val current = sortedBps[i]
-        // ترتيب اللاعب الفعلي مع مراعاة التعادل في نفس عدد نقاط الـ BPS
-        val rank = sortedBps.indexOfFirst { it.value == current.value } + 1
-        val bonus = when (rank) {
-            1 -> 3
-            2 -> 2
-            3 -> 1
-            else -> 0
-        }
-        result.add(Triple(current.element, current.value, bonus))
+@Composable
+private fun MatchOfficialLineupsSection(
+    fixture: FixtureDto,
+    homeTeam: TeamDto?,
+    awayTeam: TeamDto?,
+    playersById: Map<Int, PlayerDto>,
+    myTeamPlayerIds: Set<Int>,
+    showHomeLineup: Boolean,
+    onToggleTeamLineup: (Boolean) -> Unit,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val allPlayersList = remember(playersById) { playersById.values.toList() }
+    var lineupResult by remember(fixture.id) {
+        mutableStateOf<com.example.fawrikapl.core.data.OfficialMatchLineupResult?>(null)
     }
-    return result
+    var isLoadingLineup by remember(fixture.id) { mutableStateOf(true) }
+
+    LaunchedEffect(fixture.id, homeTeam, awayTeam, allPlayersList) {
+        isLoadingLineup = true
+        do {
+            lineupResult = com.example.fawrikapl.core.data.OfficialLineupRepository.getOfficialLineup(
+                fixture = fixture,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                allPlayers = allPlayersList
+            )
+            isLoadingLineup = false
+            if (lineupResult?.isOfficial == true || fixture.finished) break
+            delay(60_000L)
+        } while (true)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // شريط التبديل بين تشكيلة الفريق المضيف والضيف
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(FplSurface)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (showHomeLineup) FplGreen else Color.Transparent)
+                    .clickable { onToggleTeamLineup(true) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = homeTeam?.name ?: "Home XI",
+                    color = if (showHomeLineup) FplPurple else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (!showHomeLineup) FplCyan else Color.Transparent)
+                    .clickable { onToggleTeamLineup(false) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = awayTeam?.name ?: "Away XI",
+                    color = if (!showHomeLineup) FplPurple else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (isLoadingLineup) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = FplGreen)
+            }
+        } else {
+            val result = lineupResult
+            val activeTeam = if (showHomeLineup) homeTeam else awayTeam
+            val starters = if (showHomeLineup) result?.homeStarters.orEmpty() else result?.awayStarters.orEmpty()
+            val subs = if (showHomeLineup) result?.homeSubs.orEmpty() else result?.awaySubs.orEmpty()
+            val formation = if (showHomeLineup) result?.homeFormation else result?.awayFormation
+
+            if (result?.isOfficial != true) {
+                // التوليد التلقائي للتشكيلة المتوقعة بناءً على أفضل لاعبي الفريق نقاطاً
+                val fallbackPool = allPlayersList
+                    .filter { it.teamCode == activeTeam?.code }
+                    .sortedByDescending { it.totalPoints }
+
+                val probStarters = fallbackPool.take(11)
+                val probSubs = fallbackPool.drop(11).take(7)
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${activeTeam?.shortName ?: "Probable"} Line-up",
+                            color = FplCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FplDarkBg)
+                                .border(1.dp, Color(0xFFFFB703), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "PROBABLE XI",
+                                color = Color(0xFFFFB703),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    // التشكيلة المتوقعة على شكل ملعب
+                    LineupPitchView(
+                        starters = probStarters,
+                        team = activeTeam,
+                        myTeamPlayerIds = myTeamPlayerIds,
+                        onPlayerClick = onPlayerClick
+                    )
+
+                    // دكة البدلاء المتوقعة
+                    if (probSubs.isNotEmpty()) {
+                        LineupBenchCard(
+                            benchPlayers = probSubs,
+                            team = activeTeam,
+                            myTeamPlayerIds = myTeamPlayerIds,
+                            onPlayerClick = onPlayerClick
+                        )
+                    }
+                }
+            } else {
+                // التشكيلة الرسمية المؤكدة من API المباراة
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${activeTeam?.shortName ?: "Official"} Line-up ${formation?.let { "($it)" } ?: ""}",
+                            color = FplGreen,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FplGreen)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "OFFICIAL XI ✓",
+                                color = FplPurple,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    LineupPitchView(
+                        starters = starters,
+                        team = activeTeam,
+                        myTeamPlayerIds = myTeamPlayerIds,
+                        onPlayerClick = onPlayerClick
+                    )
+
+                    if (subs.isNotEmpty()) {
+                        LineupBenchCard(
+                            benchPlayers = subs,
+                            team = activeTeam,
+                            myTeamPlayerIds = myTeamPlayerIds,
+                            onPlayerClick = onPlayerClick
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
-fun formatFixtureTime12h(kickoffTimeIso: String?): String {
-    if (kickoffTimeIso.isNullOrBlank()) return "TBD"
+@Composable
+private fun LineupPitchView(
+    starters: List<PlayerDto>,
+    team: TeamDto?,
+    myTeamPlayerIds: Set<Int>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    val gk = starters.filter { it.position == 1 }
+    val def = starters.filter { it.position == 2 }
+    val mid = starters.filter { it.position == 3 }
+    val fwd = starters.filter { it.position == 4 }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(440.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0B7B45), Color(0xFF06522E))
+                )
+            )
+            .border(2.dp, FplText.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeColor = FplText.copy(alpha = 0.25f)
+            val strokeWidth = 3f
+
+            drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
+            drawCircle(strokeColor, 100f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
+
+            val rectWidth = size.width * 0.54f
+            val rectX = (size.width - rectWidth) / 2f
+            drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 120f), style = Stroke(strokeWidth))
+            drawRect(strokeColor, Offset(rectX, size.height - 120f), Size(rectWidth, 120f), style = Stroke(strokeWidth))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            LineupPitchRow(gk, team, myTeamPlayerIds, onPlayerClick)
+            LineupPitchRow(def, team, myTeamPlayerIds, onPlayerClick)
+            LineupPitchRow(mid, team, myTeamPlayerIds, onPlayerClick)
+            LineupPitchRow(fwd, team, myTeamPlayerIds, onPlayerClick)
+        }
+    }
+}
+
+@Composable
+private fun LineupPitchRow(
+    rowPlayers: List<PlayerDto>,
+    team: TeamDto?,
+    myTeamPlayerIds: Set<Int>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        rowPlayers.forEach { player ->
+            val isMine = player.id in myTeamPlayerIds
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(66.dp)
+                    .clickable { onPlayerClick(player) }
+            ) {
+                TeamKitIcon(
+                    teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
+                    teamShort = team?.shortName ?: "PL",
+                    isGoalkeeper = player.position == 1,
+                    modifier = Modifier.size(38.dp)
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isMine) FplGreen else FplSurface)
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = player.name,
+                        color = if (isMine) FplPurple else FplText,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineupBenchCard(
+    benchPlayers: List<PlayerDto>,
+    team: TeamDto?,
+    myTeamPlayerIds: Set<Int>,
+    onPlayerClick: (PlayerDto) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "Substitutes Bench (${benchPlayers.size})",
+                color = FplText.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                benchPlayers.forEach { player ->
+                    val isMine = player.id in myTeamPlayerIds
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .width(68.dp)
+                            .clickable { onPlayerClick(player) }
+                    ) {
+                        TeamKitIcon(
+                            teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
+                            teamShort = team?.shortName ?: "PL",
+                            isGoalkeeper = player.position == 1,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = player.name,
+                            color = if (isMine) FplGreen else FplText,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatFixtureTime12h(iso: String?): String {
+    if (iso.isNullOrBlank()) return "TBD"
     return try {
-        val instant = java.time.Instant.parse(kickoffTimeIso)
-        val localZoned = instant.atZone(java.time.ZoneId.systemDefault())
-        val formatter =
-            java.time.format.DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
-        localZoned.format(formatter) // مثال: 4:30 PM أو 10:00 PM
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val date = parser.parse(iso) ?: return "TBD"
+        SimpleDateFormat("hh:mm a", Locale.ENGLISH).apply {
+            timeZone = TimeZone.getDefault()
+        }.format(date)
     } catch (_: Exception) {
         "TBD"
     }
+}
+
+private fun computeProjectedBonusMap(bpsEntries: List<FixtureStatEntryDto>): Map<Int, Int> {
+    if (bpsEntries.isEmpty()) return emptyMap()
+
+    val sorted = bpsEntries.sortedByDescending { it.value }
+    val result = mutableMapOf<Int, Int>()
+
+    if (sorted.isEmpty()) return result
+
+    val top1Val = sorted[0].value
+    if (top1Val <= 0) return result
+
+    val top1List = sorted.filter { it.value == top1Val }
+
+    if (top1List.size >= 3) {
+        top1List.forEach { result[it.element] = 3 }
+        return result
+    } else if (top1List.size == 2) {
+        top1List.forEach { result[it.element] = 3 }
+        val remaining = sorted.filter { it.value < top1Val }
+        if (remaining.isNotEmpty()) {
+            val top2Val = remaining[0].value
+            if (top2Val > 0) {
+                remaining.filter { it.value == top2Val }.forEach { result[it.element] = 1 }
+            }
+        }
+        return result
+    } else {
+        result[top1List[0].element] = 3
+        val remaining1 = sorted.filter { it.value < top1Val }
+        if (remaining1.isNotEmpty()) {
+            val top2Val = remaining1[0].value
+            if (top2Val > 0) {
+                val top2List = remaining1.filter { it.value == top2Val }
+                if (top2List.size >= 2) {
+                    top2List.forEach { result[it.element] = 2 }
+                } else {
+                    result[top2List[0].element] = 2
+                    val remaining2 = remaining1.filter { it.value < top2Val }
+                    if (remaining2.isNotEmpty()) {
+                        val top3Val = remaining2[0].value
+                        if (top3Val > 0) {
+                            remaining2.filter { it.value == top3Val }.forEach { result[it.element] = 1 }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return result
 }

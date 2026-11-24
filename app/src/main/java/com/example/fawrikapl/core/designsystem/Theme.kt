@@ -1,3 +1,8 @@
+
+// ==========================================
+// File: Theme.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 import android.content.Context

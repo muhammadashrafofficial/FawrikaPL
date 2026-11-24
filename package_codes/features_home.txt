@@ -102,6 +102,7 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.RetrofitClient
+import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.core.network.fetchEventLivePoints
 import com.example.fawrikapl.core.notification.FplAlertManager
 import com.example.fawrikapl.core.notification.FplNotificationHelper
@@ -142,42 +143,8 @@ fun HomeScreen(
     val context = LocalContext.current
     val baseGwId = currentGw?.id ?: 1
     val strings = LocalAppStrings.current
-    val coroutineScope = rememberCoroutineScope()
-
-    var fixturesByGw by remember { mutableStateOf(emptyMap<Int, Map<Int, String>>()) }
-    var isLoadingSeasonFixtures by remember { mutableStateOf(false) }
-    var fixturesError by remember { mutableStateOf<String?>(null) }
-
-    suspend fun loadSeasonFixturesMap(force: Boolean = false) {
-        if (teamsMap.isEmpty()) return
-        isLoadingSeasonFixtures = true
-        fixturesError = null
-        try {
-            val allFixtures = FixturesRepository.getSeason(force = force)
-            val grouped = mutableMapOf<Int, MutableMap<Int, String>>()
-
-            for (fixture in allFixtures) {
-                val gw = fixture.event ?: continue
-                val gwMap = grouped.getOrPut(gw) { mutableMapOf() }
-
-                val awayShort = teamsMap[fixture.teamA]?.shortName ?: "OPP"
-                val homeShort = teamsMap[fixture.teamH]?.shortName ?: "OPP"
-
-                val prevH = gwMap[fixture.teamH]
-                gwMap[fixture.teamH] = if (prevH == null) "$awayShort (H)" else "$prevH, $awayShort (H)"
-
-                val prevA = gwMap[fixture.teamA]
-                gwMap[fixture.teamA] = if (prevA == null) "$homeShort (A)" else "$prevA, $homeShort (A)"
-            }
-
-            fixturesByGw = grouped
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            fixturesError = "تعذر تحميل جدول المباريات. تأكد من اتصالك بالإنترنت."
-        } finally {
-            isLoadingSeasonFixtures = false
-        }
+    var fixturesByGw by remember {
+        mutableStateOf(emptyMap<Int, Map<Int, String>>())
     }
 
     // مزامنة اشتراكات لاعبي فريقي (15 لاعب) تلقائياً عند تحميل أو تغيير التشكيلة
@@ -196,10 +163,10 @@ fun HomeScreen(
         }
     }
 
-    // جلب مباريات الموسم بطلب واحد وكاش عند فتح صفحة التشكيلات
+    // جلب مباريات الجولات عند فتح صفحة التشكيلات فقط لتسريع الصفحة الرئيسية
     LaunchedEffect(showSquadsPage, teamsMap) {
         if (showSquadsPage && teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
-            loadSeasonFixturesMap(force = false)
+            fixturesByGw = fetchAllSeasonFixtures(teamsMap)
         }
     }
 
@@ -218,11 +185,6 @@ fun HomeScreen(
             managerPicks = managerPicks,
             activeMode = activeMode,
             fixturesByGw = fixturesByGw,
-            isLoadingFixtures = isLoadingSeasonFixtures,
-            fixturesError = fixturesError,
-            onRetryFixtures = {
-                coroutineScope.launch { loadSeasonFixturesMap(force = true) }
-            },
             onSelectMode = onSelectMode,
             onPlayerClick = onPlayerClick,
             onBack = { onShowSquadsPageChange(false) }
@@ -617,6 +579,7 @@ fun SquadsScreen(
             }
         }
 
+        // شريط تنبيه الخطأ وزر إعادة المحاولة أعلى الملعب
         if (fixturesError != null) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
@@ -1922,32 +1885,130 @@ private fun MatchDetailBottomSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             val context = LocalContext.current
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             var isAlertEnabled by remember(fixture.id) {
                 mutableStateOf(FplAlertManager.isSubscribed(context, fixture.id))
+            }
+            var pendingMatchAlertEnable by remember(fixture.id) { mutableStateOf(false) }
+            var showNotificationSettingsDialog by remember(fixture.id) { mutableStateOf(false) }
+
+            fun enableMatchAlertNow() {
+                if (!FplAlertManager.isSubscribed(context, fixture.id)) {
+                    isAlertEnabled = FplAlertManager.toggleSubscription(
+                        context = context,
+                        fixtureId = fixture.id
+                    )
+                } else {
+                    isAlertEnabled = true
+                }
+                if (isAlertEnabled) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "🔔 Match alerts ON (${homeTeam?.shortName} vs ${awayTeam?.shortName})",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            fun hasPostNotificationsPermission(): Boolean {
+                return android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.POST_NOTIFICATIONS
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+
+            // استكمال تفعيل الجرس تلقائياً إذا عاد المستخدم من إعدادات النظام بعد منح الإذن
+            androidx.compose.runtime.DisposableEffect(lifecycleOwner, fixture.id) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
+                        pendingMatchAlertEnable &&
+                        hasPostNotificationsPermission()
+                    ) {
+                        pendingMatchAlertEnable = false
+                        enableMatchAlertNow()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
             val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
-                    isAlertEnabled = FplAlertManager.toggleSubscription(
-                        context = context,
-                        fixtureId = fixture.id
-                    )
-                    if (isAlertEnabled) {
+                    pendingMatchAlertEnable = false
+                    enableMatchAlertNow()
+                } else {
+                    val activity = context as? android.app.Activity
+                    val permanentlyDenied =
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                                activity != null &&
+                                !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                                    activity,
+                                    android.Manifest.permission.POST_NOTIFICATIONS
+                                )
+
+                    if (permanentlyDenied) {
+                        showNotificationSettingsDialog = true
+                    } else {
+                        pendingMatchAlertEnable = false
                         android.widget.Toast.makeText(
                             context,
-                            "🔔 Match alerts ON (${homeTeam?.shortName} vs ${awayTeam?.shortName})",
+                            "⚠️ Notification permission denied",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
-                } else {
-                    android.widget.Toast.makeText(
-                        context,
-                        "⚠️ Notification permission denied",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
                 }
+            }
+
+            if (showNotificationSettingsDialog) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {
+                        showNotificationSettingsDialog = false
+                        pendingMatchAlertEnable = false
+                    },
+                    containerColor = FplSurface,
+                    title = {
+                        Text(
+                            text = "تفعيل الإشعارات",
+                            color = FplText,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "تم رفض إذن الإشعارات نهائياً. افتح إعدادات التطبيق لتفعيل الإشعارات واستلام تنبيهات المباراة.",
+                            color = FplText.copy(alpha = 0.85f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                showNotificationSettingsDialog = false
+                                val settingsIntent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                ).apply {
+                                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                                context.startActivity(settingsIntent)
+                            }
+                        ) {
+                            Text("الإعدادات", color = FplGreen, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                showNotificationSettingsDialog = false
+                                pendingMatchAlertEnable = false
+                            }
+                        ) {
+                            Text("إلغاء", color = FplText.copy(alpha = 0.7f))
+                        }
+                    }
+                )
             }
 
 
@@ -1992,14 +2053,8 @@ private fun MatchDetailBottomSheet(
                             shape = CircleShape
                         )
                         .clickable {
-                            val needsPermission =
-                                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-                                        androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.POST_NOTIFICATIONS
-                                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-
-                            if (needsPermission && !isAlertEnabled) {
+                            if (!isAlertEnabled && !hasPostNotificationsPermission()) {
+                                pendingMatchAlertEnable = true
                                 permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             } else {
                                 val nextState = FplAlertManager.toggleSubscription(

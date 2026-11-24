@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.account
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,6 +104,7 @@ fun ManagerAccountScreen(
     priceAlertsEnabled: Boolean = false,
     onTogglePriceAlerts: () -> Unit = {},
     deadlineAlertsEnabled: Boolean = false,
+    onClearAllWatchedPlayers: () -> Unit = {},
     onToggleDeadlineAlerts: () -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onLanguageSelected: (AppLanguage) -> Unit = {},
@@ -438,8 +440,14 @@ fun ManagerAccountScreen(
                 }
             },
             onClearAllNotifications = {
-                watchedPlayerIds.mapNotNull { playersById[it] }.forEach { player ->
-                    onToggleWatchPlayer(player)
+                val clearedCount = watchedPlayerIds.size
+                if (clearedCount > 0) {
+                    onClearAllWatchedPlayers()
+                    Toast.makeText(
+                        context,
+                        "🔕 تم إلغاء إشعارات جميع اللاعبين ($clearedCount)",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             },
             onDismiss = { showFollowedNotificationsSheet = false }

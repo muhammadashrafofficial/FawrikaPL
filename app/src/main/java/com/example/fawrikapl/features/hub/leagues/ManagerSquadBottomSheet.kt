@@ -75,8 +75,7 @@ import kotlinx.coroutines.coroutineScope
 
 
 
-fun getSafeSavedManagerId(context: Context): Int = UserPrefs(context).savedManagerId ?: -1
-
+fun getSafeSavedManagerId(context: Context): Int? = UserPrefs(context).savedManagerId?.takeIf { it > 0 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManagerSquadBottomSheet(

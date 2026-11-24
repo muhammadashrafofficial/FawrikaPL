@@ -282,14 +282,19 @@ object FplNotificationHelper {
         player: PlayerDto? = null,
         channelId: String = NotificationChannels.LIVE_MATCHES_AND_GOALS,
         uniqueKey: String = "${player?.id ?: 0}|$title|$message"
-    ) {
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
+        }
+
+        val notificationManager = NotificationManagerCompat.from(context)
+        if (!notificationManager.areNotificationsEnabled()) {
+            return false
         }
 
         val notificationId = uniqueKey.hashCode()
@@ -321,7 +326,12 @@ object FplNotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        NotificationManagerCompat.from(context).notify(notificationId, notification)
+        return try {
+            notificationManager.notify(notificationId, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     fun schedulePeriodicChecks(context: Context) {
@@ -418,6 +428,19 @@ private fun evaluateAndSendNotificationsLocked(
     favoriteIds: Set<Int> = emptySet(),
     trackAllPlayersPrices: Boolean = true
 ) {
+    // 1. خروج مبكر قبل لمس الـ Snapshots لو الإذن مسحوب أو الإشعارات مقفولة من النظام
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return
+    }
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        return
+    }
+
     val mainPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     val snapPrefs = context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
     val priorityIds = myTeamIds + watchedIds + favoriteIds
@@ -442,9 +465,8 @@ private fun evaluateAndSendNotificationsLocked(
     val risers = mutableListOf<PlayerDto>()
     val fallers = mutableListOf<PlayerDto>()
     val pendingNotifications = mutableListOf<PendingNotification>()
+    val pendingSnapshots = mutableMapOf<String, String>()
     var detectedAnyPriceChange = false
-
-    val editor = snapPrefs.edit()
 
     targetPlayers.forEach { player ->
         val key = "player_${player.id}"
@@ -613,36 +635,50 @@ private fun evaluateAndSendNotificationsLocked(
             put("nowCost", player.nowCost)
             put("priceAlertDate", lastPriceAlertDate)
         }
-        editor.putString(key, newSnapshot.toString())
+        pendingSnapshots[key] = newSnapshot.toString()
     }
 
-    // حفظ الـ Snapshots متزامناً قبل إرسال الإشعارات
-    editor.commit()
-
-    // تسجيل يوم التحديث الفعلي للأسعار لإيقاف الفحص المكثف لبقية اليوم
-    if (detectedAnyPriceChange) {
-        val utcDay = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.DAY_OF_YEAR)
-        mainPrefs.edit { putInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, utcDay) }
-    }
-
+    // 2. نبعت الإشعارات الفردية ونسجل اللاعبين اللي فشل إرسالهم فقط
+    val failedPlayerKeys = mutableSetOf<String>()
     pendingNotifications.forEach { notif ->
-        FplNotificationHelper.sendNotification(
+        val sent = FplNotificationHelper.sendNotification(
             context = context,
             title = notif.title,
             message = notif.message,
             player = notif.player,
             channelId = notif.channelId
         )
+        if (!sent && notif.player != null) {
+            failedPlayerKeys.add("player_${notif.player.id}")
+        }
     }
 
-    sendPriceSummary(context, risers, fallers)
+    // 3. نبعت ملخص الأسعار ولو فشل نستبعد لاعبي الملخص من الحفظ
+    val summarySent = sendPriceSummary(context, risers, fallers)
+    if (!summarySent) {
+        (risers + fallers).forEach { failedPlayerKeys.add("player_${it.id}") }
+    }
+
+    // 4. نحفظ فقط الـ Snapshots اللي اتبعتت بنجاح (أو اللي مكنش ليها إشعار)
+    val editor = snapPrefs.edit()
+    pendingSnapshots.forEach { (key, jsonValue) ->
+        if (key !in failedPlayerKeys) {
+            editor.putString(key, jsonValue)
+        }
+    }
+    editor.commit()
+
+    if (detectedAnyPriceChange && failedPlayerKeys.isEmpty()) {
+        val utcDay = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.DAY_OF_YEAR)
+        mainPrefs.edit { putInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, utcDay) }
+    }
 }
 
 private fun sendPriceSummary(
     context: Context,
     risers: List<PlayerDto>,
     fallers: List<PlayerDto>
-) {
+): Boolean {
     fun describe(list: List<PlayerDto>): String {
         val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
         val names = top.joinToString("، ") {
@@ -652,20 +688,24 @@ private fun sendPriceSummary(
         return if (rest > 0) "$names + $rest آخرين" else names
     }
 
+    var allSent = true
     if (risers.isNotEmpty()) {
-        FplNotificationHelper.sendNotification(
+        val sent = FplNotificationHelper.sendNotification(
             context = context,
             title = "📈 ارتفع سعر ${risers.size} لاعب",
             message = describe(risers),
             channelId = NotificationChannels.PRICE_CHANGES
         )
+        if (!sent) allSent = false
     }
     if (fallers.isNotEmpty()) {
-        FplNotificationHelper.sendNotification(
+        val sent = FplNotificationHelper.sendNotification(
             context = context,
             title = "📉 انخفض سعر ${fallers.size} لاعب",
             message = describe(fallers),
             channelId = NotificationChannels.PRICE_CHANGES
         )
+        if (!sent) allSent = false
     }
+    return allSent
 }

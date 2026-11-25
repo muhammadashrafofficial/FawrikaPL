@@ -6,6 +6,10 @@ Package: com.example.fawrikapl.features.boards
 // Path: app/src/main/java/com/example/fawrikapl\features\boards\BoardsScreen.kt
 // ==========================================
 
+// ==========================================
+// File: BoardsScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.boards
 
 import androidx.activity.compose.BackHandler
@@ -615,6 +619,7 @@ private fun AddPlayersToBoardDialog(
         }
     )
 }
+
 
 --------------------------------------------------------------------------------
 

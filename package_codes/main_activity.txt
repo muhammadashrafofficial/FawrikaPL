@@ -6,6 +6,10 @@ Package: com.example.fawrikapl.main_activity
 // Path: app/src/main/java/com/example/fawrikapl\main_activity\FplMainScreen.kt
 // ==========================================
 
+// ==========================================
+// File: FplMainScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.main_activity
 
 import android.Manifest
@@ -55,6 +59,8 @@ import com.example.fawrikapl.core.designsystem.FplTopAppBar
 import com.example.fawrikapl.core.designsystem.NavTab
 import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
 import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
@@ -93,6 +99,19 @@ fun FplMainScreen(
     var selectedPlayerBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedExternalManagerId by rememberSaveable { mutableStateOf<Int?>(null) }
 
+    // Keep the resolved next deadline above the tab switch. Home is disposed off-tab.
+    var upcomingDeadlineGwId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var upcomingDeadlineIso by rememberSaveable { mutableStateOf<String?>(null) }
+    val savedDeadlineGwId = upcomingDeadlineGwId
+    val savedDeadlineIso = upcomingDeadlineIso
+    val nextCountdownGw = if (
+        savedDeadlineGwId != null && savedDeadlineIso != null &&
+        savedDeadlineGwId >= (main.currentGw?.id ?: 1) &&
+        FplNotificationHelper.parseIsoDeadlineMillis(savedDeadlineIso) > System.currentTimeMillis()
+    ) {
+        GameweekDto(id = savedDeadlineGwId, deadlineTime = savedDeadlineIso)
+    } else null
+
     val selectedPlayer = selectedPlayerId?.let { playersById[it] }
 
     fun openPlayer(player: PlayerDto, boardId: String? = null) {
@@ -126,8 +145,10 @@ fun FplMainScreen(
     }
 
     // --- مزامنة إشعارات لاعبي فريقك تلقائياً مع FCM ---
-    LaunchedEffect(main.managerPicks) {
-        if (main.managerPicks.isNotEmpty()) {
+    LaunchedEffect(main.managerPicks, main.savedManagerId) {
+        if (main.savedManagerId == null) {
+            userVm.clearManagerAlerts()
+        } else if (main.managerPicks.isNotEmpty()) {
             userVm.syncMyTeamAlerts(main.managerPicks)
         }
     }
@@ -230,6 +251,11 @@ fun FplMainScreen(
                                 teamsMap = main.teamsMap,
                                 teamStatuses = main.teamStatuses,
                                 currentGw = main.currentGw,
+                                nextGw = nextCountdownGw,
+                                onUpcomingDeadlineResolved = { id, iso ->
+                                    upcomingDeadlineGwId = id
+                                    upcomingDeadlineIso = iso
+                                },
                                 managerInfo = main.managerInfo,
                                 managerPicks = main.managerPicks,
                                 activeMode = activeMode,
@@ -311,7 +337,11 @@ fun FplMainScreen(
                                 onLoadManager = { code ->
                                     mainVm.loadManager(code, navigateHomeOnSuccess = true)
                                 },
-                                onClearManager = mainVm::clearSavedManager,
+                                onClearManager = {
+                                    userVm.clearManagerAlerts()
+                                    mainVm.clearSavedManager()
+                                },
+                                onClearAllWatchedPlayers = userVm::clearAllWatchedPlayers,
                                 myTeamNotificationsEnabled = user.myTeamNotifications,
                                 onToggleMyTeamNotifications = {
                                     val gwId = main.currentGw?.id ?: 1
@@ -447,11 +477,16 @@ private fun openAppNotificationSettings(context: Context) {
     context.startActivity(intent)
 }
 
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: MainUiState.kt
 // Path: app/src/main/java/com/example/fawrikapl\main_activity\MainUiState.kt
+// ==========================================
+
+// ==========================================
+// File: MainUiState.kt
 // ==========================================
 
 package com.example.fawrikapl.main_activity
@@ -500,11 +535,16 @@ data class UserDataState(
     val deadlineNotifications: Boolean = false
 )
 
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: MainViewModel.kt
 // Path: app/src/main/java/com/example/fawrikapl\main_activity\MainViewModel.kt
+// ==========================================
+
+// ==========================================
+// File: MainViewModel.kt
 // ==========================================
 
 package com.example.fawrikapl.main_activity
@@ -542,7 +582,7 @@ import java.io.IOException
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository = FplRepository(app)
+    private val repository: com.example.fawrikapl.core.data.BootstrapRepository = FplRepository(app)
     private val userPrefs = UserPrefs(app)
 
     private val _state = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))
@@ -552,7 +592,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
     private var loadJob: Job? = null
+    private var managerJob: Job? = null
+    private var managerGeneration = 0L
     private var lastLiveSync = SystemClock.elapsedRealtime()
+    private var lastDeadlineRefresh = 0L
 
     init {
         loadInitialData()
@@ -562,6 +605,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Initial load (كاش أولاً ثم الشبكة)
     // ------------------------------------------------------------------
     fun loadInitialData() {
+        if (_state.value.isRefreshing) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(errorMessage = null, isLoading = it.players.isEmpty()) }
@@ -599,7 +643,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
                 _state.update {
-                    it.copy(players = players, teamsMap = teams, currentGw = gw, isLoading = false)
+                    it.copy(players = players, teamsMap = teams, currentGw = gw, isLoading = false,
+                        managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
+                        managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null)
                 }
                 val gwId = gw?.id ?: 1
 
@@ -637,13 +683,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Pull to refresh
     // ------------------------------------------------------------------
     fun refreshData() {
-        if (_state.value.isRefreshing) return
+        if (_state.value.isRefreshing || loadJob?.isActive == true) return
+        _state.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
-            _state.update { it.copy(isRefreshing = true) }
             try {
                 FixturesRepository.invalidate()
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
-                _state.update { it.copy(players = players, teamsMap = teams, currentGw = gw) }
+                _state.update { it.copy(players = players, teamsMap = teams, currentGw = gw,
+                    managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
+                    managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null) }
                 val gwId = gw?.id ?: 1
                 loadFixtures(gwId)
                 _state.value.savedManagerId?.let { refreshManager(it, gwId) }
@@ -669,12 +717,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        viewModelScope.launch {
+        managerJob?.cancel()
+        val generation = ++managerGeneration
+        managerJob = viewModelScope.launch {
             _state.update { it.copy(isManagerLoading = true, managerError = null) }
             try {
                 val gwId = _state.value.currentGw?.id ?: 1
                 val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
 
+                if (generation != managerGeneration) return@launch
+                if ((_state.value.currentGw?.id ?: 1) != gwId) {
+                    loadManager(codeText, navigateHomeOnSuccess)
+                    return@launch
+                }
                 userPrefs.savedManagerId = id
                 cacheMyTeamIds(getApplication(), id, gwId, picks)
                 _state.update {
@@ -701,13 +756,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSavedManager() {
+        managerGeneration++
+        managerJob?.cancel()
         userPrefs.savedManagerId = null
+        userPrefs.clearManagerCache()
         _state.update {
             it.copy(
                 savedManagerId = null,
                 managerInfo = null,
                 managerPicks = emptyList(),
-                managerError = null
+                managerError = null,
+                isManagerLoading = false
             )
         }
     }
@@ -734,6 +793,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * ولو فيه ماتش جاري (أو لسه منتهي من آخر دورة) نجيب نقاط/دقائق اللايف بس بدل bootstrap كامل.
      */
     private suspend fun refreshLive() {
+        val prefs = getApplication<Application>().getSharedPreferences(UserPrefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val deadline = FplNotificationHelper.parseIsoDeadlineMillis(prefs.getString("next_deadline_iso", "").orEmpty())
+        val elapsed = SystemClock.elapsedRealtime()
+        if (deadline > 0L && deadline <= System.currentTimeMillis() && elapsed - lastDeadlineRefresh >= 60_000L) {
+            lastDeadlineRefresh = elapsed
+            refreshData()
+            return
+        }
         val snapshot = _state.value
         if (snapshot.isLoading || snapshot.isRefreshing || snapshot.players.isEmpty()) return
         val gwId = snapshot.currentGw?.id ?: return
@@ -749,7 +816,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val updated = repository.overlayLiveStats(snapshot.players, gwId) ?: return
             // لو المستخدم عمل refresh كامل في الأثناء، منكتبش فوق بيانات أحدث
             _state.update { current ->
-                if (current.players === snapshot.players) current.copy(players = updated) else current
+                if (current.players === snapshot.players && current.currentGw?.id == gwId)
+                    current.copy(players = updated) else current
+            }
+            if (_state.value.players === updated) {
+                NotificationCoordinator.evaluate(getApplication(), updated, gwId, false)
             }
         }
     }
@@ -767,8 +838,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** فشل جلب المدير مش لازم يوقف باقي التحميل. */
     private suspend fun refreshManager(managerId: Int, gwId: Int) {
+        val generation = managerGeneration
         try {
             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(managerId, gwId)
+            if (generation != managerGeneration || _state.value.savedManagerId != managerId ||
+                _state.value.currentGw?.id != gwId) return
             _state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
             cacheMyTeamIds(getApplication(), managerId, gwId, picks)
         } catch (e: CancellationException) {
@@ -789,6 +863,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 // ==========================================
 // File: UserDataViewModel.kt
 // Path: app/src/main/java/com/example/fawrikapl\main_activity\UserDataViewModel.kt
+// ==========================================
+
+// ==========================================
+// File: UserDataViewModel.kt
 // ==========================================
 
 package com.example.fawrikapl.main_activity
@@ -970,7 +1048,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     context = appContext,
                     freshPlayers = allPlayers,
                     myTeamIds = emptySet(),
-                    watchedIds = setOf(player.id),
+                    watchedIds = _state.value.watchedPlayerIds,
                     trackAllPlayersPrices = false
                 )
             }
@@ -1018,7 +1096,8 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     freshPlayers = allPlayers,
                     myTeamIds = teamIds,
                     watchedIds = watchedSnapshot,
-                    trackAllPlayersPrices = false
+                    trackAllPlayersPrices = false,
+                    currentGwId = currentGwId
                 )
             }
             FplNotificationHelper.schedulePeriodicChecks(appContext)
@@ -1030,6 +1109,28 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             toast("تم إيقاف إشعارات الفريق")
         }
+    }
+
+    fun clearAllWatchedPlayers() {
+        val current = _state.value
+        val protectedIds = if (current.myTeamNotifications) {
+            FplAlertManager.getSavedMyTeamIds(appContext)
+        } else emptySet()
+        current.watchedPlayerIds.filterNot { it in protectedIds }.forEach { id ->
+            FirebaseMessaging.getInstance().unsubscribeFromTopic("player_$id")
+        }
+        userPrefs.watchedPlayerIds = emptySet()
+        _state.update { it.copy(watchedPlayerIds = emptySet()) }
+    }
+
+    fun clearManagerAlerts() {
+        pendingAction = null
+        userPrefs.myTeamNotificationsEnabled = false
+        FplAlertManager.syncMyTeamSubscriptions(
+            appContext, emptySet(), false, _state.value.watchedPlayerIds
+        )
+        userPrefs.clearManagerCache()
+        _state.update { it.copy(myTeamNotifications = false) }
     }
 
     private fun toast(message: String) {
@@ -1044,11 +1145,16 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 // Path: app/src/main/java/com/example/fawrikapl\main_activity\UserPrefs.kt
 // ==========================================
 
+// ==========================================
+// File: UserPrefs.kt
+// ==========================================
+
 package com.example.fawrikapl.core.data
 
 import android.content.Context
 import androidx.core.content.edit
 import com.example.fawrikapl.core.model.PlayerBoardDto
+import com.example.fawrikapl.core.model.validManagerId
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -1063,21 +1169,46 @@ class UserPrefs(context: Context) {
 
     var savedManagerId: Int?
         get() {
-            val current = prefs.getInt(KEY_MANAGER_ID, -1)
-            if (current > 0) return current
+            val current = when (val stored = prefs.all[KEY_MANAGER_ID]) {
+                is Int -> stored
+                is Long -> stored.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: -1
+                is String -> stored.toIntOrNull() ?: -1
+                else -> -1
+            }
+            if (current > 0) {
+                if (prefs.all[KEY_MANAGER_ID] !is Int) prefs.edit { putInt(KEY_MANAGER_ID, current) }
+                return current
+            }
 
             val legacyId = migrateLegacyManagerId()
             if (legacyId > 0) {
                 prefs.edit { putInt(KEY_MANAGER_ID, legacyId) }
             }
-            return legacyId
+            return validManagerId(legacyId)
         }
         set(value) {
+            clearLegacyManagerIds()
             prefs.edit {
                 if (value != null && value > 0) putInt(KEY_MANAGER_ID, value)
                 else remove(KEY_MANAGER_ID)
             }
         }
+
+    private fun clearLegacyManagerIds() {
+        for (name in listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")) {
+            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit {
+                listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id").forEach { remove(it) }
+            }
+        }
+    }
+
+    fun clearManagerCache() {
+        prefs.edit {
+            prefs.all.keys.filter { it.startsWith("cached_team_ids_") }.forEach { remove(it) }
+        }
+        appContext.getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
+            .edit { remove("latest_squad_cache") }
+    }
     var favoriteIds: Set<Int>
         get() = readIntSet(KEY_FAVORITES)
         set(value) = writeIntSet(KEY_FAVORITES, value)
@@ -1115,8 +1246,8 @@ class UserPrefs(context: Context) {
      * فحص المفاتيح والملفات القديمة لمرة واحدة فقط وترحيلها للمفتاح الموحد وحذف القديم.
      */
     private fun migrateLegacyManagerId(): Int {
-        val legacyKeys = listOf("manager_id", "fpl_manager_id", "entry_id", "team_id")
-        val legacyPrefsNames = listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs")
+        val legacyKeys = listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id")
+        val legacyPrefsNames = listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")
 
         for (fileName in legacyPrefsNames) {
             val targetPrefs = if (fileName == PREFS_NAME) prefs

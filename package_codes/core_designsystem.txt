@@ -6,6 +6,10 @@ Package: com.example.fawrikapl.core.designsystem
 // Path: app/src/main/java/com/example/fawrikapl\core\designsystem\FdrPalette.kt
 // ==========================================
 
+// ==========================================
+// File: FdrPalette.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 import android.content.Context
@@ -68,11 +72,17 @@ object FdrPalette {
     }
 }
 
+
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: FplDimens.kt
 // Path: app/src/main/java/com/example/fawrikapl\core\designsystem\FplDimens.kt
+// ==========================================
+
+// ==========================================
+// File: FplDimens.kt
 // ==========================================
 
 package com.example.fawrikapl.core.designsystem
@@ -97,11 +107,16 @@ fun bottomBarContentPadding(): Dp {
     return FplDimens.BottomBarHeight + FplDimens.BottomBarMargin + navInset + FplDimens.ContentBottomGap
 }
 
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: NavigationBars.kt
 // Path: app/src/main/java/com/example/fawrikapl\core\designsystem\NavigationBars.kt
+// ==========================================
+
+// ==========================================
+// File: NavigationBars.kt
 // ==========================================
 
 package com.example.fawrikapl.core.designsystem
@@ -280,6 +295,7 @@ fun FloatingTranslucentBottomBar(
         }
     }
 }
+
 
 --------------------------------------------------------------------------------
 
@@ -1477,6 +1493,10 @@ private fun AllClubBadgesPreview() {
 // Path: app/src/main/java/com/example/fawrikapl\core\designsystem\StateViews.kt
 // ==========================================
 
+// ==========================================
+// File: StateViews.kt
+// ==========================================
+
 package com.example.fawrikapl.core.designsystem
 
 
@@ -1619,11 +1639,18 @@ fun EmptyState(
     }
 }
 
+
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: Theme.kt
 // Path: app/src/main/java/com/example/fawrikapl\core\designsystem\Theme.kt
+// ==========================================
+
+
+// ==========================================
+// File: Theme.kt
 // ==========================================
 
 package com.example.fawrikapl.core.designsystem
@@ -1658,6 +1685,7 @@ object ThemeState {
             }
     }
 }
+
 
 --------------------------------------------------------------------------------
 

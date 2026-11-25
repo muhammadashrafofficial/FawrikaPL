@@ -57,7 +57,7 @@ import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.features.home.TeamProfileBottomSheet
+import com.example.fawrikapl.features.home.home_cards.TeamProfileBottomSheet
 import com.example.fawrikapl.features.hub.leagues.LeaguesScreen
 import com.example.fawrikapl.features.hub.pricetracker.PriceTrackerScreen
 import com.example.fawrikapl.features.hub.threats.RankThreatsTabScreen

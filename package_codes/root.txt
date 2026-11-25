@@ -6,6 +6,10 @@ Package: com.example.fawrikapl
 // Path: app/src/main/java/com/example/fawrikapl\FawrikaApp.kt
 // ==========================================
 
+// ==========================================
+// File: FawrikaApp.kt
+// ==========================================
+
 package com.example.fawrikapl
 
 import com.example.fawrikapl.core.notification.FplNotificationHelper
@@ -22,11 +26,16 @@ class FawrikaApp : Application() {
     }
 }
 
+
 --------------------------------------------------------------------------------
 
 // ==========================================
 // File: MainActivity.kt
 // Path: app/src/main/java/com/example/fawrikapl\MainActivity.kt
+// ==========================================
+
+// ==========================================
+// File: MainActivity.kt
 // ==========================================
 
 package com.example.fawrikapl
@@ -122,6 +131,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
 
 --------------------------------------------------------------------------------
 

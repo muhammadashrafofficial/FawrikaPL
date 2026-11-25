@@ -6,6 +6,10 @@ Package: com.example.fawrikapl.features.hub
 // Path: app/src/main/java/com/example/fawrikapl\features\hub\HubScreen.kt
 // ==========================================
 
+// ==========================================
+// File: HubScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.hub
 
 import androidx.compose.foundation.Canvas
@@ -606,6 +610,7 @@ private fun FallbackClubShield(teamShortName: String) {
         )
     }
 }
+
 
 --------------------------------------------------------------------------------
 

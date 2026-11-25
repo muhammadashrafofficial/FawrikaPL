@@ -12,11 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object NotificationCoordinator {
-
-    /**
-     * @param fetchMissingTeamIds لو true ولاعبي الفريق مش متخزنين، يجيبهم من الشبكة (للـ Worker).
-     *        لو false ومش متخزنين، يتخطى التقييم عشان ما نستهلكش الـ snapshot من غير ما نبعت.
-     */
     suspend fun evaluate(
         context: Context,
         players: List<PlayerDto>,

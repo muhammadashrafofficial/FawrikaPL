@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.home
+package com.example.fawrikapl.features.home.home_cards
 
 import android.content.Context
 import android.content.Intent
@@ -72,6 +72,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -269,7 +270,7 @@ fun FootballPitchView(
                 onClick = {
                     scope.launch {
                         isCapturing = true // 1. إخفاء الزر قبل التصوير
-                        kotlinx.coroutines.delay(60) // انتظار رسم الفريم بدون الزر
+                        delay(60) // انتظار رسم الفريم بدون الزر
                         val imageBitmap = pitchGraphicsLayer.toImageBitmap()
                         isCapturing = false // 2. إظهار الزر مرة أخرى فوراً
                         sharePitchBitmap(

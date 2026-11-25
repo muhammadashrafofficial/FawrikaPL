@@ -1,3 +1,4 @@
+
 package com.example.fawrikapl.core.data
 
 import com.example.fawrikapl.core.model.FixtureDto
@@ -15,13 +16,20 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
+ data class LineupSlot(
+    val place: Int,
+    val abbreviation: String
+)
+
 data class OfficialMatchLineupResult(
     val homeFormation: String?,
     val awayFormation: String?,
     val homeStarters: List<PlayerDto>,
     val homeSubs: List<PlayerDto>,
     val awayStarters: List<PlayerDto>,
-    val awaySubs: List<PlayerDto>
+    val awaySubs: List<PlayerDto>,
+    val homeSlots: Map<Int, LineupSlot> = emptyMap(),
+    val awaySlots: Map<Int, LineupSlot> = emptyMap()
 ) {
     val isOfficial: Boolean
         get() = homeStarters.map { it.id }.distinct().size == 11 &&
@@ -34,8 +42,7 @@ object OfficialLineupRepository {
 
     private val lineupCache = ConcurrentHashMap<Int, CacheEntry>()
 
-    // ربط أكواد أندية FPL الرسمية بالكلمات المفتاحية واختصارات ESPN
-    private val fplTeamCodeToAliases: Map<Int, Set<String>> = mapOf(
+     private val fplTeamCodeToAliases: Map<Int, Set<String>> = mapOf(
         3 to setOf("ars", "arsenal"),
         7 to setOf("avl", "aston villa", "villa"),
         91 to setOf("bou", "bournemouth", "afc bournemouth"),
@@ -229,6 +236,8 @@ object OfficialLineupRepository {
         var homeSubs: List<PlayerDto> = emptyList()
         var awayStarters: List<PlayerDto> = emptyList()
         var awaySubs: List<PlayerDto> = emptyList()
+        var homeSlots: Map<Int, LineupSlot> = emptyMap()
+        var awaySlots: Map<Int, LineupSlot> = emptyMap()
 
         for (i in 0 until rosters.length()) {
             val rosterObj = rosters.optJSONObject(i) ?: continue
@@ -242,6 +251,7 @@ object OfficialLineupRepository {
 
             val startersList = mutableListOf<PlayerDto>()
             val subsList = mutableListOf<PlayerDto>()
+            val slotsMap = mutableMapOf<Int, LineupSlot>()
 
             for (p in 0 until rosterEntries.length()) {
                 val entry = rosterEntries.optJSONObject(p) ?: continue
@@ -259,6 +269,11 @@ object OfficialLineupRepository {
                 if (isStarter) {
                     if (startersList.none { it.id == matchedPlayer.id }) {
                         startersList.add(matchedPlayer)
+                        val place = entry.optInt("formationPlace", 0)
+                        val abbr = entry.optJSONObject("position")?.optString("abbreviation").orEmpty()
+                        if (place > 0 && abbr.isNotBlank()) {
+                            slotsMap[matchedPlayer.id] = LineupSlot(place, abbr)
+                        }
                     }
                 } else {
                     if (subsList.none { it.id == matchedPlayer.id }) {
@@ -271,10 +286,12 @@ object OfficialLineupRepository {
                 homeFormation = formation
                 homeStarters = startersList
                 homeSubs = subsList
+                homeSlots = slotsMap
             } else {
                 awayFormation = formation
                 awayStarters = startersList
                 awaySubs = subsList
+                awaySlots = slotsMap
             }
         }
 
@@ -286,7 +303,9 @@ object OfficialLineupRepository {
             homeStarters = homeStarters,
             homeSubs = homeSubs,
             awayStarters = awayStarters,
-            awaySubs = awaySubs
+            awaySubs = awaySubs,
+            homeSlots = homeSlots,
+            awaySlots = awaySlots
         )
     }
 

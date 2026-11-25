@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.home
+package com.example.fawrikapl.features.home.home_cards
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -63,6 +63,7 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -112,7 +113,7 @@ fun TeamProfileBottomSheet(
     LaunchedEffect(Unit) {
         try {
             allSeasonFixtures = FixturesRepository.getSeason()
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         } finally {

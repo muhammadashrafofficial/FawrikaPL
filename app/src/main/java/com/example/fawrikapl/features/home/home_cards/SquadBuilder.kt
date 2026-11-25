@@ -1,4 +1,4 @@
-package com.example.fawrikapl.features.home
+package com.example.fawrikapl.features.home.home_cards
 
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto

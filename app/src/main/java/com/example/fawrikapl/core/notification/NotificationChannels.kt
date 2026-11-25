@@ -11,7 +11,6 @@ import android.os.Build
 
 object NotificationChannels {
 
-    // IDs جديدة تماماً لتجاوز إعدادات القنوات القديمة المخزنة على أجهزة المستخدمين
     const val LIVE_MATCHES_AND_GOALS = "fawrika_ch_live_v2"
     const val DEADLINE_ALERTS = "fawrika_ch_deadline_v2"
     const val INJURIES_AND_NEWS = "fawrika_ch_injuries_v2"

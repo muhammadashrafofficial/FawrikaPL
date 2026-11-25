@@ -6,6 +6,10 @@ Package: com.example.fawrikapl.features.market
 // Path: app/src/main/java/com/example/fawrikapl\features\market\MarketScreen.kt
 // ==========================================
 
+// ==========================================
+// File: MarketScreen.kt
+// ==========================================
+
 package com.example.fawrikapl.features.market
 
 import androidx.compose.foundation.background
@@ -996,6 +1000,7 @@ private fun ComparisonStatBar(
         }
     }
 }
+
 
 --------------------------------------------------------------------------------
 

@@ -61,8 +61,8 @@ import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.core.network.safeApiCall
-import com.example.fawrikapl.features.home.FootballPitchView
-import com.example.fawrikapl.features.home.buildSquadForMode
+import com.example.fawrikapl.features.home.home_cards.FootballPitchView
+import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -70,7 +70,6 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 

@@ -116,6 +116,7 @@ object FixturesRepository {
     }
 }
 
+
 --------------------------------------------------------------------------------
 
 // ==========================================
@@ -127,6 +128,11 @@ package com.example.fawrikapl.core.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.fawrikapl.core.model.LeagueStandingEntryDto
+import com.example.fawrikapl.core.model.LeagueStandingsResponse
+import com.example.fawrikapl.core.model.StandingResultRawDto
+import kotlinx.coroutines.delay
+import retrofit2.HttpException
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LiveElementStatsDto
 import com.example.fawrikapl.core.model.PickDto
@@ -141,8 +147,80 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
+
+data class StandingsLoadResult(
+    val entries: List<LeagueStandingEntryDto>,
+    /** false لو صفحة فشلت أو الليج أكبر من maxPages: يعني ممكن الأول الحقيقي مش في القايمة */
+    val isComplete: Boolean
+)
+
+private fun StandingResultRawDto.toEntryDto() = LeagueStandingEntryDto(
+    id = id.toInt(),
+    entryId = entry.toInt(),
+    playerName = playerName.orEmpty(),
+    teamName = teamName.orEmpty(),
+    rank = rank,
+    lastRank = lastRank,
+    eventPoints = eventPoints,
+    totalPoints = total
+)
+
+private suspend fun fetchStandingsPage(
+    leagueId: Int,
+    page: Int,
+    phaseId: Int,
+    attempts: Int = 3
+): LeagueStandingsResponse? {
+    repeat(attempts) { attempt ->
+        try {
+            return RetrofitClient.api.getLeagueStandings(leagueId, page, phaseId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            android.util.Log.w("Leagues", "page $page HTTP ${e.code()}", e)
+            // أخطاء العميل (زي 404) مفيش فايدة من إعادتها، ما عدا 429 (ضغط على السيرفر)
+            if (e.code() in 400..499 && e.code() != 429) return null
+        } catch (e: Exception) {
+            android.util.Log.w("Leagues", "page $page attempt ${attempt + 1} failed", e)
+        }
+        if (attempt < attempts - 1) delay(500L * (attempt + 1))
+    }
+    return null
+}
+
+suspend fun fetchLeagueStandingsByPhase(
+    leagueId: Int,
+    phaseId: Int,
+    maxPages: Int = 100
+): StandingsLoadResult {
+    val list = ArrayList<LeagueStandingEntryDto>()
+    var page = 1
+    var hasNext = true
+    var failed = false
+
+    while (hasNext && page <= maxPages) {
+        val response = fetchStandingsPage(leagueId, page, phaseId)
+        if (response == null) {
+            failed = true
+            break
+        }
+        val results = response.standings?.results ?: response.newEntries?.results
+        if (results == null) {
+            failed = true
+            break
+        }
+
+        results.mapTo(list) { it.toEntryDto() }
+        hasNext = response.standings?.hasNext ?: false
+        page++
+    }
+    return StandingsLoadResult(entries = list, isComplete = !failed && !hasNext)
+}
+
 
 private data class SlimBootstrapCache(
     @SerializedName("players") val players: List<PlayerDto>,
@@ -150,23 +228,31 @@ private data class SlimBootstrapCache(
     @SerializedName("currentGw") val currentGw: GameweekDto?
 )
 
-class FplRepository(private val context: Context) {
+interface BootstrapRepository {
+    fun isBootstrapCacheFresh(maxAgeMinutes: Int = 10): Boolean
+    suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>?
+    suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>
+    suspend fun overlayLiveStats(players: List<PlayerDto>, gwId: Int): List<PlayerDto>?
+}
+
+class FplRepository(private val context: Context) : BootstrapRepository {
 
     private val gson = Gson()
     private val cacheFile = File(context.filesDir, "fpl_slim_bootstrap_cache.json")
 
     companion object {
+        private val refreshMutex = Mutex()
         @Volatile
         private var inMemoryCache: Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? = null
     }
 
-    fun isBootstrapCacheFresh(maxAgeMinutes: Int = 10): Boolean {
+    override fun isBootstrapCacheFresh(maxAgeMinutes: Int): Boolean {
         if (!cacheFile.exists()) return false
         val ageMillis = System.currentTimeMillis() - cacheFile.lastModified()
-        return ageMillis < maxAgeMinutes * 60 * 1000L
+        return ageMillis >= 0L && ageMillis < maxAgeMinutes * 60 * 1000L
     }
 
-    suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? {
+    override suspend fun getCachedBootstrap(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?>? {
 
         inMemoryCache?.let { return it }
 
@@ -195,87 +281,95 @@ class FplRepository(private val context: Context) {
         }
     }
 
-    suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
-        withContext(Dispatchers.IO) {
-            // الجولة الحالية مش معروفة إلا بعد bootstrap، فبنخمّنها من آخر كاش
-            // ونبدأ طلب اللايف بالتوازي. لو التخمين طلع غلط بنلغيه ونطلب الصح.
-            val guessedGwId = inMemoryCache?.third?.id?.takeIf { it > 0 }
+    override suspend fun refreshBootstrapFromNetwork(): Triple<List<PlayerDto>, Map<Int, TeamDto>, GameweekDto?> =
+        refreshMutex.withLock {
+            withContext(Dispatchers.IO) {
+                // الجولة الحالية مش معروفة إلا بعد bootstrap، فبنخمّنها من آخر كاش
+                // ونبدأ طلب اللايف بالتوازي. لو التخمين طلع غلط بنلغيه ونطلب الصح.
+                val guessedGwId = inMemoryCache?.third?.id?.takeIf { it > 0 }
 
-            coroutineScope {
-                val bootstrapDeferred = async { RetrofitClient.api.getBootstrap() }
-                val guessedLiveDeferred = guessedGwId?.let { id -> async { fetchLiveStats(id) } }
+                coroutineScope {
+                    val bootstrapDeferred = async { RetrofitClient.api.getBootstrap() }
+                    val guessedLiveDeferred = guessedGwId?.let { id -> async { fetchLiveStats(id) } }
 
-                val response = bootstrapDeferred.await()
+                    val response = bootstrapDeferred.await()
 
-                val teamsMap = response.teams.associateBy { it.id }
-                val currentGw = response.events.resolveCurrent()
-                val currentGwId = currentGw?.id?.takeIf { it > 0 }
+                    val teamsMap = response.teams.associateBy { it.id }
+                    val currentGw = response.events.resolveCurrent()
+                    val currentGwId = currentGw?.id?.takeIf { it > 0 }
 
-                val upcomingDeadlineGw = response.events.firstOrNull { it.isNext }
-                    ?: response.events.firstOrNull { !it.finished && it.deadlineTime.isNotBlank() }
+                    val upcomingDeadlineGw = response.events.firstOrNull { it.isNext }
+                        ?: response.events.firstOrNull { !it.finished && it.deadlineTime.isNotBlank() }
 
-                if (upcomingDeadlineGw != null) {
-                    context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-                        .edit {
-                            putInt("next_deadline_gw_id", upcomingDeadlineGw.id)
-                                .putString("next_deadline_iso", upcomingDeadlineGw.deadlineTime)
+                    if (upcomingDeadlineGw != null) {
+                        context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+                            .edit {
+                                putInt("next_deadline_gw_id", upcomingDeadlineGw.id)
+                                    .putString("next_deadline_iso", upcomingDeadlineGw.deadlineTime)
+                            }
+                    }
+
+                    // الدقائق والنقاط الحية للجولة الحالية
+                    val liveStats: Map<Int, LiveElementStatsDto?> = when {
+                        currentGwId == null -> {
+                            guessedLiveDeferred?.cancel()
+                            emptyMap()
                         }
+
+                        currentGwId == guessedGwId && guessedLiveDeferred != null ->
+                            guessedLiveDeferred.await() ?: emptyMap()
+
+                        else -> {
+                            guessedLiveDeferred?.cancel()
+                            fetchLiveStats(currentGwId) ?: emptyMap()
+                        }
+                    }
+
+                    val sortedPlayers = applyLive(response.elements, liveStats)
+                        .sortedByDescending { it.totalPoints }
+
+                    try {
+                        val slim = SlimBootstrapCache(
+                            players = sortedPlayers,
+                            teams = response.teams,
+                            currentGw = currentGw
+                        )
+                        val tmpFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+                        tmpFile.bufferedWriter().use { writer ->
+                            gson.toJson(slim, writer)
+                        }
+                        if (!tmpFile.renameTo(cacheFile)) {
+                            cacheFile.delete()
+                            tmpFile.renameTo(cacheFile)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.util.Log.e("FplRepository", "cache write failed", e)
+                    }
+
+                    val result = Triple(sortedPlayers, teamsMap, currentGw)
+                    inMemoryCache = result
+                    result
                 }
-
-                // الدقائق والنقاط الحية للجولة الحالية
-                val liveStats: Map<Int, LiveElementStatsDto?> = when {
-                    currentGwId == null -> {
-                        guessedLiveDeferred?.cancel()
-                        emptyMap()
-                    }
-
-                    currentGwId == guessedGwId && guessedLiveDeferred != null ->
-                        guessedLiveDeferred.await() ?: emptyMap()
-
-                    else -> {
-                        guessedLiveDeferred?.cancel()
-                        fetchLiveStats(currentGwId) ?: emptyMap()
-                    }
-                }
-
-                val sortedPlayers = applyLive(response.elements, liveStats)
-                    .sortedByDescending { it.totalPoints }
-
-                try {
-                    val slim = SlimBootstrapCache(
-                        players = sortedPlayers,
-                        teams = response.teams,
-                        currentGw = currentGw
-                    )
-                    val tmpFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
-                    tmpFile.bufferedWriter().use { writer ->
-                        gson.toJson(slim, writer)
-                    }
-                    if (!tmpFile.renameTo(cacheFile)) {
-                        cacheFile.delete()
-                        tmpFile.renameTo(cacheFile)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    android.util.Log.e("FplRepository", "cache write failed", e)
-                }
-
-                val result = Triple(sortedPlayers, teamsMap, currentGw)
-                inMemoryCache = result
-                result
             }
+
         }
 
     /**
      * تحديث خفيف أثناء المباريات: بيجيب بس نقاط/دقائق اللايف (من غير تحميل bootstrap كامل)
      * ويرجّع قائمة اللاعبين محدّثة، أو null لو الطلب فشل.
      */
-    suspend fun overlayLiveStats(players: List<PlayerDto>, gwId: Int): List<PlayerDto>? =
+    override suspend fun overlayLiveStats(players: List<PlayerDto>, gwId: Int): List<PlayerDto>? =
         withContext(Dispatchers.IO) {
             val live = fetchLiveStats(gwId) ?: return@withContext null
             val updated = applyLive(players, live)
-            inMemoryCache = inMemoryCache?.let { Triple(updated, it.second, it.third) }
+            synchronized(FplRepository::class.java) {
+                inMemoryCache = inMemoryCache?.let {
+                    if (it.first === players && it.third?.id == gwId) Triple(updated, it.second, it.third)
+                    else it
+                }
+            }
             updated
         }
 
@@ -286,14 +380,13 @@ class FplRepository(private val context: Context) {
                 ?: emptyMap()
         }
 
-    // ملحوظة: bonus هنا بيتحوّل لبونص الجولة (live.bonus) زي ما كان.
-    // نظام الإشعارات (مقارنة oldBonus) معتمد على كده، فمتغيّرش ده من غير ما تعدّل الإشعارات.
+    // Preserve season totals; live values belong to the gameweek fields.
     private fun applyLive(
         players: List<PlayerDto>,
         live: Map<Int, LiveElementStatsDto?>
     ): List<PlayerDto> = players.map { player ->
         live[player.id]?.let {
-            player.copy(gwMinutes = it.minutes, gwPoints = it.totalPoints, bonus = it.bonus)
+            player.copy(gwMinutes = it.minutes, gwPoints = it.totalPoints, gwBonus = it.bonus)
         } ?: player
     }
 }
@@ -346,7 +439,8 @@ data class OfficialMatchLineupResult(
     val awaySubs: List<PlayerDto>
 ) {
     val isOfficial: Boolean
-        get() = homeStarters.size >= 8 && awayStarters.size >= 8
+        get() = homeStarters.map { it.id }.distinct().size == 11 &&
+                awayStarters.map { it.id }.distinct().size == 11
 }
 
 object OfficialLineupRepository {
@@ -423,6 +517,8 @@ object OfficialLineupRepository {
                 awayTeam = awayTeam,
                 allPlayers = allPlayers
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -472,6 +568,7 @@ object OfficialLineupRepository {
         if (team == null) return false
         val normEspnName = normalizeName(espnName)
         val normEspnAbbr = espnAbbr.trim().lowercase(Locale.US)
+        if (normEspnName.isBlank() && normEspnAbbr.isBlank()) return false
 
         val aliases = fplTeamCodeToAliases[team.code].orEmpty() +
                 setOf(normalizeName(team.name), team.shortName.trim().lowercase(Locale.US))
@@ -480,8 +577,7 @@ object OfficialLineupRepository {
             alias.isNotEmpty() && (
                     alias == normEspnAbbr ||
                             alias == normEspnName ||
-                            normEspnName.contains(alias) ||
-                            alias.contains(normEspnName)
+                            normEspnName == alias
                     )
         }
     }
@@ -555,6 +651,7 @@ object OfficialLineupRepository {
             val formation = rosterObj.optString("formation").takeIf { it.isNotBlank() && it != "null" }
             val rosterEntries = rosterObj.optJSONArray("roster") ?: continue
 
+            if (homeAway != "home" && homeAway != "away") continue
             val isHome = homeAway == "home"
             val pool = if (isHome) homePool else awayPool
 
@@ -646,6 +743,7 @@ object OfficialLineupRepository {
             .trim()
     }
 }
+
 
 --------------------------------------------------------------------------------
 

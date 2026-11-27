@@ -1,4 +1,3 @@
-
 // ==========================================
 // File: Theme.kt
 // ==========================================
@@ -12,19 +11,18 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 
 enum class AppThemeMode(val id: Int, val titleAr: String) {
-    DEFAULT(0, "FPL Mode"),
     LIGHT(2, "Light Mode"),
     DARK(3, "Dark Mode")
 }
 
 object ThemeState {
-    var currentMode by mutableStateOf(AppThemeMode.DEFAULT)
+    var currentMode by mutableStateOf(AppThemeMode.DARK)
         private set
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-        val savedId = prefs.getInt("app_theme_mode", 0)
-        currentMode = AppThemeMode.entries.find { it.id == savedId } ?: AppThemeMode.DEFAULT
+        val savedId = prefs.getInt("app_theme_mode", AppThemeMode.DARK.id)
+        currentMode = AppThemeMode.entries.find { it.id == savedId } ?: AppThemeMode.DARK
     }
 
     fun setTheme(context: Context, mode: AppThemeMode) {

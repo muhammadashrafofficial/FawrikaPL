@@ -45,6 +45,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
+import com.example.fawrikapl.core.designsystem.FplCompactTopAppBar
 import com.example.fawrikapl.core.designsystem.FplDimens
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
@@ -217,8 +218,13 @@ fun FplMainScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            FplTopAppBar(currentGwName = main.currentGw?.name ?: "FPL Hub")
 
+val gwName = main.currentGw?.name ?: "FPL Hub"
+if (currentTab == NavTab.HOME) {
+    FplTopAppBar(currentGwName = gwName)
+} else {
+    FplCompactTopAppBar(title = currentTab.title, currentGwName = gwName)
+}
             if (main.isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FplHomeSkeleton()

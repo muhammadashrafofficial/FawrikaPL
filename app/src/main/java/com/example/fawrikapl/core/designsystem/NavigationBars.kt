@@ -123,6 +123,41 @@ fun FplTopAppBar(currentGwName: String) {
     }
 }
 
+
+@Composable
+fun FplCompactTopAppBar(title: String, currentGwName: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = FplText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 16.sp,
+            letterSpacing = 0.5.sp
+        )
+        Surface(
+            color = FplText.copy(alpha = 0.1f),
+            shape = RoundedCornerShape(50),
+            border = androidx.compose.foundation.BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
+        ) {
+            Text(
+                text = currentGwName,
+                color = FplGreen,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+
 @Composable
 fun FloatingTranslucentBottomBar(
     currentTab: NavTab,

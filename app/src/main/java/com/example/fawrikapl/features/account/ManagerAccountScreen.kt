@@ -398,8 +398,14 @@ fun ManagerAccountScreen(
                                 value = "${manager.overallPoints}",
                                 highlight = true
                             )
-                            StatColumn(label = strings.gwPointWord, value = "${manager.eventPoints}")
-                            StatColumn(label = strings.overallRank, value = "#${manager.overallRank}")
+                            StatColumn(
+                                label = strings.gwPointWord,
+                                value = "${manager.eventPoints}"
+                            )
+                            StatColumn(
+                                label = strings.overallRank,
+                                value = "#${manager.overallRank}"
+                            )
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Button(
@@ -419,7 +425,11 @@ fun ManagerAccountScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.displayMyTeam, color = FplGreen, fontWeight = FontWeight.Bold)
+                            Text(
+                                strings.displayMyTeam,
+                                color = FplGreen,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -462,7 +472,6 @@ fun ThemeSelectorCard() {
     var showThemeDialog by remember { mutableStateOf(false) }
 
     val (currentBg, currentAccent) = when (currentTheme) {
-        AppThemeMode.DEFAULT -> Color(0xFF37003C) to Color(0xFF00FF87)
         AppThemeMode.DARK -> Color(0xFF0A0A0A) to Color(0xFFFFFFFF)
         AppThemeMode.LIGHT -> Color(0xFFF0F4F8) to Color(0xFF10B981)
     }
@@ -562,12 +571,12 @@ fun ThemeSelectorCard() {
                     AppThemeMode.entries.forEach { mode ->
                         val isSelected = currentTheme == mode
                         val previewBg = when (mode) {
-                            AppThemeMode.DEFAULT -> Color(0xFF37003C)
+
                             AppThemeMode.DARK -> Color(0xFF0A0A0A)
                             AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
                         }
                         val previewAccent = when (mode) {
-                            AppThemeMode.DEFAULT -> Color(0xFF00FF87)
+
                             AppThemeMode.DARK -> Color(0xFFFFFFFF)
                             AppThemeMode.LIGHT -> Color(0xFF10B981)
                         }
@@ -1151,7 +1160,9 @@ fun FollowedNotificationsAccountCard(
                         .background(FplDarkBg)
                         .border(
                             width = 1.dp,
-                            color = if (playersCount > 0) FplGreen.copy(alpha = 0.45f) else FplCyan.copy(alpha = 0.25f),
+                            color = if (playersCount > 0) FplGreen.copy(alpha = 0.45f) else FplCyan.copy(
+                                alpha = 0.25f
+                            ),
                             shape = RoundedCornerShape(12.dp)
                         ),
                     contentAlignment = Alignment.Center

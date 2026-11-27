@@ -5,6 +5,8 @@
 package com.example.fawrikapl.features.alanejila
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapCalls
@@ -60,15 +63,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
@@ -78,6 +86,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
@@ -121,6 +134,27 @@ fun AlaNejilaScreen(
     onPlayerDetailsClick: (PlayerDto) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val pitchLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+
+    fun sharePitch() {
+        scope.launch {
+            val bitmap = pitchLayer.toImageBitmap().asAndroidBitmap()
+            val uri = withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                val file = File(dir, "my_team.png")
+                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share team"))
+        }
+    }
+
     val prefs = remember { context.getSharedPreferences("fawrika_draft_prefs", Context.MODE_PRIVATE) }
     val playersById = remember(players) { players.associateBy { it.id } }
 
@@ -129,6 +163,24 @@ fun AlaNejilaScreen(
     // false = Next Round (GW current+1) قابل للتعديل | true = Current Round (GW current) للعرض فقط
     var isViewingCurrentRound by remember { mutableStateOf(false) }
     val activeGwId = if (isViewingCurrentRound) currentGwId else nextGwId
+
+    // الفريق اللي هيلاقيه كل فريق في الجولة اللي بنجهزها (نفس بيانات الـ fixtures بتاعة شاشة FDR)
+    // لو مفيش fixture للفريق، بنرجع لسعر اللاعب زي الأول
+    val nextOpponentByTeam = remember(upcomingFixtures, teamsMap, activeGwId) {
+        teamsMap.keys.mapNotNull { teamId ->
+            val teamFixtures = FplNativeNetwork.getNextFixturesForTeam(
+                teamId = teamId,
+                allFixtures = upcomingFixtures,
+                teamsMap = teamsMap,
+                limit = 5
+            )
+            val next = teamFixtures.firstOrNull { it.event.toString() == activeGwId.toString() }
+                ?: teamFixtures.firstOrNull()
+            next?.let {
+                teamId to "${it.opponentShortName}(${if (it.isHome) "H" else "A"})"
+            }
+        }.toMap()
+    }
 
     var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
     var swapSourceIndex by remember { mutableStateOf<Int?>(null) }
@@ -560,7 +612,7 @@ fun AlaNejilaScreen(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // كارت الإحصائيات والميزانية المحدث (متوافق مع ثيم التطبيق)
+        // كارت الإحصائيات والميزانية (نسخة مدمجة تناسب الثيم: سطرين، بدون تدرج بنفسجي)
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -572,94 +624,125 @@ fun AlaNejilaScreen(
                             FplGreen.copy(alpha = 0.35f)
                         )
                     ),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = FplSurface)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                FplPurple.copy(alpha = 0.55f),
-                                FplSurface
-                            )
-                        )
-                    )
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                // الجزء العلوي: نقاط الجولة الأساسية (تتوسط الكارت بحجم كبير)
+                // سطر 1: رقم الجولة + الحالة في شيب على اليمين
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (isViewingCurrentRound) FplGreen else FplCyan)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "GW$activeGwId POINTS",
+                        color = FplText.copy(alpha = 0.78f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(
+                                1.dp,
+                                (if (isViewingCurrentRound) FplGreen else FplCyan).copy(alpha = 0.55f),
+                                RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = if (isViewingCurrentRound) "Live Round Score" else "Projected Squad",
+                            color = if (isViewingCurrentRound) FplGreen else FplCyan,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // سطر 2: النقاط + الثلاثة (دكة | تكلفة | بنك)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(FplDarkBg.copy(alpha = 0.65f))
-                        .border(1.dp, FplGreen.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .height(46.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isViewingCurrentRound) FplGreen else FplCyan)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "GW$activeGwId POINTS",
-                                color = FplText.copy(alpha = 0.7f),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
+                    Row {
                         Text(
-                            text = if (isViewingCurrentRound) "Live Round Score" else "Projected Squad",
-                            color = FplCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = "$displayedStarterPoints",
+                            color = FplGreen,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                        Text(
+                            text = "pts",
+                            color = FplText.copy(alpha = 0.5f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .alignByBaseline()
+                                .padding(start = 3.dp)
                         )
                     }
 
-                    Text(
-                        text = "$displayedStarterPoints",
-                        color = FplGreen,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Black
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(38.dp)
+                            .background(FplText.copy(alpha = 0.12f))
                     )
-                }
+                    Spacer(modifier = Modifier.width(10.dp))
 
-                // الجزء السفلي: 3 بطاقات مصغرة متجاورة (Bench Pts | Squad Cost | In Bank)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DraftMetricPill(
-                        label = "Bench Pts",
-                        value = "$displayedBenchPoints",
-                        valueColor = FplText,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    DraftMetricPill(
-                        label = "Squad Cost",
-                        value = "£${String.format(Locale.US, "%.1f", totalSquadCost)}m",
-                        valueColor = if (totalSquadCost > MAX_BUDGET) FplPink else FplText,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    DraftMetricPill(
-                        label = "In Bank",
-                        value = "£${String.format(Locale.US, "%.1f", remainingBank)}m",
-                        valueColor = if (remainingBank < 0) FplPink else FplCyan,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(modifier = Modifier.weight(1f)) {
+                        DraftInlineStat(
+                            label = "Bench Pts",
+                            value = "$displayedBenchPoints",
+                            valueColor = FplText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(30.dp)
+                                .background(FplText.copy(alpha = 0.10f))
+                        )
+                        DraftInlineStat(
+                            label = "Squad Cost",
+                            value = "£${String.format(Locale.US, "%.1f", totalSquadCost)}m",
+                            valueColor = if (totalSquadCost > MAX_BUDGET) FplPink else FplText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(30.dp)
+                                .background(FplText.copy(alpha = 0.10f))
+                        )
+                        DraftInlineStat(
+                            label = "In Bank",
+                            value = "£${String.format(Locale.US, "%.1f", remainingBank)}m",
+                            valueColor = if (remainingBank < 0) FplPink else FplCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -745,86 +828,113 @@ fun AlaNejilaScreen(
         val midIndices = pitchIndices.filter { slotPositions[it] == 3 }
         val fwdIndices = pitchIndices.filter { slotPositions[it] == 4 }
 
-        // رسم أرض الملعب
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(510.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
-                .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeColor = FplText.copy(alpha = 0.25f)
-                val strokeWidth = 3f
+        // رسم أرض الملعب (داخل Box خارجي عشان زرار الـ Share ميظهرش في الصورة)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(510.dp)
+                    .drawWithContent {
+                        pitchLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(pitchLayer)
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
+                    .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeColor = FplText.copy(alpha = 0.25f)
+                    val strokeWidth = 3f
 
-                drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
-                drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
+                    drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
+                    drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
 
-                val rectWidth = size.width * 0.56f
-                val rectX = (size.width - rectWidth) / 2f
+                    val rectWidth = size.width * 0.56f
+                    val rectX = (size.width - rectWidth) / 2f
 
-                drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
-                drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+                    drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+                    drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    DraftPitchRow(
+                        slotIndices = gkIndices,
+                        slotPositions = slotPositions,
+                        slotPlayerIds = slotPlayerIds,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        nextOpponentByTeam = nextOpponentByTeam,
+                        captainId = captainId,
+                        viceCaptainId = viceCaptainId,
+                        swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
+                        isReadOnly = isViewingCurrentRound,
+                        getPoints = ::getPlayerPoints,
+                        onSlotClick = ::onPitchOrBenchSlotClick
+                    )
+                    DraftPitchRow(
+                        slotIndices = defIndices,
+                        slotPositions = slotPositions,
+                        slotPlayerIds = slotPlayerIds,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        nextOpponentByTeam = nextOpponentByTeam,
+                        captainId = captainId,
+                        viceCaptainId = viceCaptainId,
+                        swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
+                        isReadOnly = isViewingCurrentRound,
+                        getPoints = ::getPlayerPoints,
+                        onSlotClick = ::onPitchOrBenchSlotClick
+                    )
+                    DraftPitchRow(
+                        slotIndices = midIndices,
+                        slotPositions = slotPositions,
+                        slotPlayerIds = slotPlayerIds,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        nextOpponentByTeam = nextOpponentByTeam,
+                        captainId = captainId,
+                        viceCaptainId = viceCaptainId,
+                        swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
+                        isReadOnly = isViewingCurrentRound,
+                        getPoints = ::getPlayerPoints,
+                        onSlotClick = ::onPitchOrBenchSlotClick
+                    )
+                    DraftPitchRow(
+                        slotIndices = fwdIndices,
+                        slotPositions = slotPositions,
+                        slotPlayerIds = slotPlayerIds,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        nextOpponentByTeam = nextOpponentByTeam,
+                        captainId = captainId,
+                        viceCaptainId = viceCaptainId,
+                        swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
+                        isReadOnly = isViewingCurrentRound,
+                        getPoints = ::getPlayerPoints,
+                        onSlotClick = ::onPitchOrBenchSlotClick
+                    )
+                }
             }
 
-            Column(
+            IconButton(
+                onClick = { sharePitch() },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(vertical = 14.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
             ) {
-                DraftPitchRow(
-                    slotIndices = gkIndices,
-                    slotPositions = slotPositions,
-                    slotPlayerIds = slotPlayerIds,
-                    playersById = playersById,
-                    teamsMap = teamsMap,
-                    captainId = captainId,
-                    viceCaptainId = viceCaptainId,
-                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
-                    isReadOnly = isViewingCurrentRound,
-                    getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick
-                )
-                DraftPitchRow(
-                    slotIndices = defIndices,
-                    slotPositions = slotPositions,
-                    slotPlayerIds = slotPlayerIds,
-                    playersById = playersById,
-                    teamsMap = teamsMap,
-                    captainId = captainId,
-                    viceCaptainId = viceCaptainId,
-                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
-                    isReadOnly = isViewingCurrentRound,
-                    getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick
-                )
-                DraftPitchRow(
-                    slotIndices = midIndices,
-                    slotPositions = slotPositions,
-                    slotPlayerIds = slotPlayerIds,
-                    playersById = playersById,
-                    teamsMap = teamsMap,
-                    captainId = captainId,
-                    viceCaptainId = viceCaptainId,
-                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
-                    isReadOnly = isViewingCurrentRound,
-                    getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick
-                )
-                DraftPitchRow(
-                    slotIndices = fwdIndices,
-                    slotPositions = slotPositions,
-                    slotPlayerIds = slotPlayerIds,
-                    playersById = playersById,
-                    teamsMap = teamsMap,
-                    captainId = captainId,
-                    viceCaptainId = viceCaptainId,
-                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
-                    isReadOnly = isViewingCurrentRound,
-                    getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share Squad",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -858,6 +968,7 @@ fun AlaNejilaScreen(
                     slotPlayerIds = slotPlayerIds,
                     playersById = playersById,
                     teamsMap = teamsMap,
+                    nextOpponentByTeam = nextOpponentByTeam,
                     captainId = captainId,
                     viceCaptainId = viceCaptainId,
                     swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
@@ -1285,6 +1396,7 @@ private fun DraftPitchRow(
     slotPlayerIds: List<Int?>,
     playersById: Map<Int, PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
+    nextOpponentByTeam: Map<Int, String> = emptyMap(),
     captainId: Int?,
     viceCaptainId: Int?,
     swapSourceIndex: Int?,
@@ -1314,6 +1426,7 @@ private fun DraftPitchRow(
                     player = player,
                     teamShort = team?.shortName ?: "PL",
                     teamCode = team?.code,
+                    nextOpponent = player?.let { nextOpponentByTeam[it.teamId] },
                     isCaptain = player != null && player.id == captainId && !isBench,
                     isViceCaptain = player != null && player.id == viceCaptainId && !isBench,
                     isSwapSelected = swapSourceIndex == slotIdx,
@@ -1333,6 +1446,7 @@ private fun DraftPitchNode(
     player: PlayerDto?,
     teamShort: String,
     teamCode: Int?,
+    nextOpponent: String? = null,
     isCaptain: Boolean,
     isViceCaptain: Boolean,
     isSwapSelected: Boolean,
@@ -1519,10 +1633,17 @@ private fun DraftPitchNode(
                         .padding(horizontal = 1.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    // سطر الكارت السفلي: النقط + الفريق اللي هيلاقيه اللاعب في الجولة الجاية بدل السعر
+                    val bottomText = nextOpponent?.let { "$displayedPoints pts • $it" }
+                        ?: "$displayedPoints pts • £${player.price}m"
                     Text(
-                        text = "$displayedPoints pts • £${player.price}m",
+                        text = bottomText,
                         color = FplGradientTop,
-                        fontSize = if (isFiveInRow) 8.sp else 9.sp,
+                        fontSize = when {
+                            bottomText.length > 16 -> 7.sp
+                            isFiveInRow || bottomText.length > 13 -> 8.sp
+                            else -> 9.sp
+                        },
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
@@ -1714,7 +1835,7 @@ private fun DraftPlayerPickerDialog(
 
 
 @Composable
-private fun DraftMetricPill(
+private fun DraftInlineStat(
     label: String,
     value: String,
     valueColor: Color = FplText,
@@ -1723,15 +1844,11 @@ private fun DraftMetricPill(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(FplDarkBg.copy(alpha = 0.55f))
-            .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-            .padding(vertical = 8.dp, horizontal = 6.dp)
     ) {
         Text(
             text = label,
-            color = FplText.copy(alpha = 0.6f),
-            fontSize = 10.sp,
+            color = FplText.copy(alpha = 0.55f),
+            fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -1739,7 +1856,7 @@ private fun DraftMetricPill(
         Text(
             text = value,
             color = valueColor,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1
         )

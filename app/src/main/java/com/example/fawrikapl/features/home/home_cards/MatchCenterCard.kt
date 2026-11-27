@@ -143,20 +143,7 @@ fun LiveMatchCenterCard(
     var profileTeamStack by remember { mutableStateOf<List<TeamDto>>(emptyList()) }
     var showAllMatches by remember { mutableStateOf(false) }
 
-    // لو المستخدم غيّر الجولة بإيده ما نغيّرهاش له تلقائياً
     var userPickedGw by remember(currentGwId) { mutableStateOf(false) }
-
-    // كل مباريات الجولة الحالية انتهت (نهائي أو مؤقت) ونحن عارضينها الآن
-    val currentGwAllFinished = selectedGwId == currentGwId.coerceIn(1, 38) &&
-            fixtures.isNotEmpty() &&
-            fixtures.all { it.finished || it.finishedProvisional }
-
-    // بعد آخر مباراة في الجولة نعرض الجولة القادمة افتراضياً
-    LaunchedEffect(currentGwAllFinished, nextGwId) {
-        if (currentGwAllFinished && nextGwId != null && !userPickedGw) {
-            selectedGwId = nextGwId.coerceIn(1, 38)
-        }
-    }
 
     suspend fun loadFixtures(gw: Int, showSpinner: Boolean = true, force: Boolean = false) {
         val hasCached = !MatchCenterUiCache.fixturesByGw[gw].isNullOrEmpty()

@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,8 +30,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppLanguage
@@ -43,7 +43,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
-import androidx.compose.ui.platform.LocalLocale
 
 @Composable
 fun TeamAnalysisDialog(
@@ -71,6 +70,8 @@ fun TeamAnalysisDialog(
     var includeName by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
+    var shareAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var shareReady by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
     LaunchedEffect(squadIds, squadGameweek, retry) {
         loading = true; failed = false
@@ -95,36 +96,30 @@ fun TeamAnalysisDialog(
             loading = false
         }
     }
-    Dialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            Modifier
-                .fillMaxWidth(0.97f)
-                .fillMaxHeight(0.94f),
-            shape = RoundedCornerShape(24.dp),
-            color = FplDarkBg
-        ) {
+        containerColor = FplSurface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = FplGreen)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = tr("تحليل فريقي", "Team analysis"),
+                    color = FplText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        text = {
             Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
+                modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        tr("تحليل فريقي", "Team analysis"),
-                        color = FplText,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    TextButton(onClick = onDismiss) { Text(tr("إغلاق", "Close"), color = FplGreen) }
-                }
                 Text(teamName, color = FplText.copy(alpha = .65f), fontSize = 12.sp)
                 val validPrice = price.isBlank() || (price.toDoubleOrNull() ?: 0.0) > 0
                 fun applyPriceFilter() {
@@ -297,7 +292,7 @@ fun TeamAnalysisDialog(
                         }
                     }
                     val updated =
-                        SimpleDateFormat("dd/MM HH:mm", LocalLocale.current.platformLocale).format(Date(data.fetchedAt))
+                        SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(data.fetchedAt))
                     val rows = listOf(
                         listOf(
                             AnalysisTile(
@@ -353,7 +348,7 @@ fun TeamAnalysisDialog(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .background(FplDarkBg)
+                            .background(FplSurface)
                             .padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -407,7 +402,58 @@ fun TeamAnalysisDialog(
                                 )
                             }
                         }
+                        Text(
+                            buildList {
+                                add(
+                                    tr(
+                                        "${squadIds.size} لاعبًا • نقاط خام • آخر3: ",
+                                        "${squadIds.size} players • Raw points • Last3: "
+                                    ) + completed.sorted().joinToString(", ")
+                                )
+                                if (!currentFinished) add(
+                                    tr(
+                                        "الجولة جارية: الترتيب مؤقت، وقد لا يكون اللاعب لعب بعد.",
+                                        "Live GW: provisional ranks; a player may not have played yet."
+                                    )
+                                )
+                                if (!gwKnown || !recentKnown || data.stale) add(
+                                    tr(
+                                        "بيانات ناقصة/قديمة: المقارنة المتأثرة محجوبة.",
+                                        "Missing/stale data: affected comparison withheld."
+                                    )
+                                )
+                                if (suggestionFailed) add(
+                                    tr(
+                                        "تعذر جلب البدائل. أعد المحاولة.",
+                                        "Could not load options. Retry."
+                                    )
+                                )
+                                add(
+                                    tr(
+                                        "مؤشر تجريبي /100 لعينة حتى12، لا نقاط متوقعة أو ضمان تفوق/ميزانية.",
+                                        "Heuristic /100 for up to12 candidates, not predicted points or guaranteed improvement/affordability."
+                                    )
+                                )
+                            }.joinToString("\n"),
+                            color = FplText.copy(alpha = .62f),
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp
+                        )
                     }
+                    TextButton(onClick = { showNotes = !showNotes }) {
+                        Text(
+                            tr(
+                                "ملاحظات الحساب",
+                                "Calculation notes"
+                            ), color = FplCyan
+                        )
+                    }
+                    if (showNotes) Text(
+                        tr(
+                            "قائمة الجولة المسجلة لا تضمن آخر انتقالات قبل الديدلاين. آخر3 تقيس أداء لاعبيك الحاليين لا ملكيتهم وقتها. البديل من نفس المركز، أعلى مؤشر ضمن عينة حتى12 حسبالفورمة والدقائق، ولا يعني بالضرورة تفوقه على لاعبك. الرسم لآخر5 مباريات مكتملة، بنفس المقياس في كل الكروت. التعادل: أقل ID يحدد اللاعب المعروض فقط. الصفر في جولة جارية ليس توصية بيع.",
+                            "Recorded GW squad may not include latest pre-deadline transfers. Last3 measures current players, not past ownership. Same-position option is the highest index in a shortlist of up to12 by form/minutes, not necessarily better than your player. Chart: last5 completed matches on one shared scale. Ties use lowest ID for display only. A live-GW zero is not a sell recommendation."
+                        ), color = FplText.copy(alpha = .65f), fontSize = 11.sp
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             includeName,
@@ -417,99 +463,99 @@ fun TeamAnalysisDialog(
                         fontSize = 12.sp
                     )
                     }
-                    Button(
-                        enabled = !sharing && !suggesting && price == appliedPrice,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            sharing = true; shareFailed = false
-                            scope.launch {
-                                try {
-                                    val summary = TeamAnalysisImageShare.Summary(
-                                        title = tr("ملخص تحليل فريقي", "Team analysis summary"),
-                                        teamName = teamName.takeIf { includeName },
-                                        meta = "GW$squadGameweek • FPL • $updated",
-                                        rows = rows.map { row ->
-                                            row.map { tile ->
-                                                TeamAnalysisImageShare.Cell(
-                                                    tile.label,
-                                                    tile.summary?.player?.name ?: tr(
-                                                        "غير متاح",
-                                                        "Unavailable"
-                                                    ),
-                                                    tile.value?.let {
-                                                        "$it " + if (tile.suggestion) tr(
-                                                            "مؤشر /100",
-                                                            "index /100"
-                                                        ) else tr("نقطة", "pts")
-                                                    } ?: "?",
-                                                    tile.suggestion,
-                                                    tile.tied.takeIf { it > 1 }
-                                                        ?.let { tr("تعادل: $it", "Tied: $it") },
-                                                    teamCode = tile.summary?.player?.teamCode,
-                                                    teamShort = tile.summary?.player?.teamId?.let { teams[it] } ?: "?",
-                                                    isGoalkeeper = tile.summary?.player?.position == 1
-                                                )
-                                            }
-                                        },
-                                        note = buildList {
-                                            if (loading || failed) add(tr("آخر نتيجة محفوظة؛ التحديث لم يكتمل. راجع وقت المصدر.", "Saved result; refresh not complete. Check source timestamp."))
-                                            add(
-                                                tr(
-                                                    "نقاط خام • آخر3: ",
-                                                    "Raw points • Last3: "
-                                                ) + completed.sorted().joinToString(", ")
+                    val doShare: () -> Unit = {
+                        sharing = true; shareFailed = false
+                        scope.launch {
+                            try {
+                                val summary = TeamAnalysisImageShare.Summary(
+                                    title = tr("ملخص تحليل فريقي", "Team analysis summary"),
+                                    teamName = teamName.takeIf { includeName },
+                                    meta = "GW$squadGameweek • FPL • $updated",
+                                    rows = rows.map { row ->
+                                        row.map { tile ->
+                                            TeamAnalysisImageShare.Cell(
+                                                tile.label,
+                                                tile.summary?.player?.name ?: tr(
+                                                    "غير متاح",
+                                                    "Unavailable"
+                                                ),
+                                                tile.value?.let {
+                                                    "$it " + if (tile.suggestion) tr(
+                                                        "مؤشر /100",
+                                                        "index /100"
+                                                    ) else tr("نقطة", "pts")
+                                                } ?: "?",
+                                                tile.suggestion,
+                                                tile.tied.takeIf { it > 1 }
+                                                    ?.let { tr("تعادل: $it", "Tied: $it") },
+                                                teamCode = tile.summary?.player?.teamCode,
+                                                teamShort = tile.summary?.player?.teamId?.let { teams[it] } ?: "?",
+                                                isGoalkeeper = tile.summary?.player?.position == 1
                                             )
-                                            if (!currentFinished) add(
-                                                tr(
-                                                    "الجولة جارية، الترتيب والبديل مؤقتان.",
-                                                    "Live GW: provisional ranks/options."
-                                                )
+                                        }
+                                    },
+                                    note = buildList {
+                                        if (loading || failed) add(tr("آخر نتيجة محفوظة؛ التحديث لم يكتمل. راجع وقت المصدر.", "Saved result; refresh not complete. Check source timestamp."))
+                                        add(
+                                            tr(
+                                                "نقاط خام • آخر3: ",
+                                                "Raw points • Last3: "
+                                            ) + completed.sorted().joinToString(", ")
+                                        )
+                                        if (!currentFinished) add(
+                                            tr(
+                                                "الجولة جارية، الترتيب والبديل مؤقتان.",
+                                                "Live GW: provisional ranks/options."
                                             )
-                                            if (!gwKnown || !recentKnown || data.stale) add(
-                                                tr(
-                                                    "المقارنة المتأثرة ببيانات ناقصة محجوبة.",
-                                                    "Comparisons affected by missing data withheld."
-                                                )
+                                        )
+                                        if (!gwKnown || !recentKnown || data.stale) add(
+                                            tr(
+                                                "المقارنة المتأثرة ببيانات ناقصة محجوبة.",
+                                                "Comparisons affected by missing data withheld."
                                             )
-                                            add(
-                                                tr(
-                                                    "البديل مؤشر تجريبي لعينة حتى12، لا ضمان تفوق أو ميزانية.",
-                                                    "Heuristic option from up to12, no improvement/affordability guarantee."
-                                                )
+                                        )
+                                        add(
+                                            tr(
+                                                "البديل مؤشر تجريبي لعينة حتى12، لا ضمان تفوق أو ميزانية.",
+                                                "Heuristic option from up to12, no improvement/affordability guarantee."
                                             )
-                                            add(
-                                                if (appliedPrice.isBlank()) tr(
-                                                    "بدون سقف سعر",
-                                                    "No price cap"
-                                                ) else tr(
-                                                    "سقف السعر £$appliedPrice م",
-                                                    "Price cap £${appliedPrice}m"
-                                                )
+                                        )
+                                        add(
+                                            if (appliedPrice.isBlank()) tr(
+                                                "بدون سقف سعر",
+                                                "No price cap"
+                                            ) else tr(
+                                                "سقف السعر £$appliedPrice م",
+                                                "Price cap £${appliedPrice}m"
                                             )
-                                        }.joinToString("\n"),
-                                        arabic = arabic
-                                    )
-                                    TeamAnalysisImageShare.share(
-                                        context,
-                                        summary,
-                                        tr("مشاركة صورة التحليل", "Share analysis image")
-                                    )
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    shareFailed = true
-                                } finally {
-                                    sharing = false
-                                }
+                                        )
+                                    }.joinToString("\n"),
+                                    arabic = arabic
+                                )
+                                TeamAnalysisImageShare.share(
+                                    context,
+                                    summary,
+                                    tr("مشاركة صورة التحليل", "Share analysis image")
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                shareFailed = true
+                            } finally {
+                                sharing = false
                             }
-                        }) {
-                        Text(
-                            if (sharing) tr(
-                                "تجهيز الصورة…",
-                                "Preparing image…"
-                            ) else tr("مشاركة كصورة", "Share as image")
-                        )
+                        }
                     }
+                    SideEffect {
+                        shareAction = doShare
+                        shareReady = !suggesting
+                    }
+                    Text(
+                        tr(
+                            "مشاركة محلية فقط. تختار المستلم بنفسك.",
+                            "Local sharing only. You choose the recipient."
+                        ), color = FplText.copy(alpha = .6f), fontSize = 10.sp
+                    )
                     if (shareFailed) Text(
                         tr(
                             "تعذر تجهيز الصورة. حاول مجددًا.",
@@ -518,8 +564,29 @@ fun TeamAnalysisDialog(
                     )
                 }
             }
+        },
+        dismissButton = {
+            Button(
+                enabled = !sharing && shareReady && inputs != null && price == appliedPrice,
+                onClick = { shareAction?.invoke() },
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text(
+                    if (sharing) tr("تجهيز الصورة…", "Preparing image…") else tr("مشاركة كصورة", "Share as image"),
+                    color = FplPurple,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text(tr("إغلاق", "Close"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
+            }
         }
-    }
+    )
 }
 
 internal data class AnalysisTile(
@@ -682,7 +749,7 @@ internal fun PerformanceTile(
                         val fc = when (d) {
                             1, 2 -> FplGreen; 4, 5 -> FplPink; else -> FplText.copy(alpha = .65f)
                         }
-                        /*Text(
+                        Text(
                             "GW${w.gameweek}\n" + (if (fs.isEmpty()) "BLANK" else fs.joinToString("+") { f ->
                                 teams[if (f.homeTeam == s.player.teamId) f.awayTeam else f.homeTeam]
                                     ?: "?"
@@ -694,7 +761,7 @@ internal fun PerformanceTile(
                             color = fc,
                             fontSize = 8.sp,
                             lineHeight = 11.sp
-                        )*/
+                        )
                     }
                 }
             }

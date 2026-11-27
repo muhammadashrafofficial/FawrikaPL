@@ -87,7 +87,7 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 
-const val USE_SAFE_MODE = true
+const val USE_SAFE_MODE = false
 
 internal enum class KitPattern {
     SOLID,

@@ -1,7 +1,3 @@
-// ==========================================
-// File: MainViewModel.kt
-// ==========================================
-
 package com.example.fawrikapl.main_activity
 
 import android.app.Application
@@ -150,6 +146,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val gwId = gw?.id ?: 1
                 loadFixtures(gwId)
                 _state.value.savedManagerId?.let { refreshManager(it, gwId) }
+
+                // فحص تغيّر الأسعار والأحداث بعد التحديث اليدوي. لو فشل الفحص ما نعرضش "تعذر التحديث"
+                // لأن البيانات نفسها اتحدثت.
+                try {
+                    NotificationCoordinator.evaluate(
+                        context = getApplication(),
+                        players = players,
+                        currentGwId = gwId,
+                        fetchMissingTeamIds = false
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "notification evaluate after refresh failed", e)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -1,4 +1,3 @@
-
 package com.example.fawrikapl.core.data
 
 import com.example.fawrikapl.core.model.FixtureDto
@@ -16,7 +15,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
- data class LineupSlot(
+data class LineupSlot(
     val place: Int,
     val abbreviation: String
 )
@@ -42,7 +41,7 @@ object OfficialLineupRepository {
 
     private val lineupCache = ConcurrentHashMap<Int, CacheEntry>()
 
-     private val fplTeamCodeToAliases: Map<Int, Set<String>> = mapOf(
+    private val fplTeamCodeToAliases: Map<Int, Set<String>> = mapOf(
         3 to setOf("ars", "arsenal"),
         7 to setOf("avl", "aston villa", "villa"),
         91 to setOf("bou", "bournemouth", "afc bournemouth"),
@@ -88,8 +87,9 @@ object OfficialLineupRepository {
         val result = try {
             var matchedEventId: String? = null
             for (dateStr in dateCandidates) {
-                val scoreboardJson = fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=$dateStr")
-                    ?: continue
+                val scoreboardJson =
+                    fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=$dateStr")
+                        ?: continue
                 matchedEventId = findMatchingEspnEventId(
                     scoreboardJson = scoreboardJson,
                     homeTeam = homeTeam,
@@ -100,8 +100,9 @@ object OfficialLineupRepository {
 
             val espnEventId = matchedEventId ?: return@withContext null
 
-            val summaryJson = fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=$espnEventId")
-                ?: return@withContext null
+            val summaryJson =
+                fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=$espnEventId")
+                    ?: return@withContext null
 
             parseSummaryLineups(
                 summaryJson = summaryJson,
@@ -140,7 +141,8 @@ object OfficialLineupRepository {
             val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
-            val date = parser.parse(iso) ?: return listOfNotNull(iso.take(10).replace("-", "").takeIf { it.length == 8 })
+            val date = parser.parse(iso) ?: return listOfNotNull(
+                iso.take(10).replace("-", "").takeIf { it.length == 8 })
             val formatter = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
@@ -242,7 +244,8 @@ object OfficialLineupRepository {
         for (i in 0 until rosters.length()) {
             val rosterObj = rosters.optJSONObject(i) ?: continue
             val homeAway = rosterObj.optString("homeAway")
-            val formation = rosterObj.optString("formation").takeIf { it.isNotBlank() && it != "null" }
+            val formation =
+                rosterObj.optString("formation").takeIf { it.isNotBlank() && it != "null" }
             val rosterEntries = rosterObj.optJSONArray("roster") ?: continue
 
             if (homeAway != "home" && homeAway != "away") continue
@@ -270,7 +273,8 @@ object OfficialLineupRepository {
                     if (startersList.none { it.id == matchedPlayer.id }) {
                         startersList.add(matchedPlayer)
                         val place = entry.optInt("formationPlace", 0)
-                        val abbr = entry.optJSONObject("position")?.optString("abbreviation").orEmpty()
+                        val abbr =
+                            entry.optJSONObject("position")?.optString("abbreviation").orEmpty()
                         if (place > 0 && abbr.isNotBlank()) {
                             slotsMap[matchedPlayer.id] = LineupSlot(place, abbr)
                         }
@@ -346,4 +350,87 @@ object OfficialLineupRepository {
             .replace("\\s+".toRegex(), " ")
             .trim()
     }
+
+    // الصق هذا الجزء داخل object OfficialLineupRepository (قبل آخر قوس }) .
+// يستخدم الدوال الخاصة الموجودة فيه: fetchJson, buildDateCandidates, findMatchingEspnEventId, teamMatchesEspn, matchFplPlayer.
+
+    data class GoalTimelineEntry(
+        val minute: String,
+        val scorer: String,
+        val assist: String?,
+        val isHome: Boolean,
+        val ownGoal: Boolean
+    )
+
+    /** أهداف المباراة بدقائقها من ESPN keyEvents. يرجع null لو لم نجد المباراة أو لو عدد الأهداف لا يطابق نتيجة FPL. */
+    suspend fun getGoalTimeline(
+        fixture: FixtureDto,
+        homeTeam: TeamDto?,
+        awayTeam: TeamDto?,
+        allPlayers: List<PlayerDto>
+    ): List<GoalTimelineEntry>? = withContext(Dispatchers.IO) {
+        try {
+            val kickoffIso = fixture.kickoffTime ?: return@withContext null
+            var espnId: String? = null
+            for (d in buildDateCandidates(kickoffIso)) {
+                val sb =
+                    fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=$d")
+                        ?: continue
+                espnId = findMatchingEspnEventId(sb, homeTeam, awayTeam)
+                if (espnId != null) break
+            }
+            val id = espnId ?: return@withContext null
+            val summary =
+                fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=$id")
+                    ?: return@withContext null
+            val events = summary.optJSONArray("keyEvents") ?: return@withContext null
+            val out = mutableListOf<GoalTimelineEntry>()
+            for (i in 0 until events.length()) {
+                val ev = events.optJSONObject(i) ?: continue
+                if (!ev.optBoolean("scoringPlay")) continue
+                val team = ev.optJSONObject("team")
+                val tName = team?.optString("displayName").orEmpty()
+                val tAbbr = team?.optString("abbreviation").orEmpty()
+                val isHome = when {
+                    teamMatchesEspn(homeTeam, tName, tAbbr) -> true
+                    teamMatchesEspn(awayTeam, tName, tAbbr) -> false
+                    else -> return@withContext null
+                }
+                val own = ev.optJSONObject("type")?.optString("text").orEmpty()
+                    .contains("own", ignoreCase = true)
+                val parts = ev.optJSONArray("participants")
+                fun athlete(idx: Int): org.json.JSONObject? =
+                    parts?.optJSONObject(idx)?.optJSONObject("athlete")
+
+                fun nameOf(a: org.json.JSONObject?, scorerSideIsHome: Boolean): String? {
+                    a ?: return null
+                    val full = a.optString("displayName")
+                    if (full.isBlank()) return null
+                    val team = if (scorerSideIsHome) homeTeam else awayTeam
+                    val pool = allPlayers.filter { it.teamId == team?.id }
+                    return matchFplPlayer(full, a.optString("shortName"), pool)?.name
+                        ?: full.trim().split(" ").last()
+                }
+                // الهدف العكسي: اللاعب من الفريق المنافس لصاحب الهدف
+                val scorer = nameOf(athlete(0), if (own) !isHome else isHome) ?: continue
+                val assist = if (own) null else nameOf(athlete(1), isHome)
+                out += GoalTimelineEntry(
+                    ev.optJSONObject("clock")?.optString("displayValue").orEmpty().ifBlank { "" },
+                    scorer,
+                    assist,
+                    isHome,
+                    own
+                )
+            }
+            val h = out.count { it.isHome };
+            val a = out.count { !it.isHome }
+            if (h != (fixture.teamHScore ?: -1) || a != (fixture.teamAScore ?: -1)) null else out
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+
 }

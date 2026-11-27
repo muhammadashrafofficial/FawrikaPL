@@ -86,6 +86,7 @@ import com.example.fawrikapl.core.data.OfficialLineupRepository
 import com.example.fawrikapl.core.data.OfficialMatchLineupResult
 import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
+import com.example.fawrikapl.core.designsystem.PlayerKitOrPhoto
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.FixtureDto
@@ -802,6 +803,47 @@ private fun MatchDetailBottomSheet(
                         contentDescription = "Match Alerts",
                         tint = if (isAlertEnabled) FplGreen else FplText.copy(alpha = 0.75f),
                         modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            // زر مشاركة ملخص المباراة (بعد انتهاء المباراة فقط)
+            if (isFinished && fixture.teamHScore != null && fixture.teamAScore != null) {
+                val shareScope = rememberCoroutineScope()
+                var isPreparingShare by remember(fixture.id) { mutableStateOf(false) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(FplGreen.copy(alpha = 0.14f))
+                        .border(1.dp, FplGreen.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .clickable(enabled = !isPreparingShare) {
+                            shareScope.launch {
+                                isPreparingShare = true
+                                try {
+                                    val summary = buildMatchShareSummary(fixture, homeTeam, awayTeam, playersById)
+                                    if (summary == null) {
+                                        Toast.makeText(context, "Match summary not available", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        MatchShareImage.share(context, summary, "Share match summary")
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "Could not create the card", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    isPreparingShare = false
+                                }
+                            }
+                        }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isPreparingShare) "…" else "Share match summary",
+                        color = FplGreen,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -2013,7 +2055,8 @@ private fun LineupPitchRow(
                     .width(if (rowPlayers.size >= 5) 58.dp else 66.dp)
                     .clickable { onPlayerClick(player) }
             ) {
-                TeamKitIcon(
+                PlayerKitOrPhoto(
+                    playerCode = player.code,
                     teamCode = player.teamCode.takeIf { it > 0 } ?: team?.code,
                     teamShort = team?.shortName ?: "PL",
                     isGoalkeeper = player.position == 1,

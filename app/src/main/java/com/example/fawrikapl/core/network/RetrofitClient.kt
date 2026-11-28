@@ -39,13 +39,13 @@ object RetrofitClient {
             .build()
     }
 
-    val api: FplApi by lazy {
+    val api: FplApiCallable by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(FplApi::class.java)
+            .create(FplApiCallable::class.java)
     }
 }
 

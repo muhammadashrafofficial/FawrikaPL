@@ -42,7 +42,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
-private const val DEADLINE_SNIPER_WORK_NAME = "fpl_deadline_sniper"
 private const val PREFS_NAME = "fpl_prefs"
 private const val SNAPSHOT_PREFS = "fpl_notif_snapshots"
 private const val LIVE_FAST_WORK_NAME = "fpl_live_match_fast_poll"
@@ -160,6 +159,7 @@ class FplNotificationWorker(
 }
 
 class DeadlineAlarmReceiver : BroadcastReceiver() {
+
     override fun onReceive(context: Context, intent: Intent) {
         val gwId = intent.getIntExtra("gw_id", -1)
         val deadlineMillis = intent.getLongExtra("deadline_millis", 0L)

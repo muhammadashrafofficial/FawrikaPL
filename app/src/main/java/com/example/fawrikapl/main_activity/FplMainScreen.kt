@@ -220,11 +220,13 @@ fun FplMainScreen(
         ) {
 
 val gwName = main.currentGw?.name ?: "FPL Hub"
-if (currentTab == NavTab.HOME) {
-    FplTopAppBar(currentGwName = gwName)
-} else {
-    FplCompactTopAppBar(title = currentTab.title, currentGwName = gwName)
-}
+            if (currentTab == NavTab.HOME) {
+                if (!showHomeSquadsPage) {
+                    FplTopAppBar(currentGwName = gwName)
+                }
+            } else {
+                FplCompactTopAppBar(title = currentTab.title, currentGwName = gwName)
+            }
             if (main.isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FplHomeSkeleton()

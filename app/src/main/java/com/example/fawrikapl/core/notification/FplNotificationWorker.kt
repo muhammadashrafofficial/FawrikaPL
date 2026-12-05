@@ -679,8 +679,6 @@ private fun evaluateAndSendNotificationsLocked(
                     )
                 }
 
-                // إشعارات الجول والأسيست المحلية اتوقفت: الـWorker (FCM) بيغطيها.
-                // الـsnapshot (goals/assists) لسه بيتحدث تحت.
                 val sameGameweek = currentGwId == null || oldObj.optInt("gwId", -1) == currentGwId
                 val bonusKey = "${currentGwId ?: oldObj.optInt("gwId", -1)}_${player.id}"
                 // بونص: مرة واحدة بس لكل لاعب في الجولة، وبعد ما كل ماتشات فريقه تخلص (القيمة النهائية).
@@ -722,7 +720,6 @@ private fun evaluateAndSendNotificationsLocked(
         pendingSnapshots[key] = newSnapshot.toString()
     }
 
-    // 2. نبعت الإشعارات الفردية ونسجل اللاعبين اللي فشل إرسالهم فقط
     val failedPlayerKeys = mutableSetOf<String>()
     pendingNotifications.forEach { notif ->
         val sent = FplNotificationHelper.sendNotification(
@@ -738,7 +735,6 @@ private fun evaluateAndSendNotificationsLocked(
         if (sent && notif.bonusKey != null) newBonusNotified.add(notif.bonusKey)
     }
 
-    // 3. نبعت ملخص الأسعار ولو فشل نستبعد لاعبي الملخص من الحفظ
     val summarySent = sendPriceSummary(context, risers, fallers)
     if (!summarySent) {
         (risers + fallers).forEach { failedPlayerKeys.add("player_${it.id}") }

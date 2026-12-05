@@ -7,6 +7,7 @@ package com.example.fawrikapl.features.home.transfers
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,13 +57,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FdrPalette
@@ -244,6 +254,27 @@ private fun TransferPlannerContent(
     val strings = LocalAppStrings.current
     val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
     val squadIds = remember(managerPicks) { managerPicks.map { it.playerId }.toSet() }
+    // التشكيل الحالي: الأساسي (خانات 1..11) والبدلاء (12..15) - داتا الـpicks الموجودة أصلاً في الشاشة
+    val starters = remember(managerPicks, playersById) {
+        managerPicks
+            .filter { it.pitchPosition in 1..11 }
+            .sortedBy { it.pitchPosition }
+            .mapNotNull { playersById[it.playerId] }
+    }
+    val benchPlayers = remember(managerPicks, playersById) {
+        managerPicks
+            .filter { it.pitchPosition in 12..15 }
+            .sortedBy { it.pitchPosition }
+            .mapNotNull { playersById[it.playerId] }
+    }
+    val pitchRows = remember(starters) {
+        listOf(
+            starters.filter { it.position == 1 },
+            starters.filter { it.position == 2 },
+            starters.filter { it.position == 3 },
+            starters.filter { it.position == 4 }
+        ).filter { it.isNotEmpty() }
+    }
     val moves = remember { mutableStateListOf<PlannedMove>() }
     var freeTransfers by remember { mutableIntStateOf(1) }
     var sheet by remember { mutableStateOf<TransferSheet>(TransferSheet.None) }
@@ -357,40 +388,16 @@ private fun TransferPlannerContent(
             .padding(bottom = bottomBarContentPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // شريط الفلوس والتحويلات
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(FplSurface)
-                .padding(vertical = 12.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatCell(strings.trBankLabel, money(data.bankTenths), FplText)
-            StatCell(
-                strings.trAfterMoves,
-                money(summary.bankAfterTenths),
-                if (summary.overBudget) FplPink else FplGreen
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(strings.trFreeTransfers, color = FplText.copy(alpha = 0.55f), fontSize = 10.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StepperButton("−", enabled = freeTransfers > 0) { freeTransfers-- }
-                    Text(
-                        text = "$freeTransfers",
-                        color = FplText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    StepperButton("+", enabled = freeTransfers < MAX_FREE_TRANSFERS) { freeTransfers++ }
-                }
-            }
-            StatCell(
-                strings.trHit,
-                if (summary.hitPoints == 0) "-0" else "-${summary.hitPoints}",
-                if (summary.hitPoints == 0) FplGreen else FplOrange
+        // الملعب: التشكيل الحالي والتحويلات المخططة مرسومة عليه
+        if (pitchRows.isNotEmpty()) {
+            PlannerPitchCard(
+                rows = pitchRows,
+                bench = benchPlayers,
+                moves = moves.toList(),
+                playersById = playersById,
+                teamsMap = teamsMap,
+                strings = strings,
+                onPickIn = { outId -> sheet = TransferSheet.PickIn(outId) }
             )
         }
 
@@ -426,82 +433,18 @@ private fun TransferPlannerContent(
         moves.toList().forEach { move ->
             val out = playersById[move.outId] ?: return@forEach
             val inn = move.inId?.let { playersById[it] }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(FplSurface)
-                    .padding(14.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    PlayerBlock(
-                        label = strings.trOut,
-                        labelColor = FplPink,
-                        player = out,
-                        teamShort = teamShort(out),
-                        xPts = xPts(out.id),
-                        difficulties = emptyList(),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = FplCyan,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .align(Alignment.CenterVertically)
-                    )
-                    if (inn != null) {
-                        PlayerBlock(
-                            label = strings.trIn,
-                            labelColor = FplGreen,
-                            player = inn,
-                            teamShort = teamShort(inn),
-                            xPts = xPts(inn.id),
-                            difficulties = data.outlooks[inn.id]?.upcomingDifficulties.orEmpty(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { sheet = TransferSheet.PickIn(out.id) }
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, FplCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                .clickable { sheet = TransferSheet.PickIn(out.id) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(strings.trChooseReplacement, color = FplCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.padding(start = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (inn != null) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = strings.trShare,
-                                tint = FplCyan,
-                                modifier = Modifier
-                                    .size(17.dp)
-                                    .clickable(enabled = !isSharing) {
-                                        captureAndShare(move.outId)
-                                    }
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        Text(
-                            text = "✕",
-                            color = FplText.copy(alpha = 0.5f),
-                            fontSize = 14.sp,
-                            modifier = Modifier.clickable { moves.removeAll { it.outId == move.outId } }
-                        )
-                    }
-                }
-            }
+            CompactMoveRow(
+                out = out,
+                inn = inn,
+                inTeamShort = if (inn != null) teamShort(inn) else "",
+                inXPts = if (inn != null) xPts(inn.id) else 0.0,
+                inDifficulties = if (inn != null) data.outlooks[inn.id]?.upcomingDifficulties.orEmpty() else emptyList(),
+                strings = strings,
+                isSharing = isSharing,
+                onPickIn = { sheet = TransferSheet.PickIn(move.outId) },
+                onShare = { captureAndShare(move.outId) },
+                onRemove = { moves.removeAll { it.outId == move.outId } }
+            )
         }
 
         // إضافة تحويل
@@ -520,6 +463,43 @@ private fun TransferPlannerContent(
                 color = FplCyan.copy(alpha = if (canAdd) 1f else 0.4f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
+            )
+        }
+
+        // شريط الفلوس والتحويلات
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(FplSurface)
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatCell(strings.trBankLabel, money(data.bankTenths), FplText)
+            StatCell(
+                strings.trAfterMoves,
+                money(summary.bankAfterTenths),
+                if (summary.overBudget) FplPink else FplGreen
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(strings.trFreeTransfers, color = FplText.copy(alpha = 0.55f), fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StepperButton("−", enabled = freeTransfers > 0) { freeTransfers-- }
+                    Text(
+                        text = "$freeTransfers",
+                        color = FplText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    StepperButton("+", enabled = freeTransfers < MAX_FREE_TRANSFERS) { freeTransfers++ }
+                }
+            }
+            StatCell(
+                strings.trHit,
+                if (summary.hitPoints == 0) "-0" else "-${summary.hitPoints}",
+                if (summary.hitPoints == 0) FplGreen else FplOrange
             )
         }
 
@@ -723,6 +703,395 @@ private fun TransferPlannerContent(
     }
 }
 
+// ------------------------------------------------------------------
+// ملعب المخطط: التشكيل الحالي + اللاعب الخارج (بمحيط أحمر) والداخل (أخضر)
+// ------------------------------------------------------------------
+@Composable
+private fun PlannerPitchCard(
+    rows: List<List<PlayerDto>>,
+    bench: List<PlayerDto>,
+    moves: List<PlannedMove>,
+    playersById: Map<Int, PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    strings: AppStrings,
+    onPickIn: (Int) -> Unit
+) {
+    // البدلاء بيظهروا بس لو فيه تحويل ماشي على واحد منهم
+    val showBench = bench.any { p -> moves.any { it.outId == p.id } }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF0A1712))
+            .border(1.dp, FplText.copy(alpha = 0.07f), RoundedCornerShape(18.dp))
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                // شرائط النجيلة وخطوط الملعب
+                val stripes = 8
+                val stripeH = size.height / stripes
+                for (i in 0 until stripes) {
+                    if (i % 2 == 1) {
+                        drawRect(
+                            color = FplGreen.copy(alpha = 0.05f),
+                            topLeft = Offset(0f, i * stripeH),
+                            size = Size(size.width, stripeH)
+                        )
+                    }
+                }
+                val line = FplText.copy(alpha = 0.07f)
+                val stroke = 1.dp.toPx()
+                val inset = 6.dp.toPx()
+                drawRect(
+                    color = line,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                    style = Stroke(stroke)
+                )
+                drawLine(
+                    color = line,
+                    start = Offset(inset, size.height / 2f),
+                    end = Offset(size.width - inset, size.height / 2f),
+                    strokeWidth = stroke
+                )
+                drawCircle(
+                    color = line,
+                    radius = 24.dp.toPx(),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    style = Stroke(stroke)
+                )
+                val boxW = size.width * 0.46f
+                val boxH = 30.dp.toPx()
+                drawRect(
+                    color = line,
+                    topLeft = Offset((size.width - boxW) / 2f, inset),
+                    size = Size(boxW, boxH),
+                    style = Stroke(stroke)
+                )
+                drawRect(
+                    color = line,
+                    topLeft = Offset((size.width - boxW) / 2f, size.height - inset - boxH),
+                    size = Size(boxW, boxH),
+                    style = Stroke(stroke)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rows.forEach { row ->
+                    PitchRow(
+                        row = row,
+                        moves = moves,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        strings = strings,
+                        onPickIn = onPickIn
+                    )
+                }
+                if (showBench) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(FplText.copy(alpha = 0.06f))
+                    )
+                    PitchRow(
+                        row = bench,
+                        moves = moves,
+                        playersById = playersById,
+                        teamsMap = teamsMap,
+                        strings = strings,
+                        onPickIn = onPickIn,
+                        compact = true
+                    )
+                }
+            }
+        }
+        if (moves.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.22f))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                PitchLegend(FplPink, strings.trOut)
+                PitchLegend(FplGreen, strings.trIn)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PitchLegend(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(label, color = FplText.copy(alpha = 0.55f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PitchRow(
+    row: List<PlayerDto>,
+    moves: List<PlannedMove>,
+    playersById: Map<Int, PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    strings: AppStrings,
+    onPickIn: (Int) -> Unit,
+    compact: Boolean = false
+) {
+    val slotWidth = when {
+        row.size >= 5 -> 56.dp
+        row.size == 4 -> 64.dp
+        row.size == 3 -> 68.dp
+        else -> 74.dp
+    }
+    val kit = if (compact) 22.dp else 28.dp
+    val outKit = if (compact) 20.dp else 24.dp
+    val nameSize = if (compact) 8.sp else 9.5.sp
+    val outNameSize = if (compact) 7.5.sp else 8.5.sp
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        row.forEach { player ->
+            val move = moves.firstOrNull { it.outId == player.id }
+            val inn = move?.inId?.let { playersById[it] }
+            Column(
+                modifier = Modifier.width(slotWidth),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (move == null) {
+                    PitchChip(
+                        player = player,
+                        teamShort = teamsMap[player.teamId]?.shortName ?: "",
+                        width = slotWidth - 4.dp,
+                        kitSize = kit,
+                        nameSize = nameSize,
+                        price = if (compact) null else money(player.nowCost),
+                        borderColor = null,
+                        background = Color.Transparent,
+                        strike = false
+                    )
+                } else {
+                    // اللاعب اللي بيخرج
+                    PitchChip(
+                        player = player,
+                        teamShort = teamsMap[player.teamId]?.shortName ?: "",
+                        width = slotWidth - 4.dp,
+                        kitSize = outKit,
+                        nameSize = outNameSize,
+                        price = null,
+                        borderColor = FplPink.copy(alpha = 0.75f),
+                        background = FplPink.copy(alpha = 0.10f),
+                        strike = true
+                    )
+                    Icon(
+                        imageVector = Icons.Default.SwapVert,
+                        contentDescription = null,
+                        tint = FplCyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    if (inn != null) {
+                        Box(modifier = Modifier.clickable { onPickIn(player.id) }) {
+                            PitchChip(
+                                player = inn,
+                                teamShort = teamsMap[inn.teamId]?.shortName ?: "",
+                                width = slotWidth - 4.dp,
+                                kitSize = kit,
+                                nameSize = nameSize,
+                                price = money(inn.nowCost),
+                                borderColor = FplGreen,
+                                background = FplGreen.copy(alpha = 0.16f),
+                                strike = false
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(FplCyan.copy(alpha = 0.10f))
+                                .border(1.dp, FplCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                .clickable { onPickIn(player.id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = strings.trChooseReplacement,
+                                tint = FplCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PitchChip(
+    player: PlayerDto,
+    teamShort: String,
+    width: Dp,
+    kitSize: Dp,
+    nameSize: TextUnit,
+    price: String?,
+    borderColor: Color?,
+    background: Color,
+    strike: Boolean
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(width)
+            .clip(shape)
+            .background(background)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
+            .padding(horizontal = 2.dp, vertical = 3.dp)
+    ) {
+        TeamKitIcon(
+            teamCode = player.teamCode,
+            teamShort = teamShort,
+            isGoalkeeper = player.position == 1,
+            modifier = Modifier.size(kitSize)
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = player.name,
+            color = if (strike) FplText.copy(alpha = 0.55f) else FplText,
+            fontSize = nameSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None
+        )
+        if (price != null) {
+            Text(text = price, color = FplText.copy(alpha = 0.45f), fontSize = 8.sp, maxLines = 1)
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// سطر الأرقام المختصر تحت الملعب (سطر لكل تحويل)
+// ------------------------------------------------------------------
+@Composable
+private fun CompactMoveRow(
+    out: PlayerDto,
+    inn: PlayerDto?,
+    inTeamShort: String,
+    inXPts: Double,
+    inDifficulties: List<Int>,
+    strings: AppStrings,
+    isSharing: Boolean,
+    onPickIn: () -> Unit,
+    onShare: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .padding(horizontal = 11.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (inn == null) Modifier.clickable { onPickIn() } else Modifier),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (inn != null) {
+                TeamKitIcon(
+                    teamCode = inn.teamCode,
+                    teamShort = inTeamShort,
+                    isGoalkeeper = inn.position == 1,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = inn?.name ?: strings.trChooseReplacement,
+                    color = if (inn != null) FplText else FplCyan,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (inn != null) {
+                    Text(
+                        text = inn.positionName + " · " + inTeamShort + " · " + money(inn.nowCost),
+                        color = FplText.copy(alpha = 0.55f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (inn != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(oneDecimal(inXPts), color = FplGreen, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("xPts", color = FplText.copy(alpha = 0.45f), fontSize = 8.5.sp)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = out.name + " · " + money(out.nowCost),
+                color = FplPink.copy(alpha = 0.9f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (inn != null) TextDecoration.LineThrough else TextDecoration.None,
+                modifier = Modifier.weight(1f)
+            )
+            if (inn != null && inDifficulties.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(6.dp))
+                DifficultyPills(inDifficulties)
+            }
+            if (inn != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = strings.trShare,
+                    tint = FplCyan,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable(enabled = !isSharing) { onShare() }
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "✕",
+                color = FplText.copy(alpha = 0.5f),
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { onRemove() }
+            )
+        }
+    }
+}
+
 @Composable
 private fun StatCell(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -788,45 +1157,6 @@ internal fun DifficultyPills(difficulties: List<Int>) {
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayerBlock(
-    label: String,
-    labelColor: Color,
-    player: PlayerDto,
-    teamShort: String,
-    xPts: Double,
-    difficulties: List<Int>,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.padding(horizontal = 4.dp)) {
-        Text(label, color = labelColor, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
-        Text(
-            text = player.name,
-            color = FplText,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = "${player.positionName} · $teamShort · ${money(player.nowCost)}",
-            color = FplText.copy(alpha = 0.6f),
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = "xPts ${oneDecimal(xPts)}",
-            color = labelColor.copy(alpha = 0.9f),
-            fontSize = 11.sp
-        )
-        if (difficulties.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            DifficultyPills(difficulties)
         }
     }
 }

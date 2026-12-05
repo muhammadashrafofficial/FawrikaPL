@@ -85,8 +85,8 @@ import com.example.fawrikapl.core.data.LineupSlot
 import com.example.fawrikapl.core.data.OfficialLineupRepository
 import com.example.fawrikapl.core.data.OfficialMatchLineupResult
 import com.example.fawrikapl.core.designsystem.FdrPalette
-import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.PlayerKitOrPhoto
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.FixtureDto
@@ -105,6 +105,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
@@ -129,7 +130,6 @@ fun LiveMatchCenterCard(
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val playersById = remember(players) { players.associateBy { it.id } }
-
 
     var selectedGwId by remember(currentGwId) { mutableIntStateOf(currentGwId.coerceIn(1, 38)) }
     var fixtures by remember(selectedGwId) {
@@ -175,7 +175,6 @@ fun LiveMatchCenterCard(
         }
     }
 
-
     val hasLiveMatch = remember(fixtures) {
         fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
     }
@@ -190,6 +189,11 @@ fun LiveMatchCenterCard(
 
     val displayedFixtures = remember(fixtures, showAllMatches) {
         if (showAllMatches || fixtures.size <= 4) fixtures else fixtures.take(4)
+    }
+
+    // تجميع المباريات المعروضة حسب اليوم مع إعطاء الأولوية للمباريات المباشرة
+    val groupedDaySections = remember(displayedFixtures) {
+        groupFixturesByDay(displayedFixtures)
     }
 
     val selectedFixture = remember(fixtures, selectedFixtureId) {
@@ -229,6 +233,7 @@ fun LiveMatchCenterCard(
             onDismiss = { profileTeamStack = emptyList() }
         )
     }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -336,7 +341,8 @@ fun LiveMatchCenterCard(
                                     force = true
                                 )
                             }
-                        }, modifier = Modifier.size(28.dp)
+                        },
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -377,15 +383,27 @@ fun LiveMatchCenterCard(
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    displayedFixtures.forEach { fix ->
-                        FixtureMatchItem(
-                            fixture = fix,
-                            homeTeam = teamsMap[fix.teamH],
-                            awayTeam = teamsMap[fix.teamA],
-                            isSelected = selectedFixtureId == fix.id,
-                            onClick = { selectedFixtureId = fix.id }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    groupedDaySections.forEach { daySection ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // هيدر اليوم
+                            MatchDayHeaderRow(
+                                title = daySection.dayTitle,
+                                matchCount = daySection.matches.size,
+                                hasLive = daySection.hasLiveMatch
+                            )
+
+                            // مباريات هذا اليوم
+                            daySection.matches.forEach { fix ->
+                                FixtureMatchItem(
+                                    fixture = fix,
+                                    homeTeam = teamsMap[fix.teamH],
+                                    awayTeam = teamsMap[fix.teamA],
+                                    isSelected = selectedFixtureId == fix.id,
+                                    onClick = { selectedFixtureId = fix.id }
+                                )
+                            }
+                        }
                     }
 
                     if (fixtures.size > 4) {
@@ -420,6 +438,147 @@ fun LiveMatchCenterCard(
             }
         }
     }
+}
+
+@Composable
+private fun MatchDayHeaderRow(
+    title: String,
+    matchCount: Int,
+    hasLive: Boolean
+) {
+    val accentColor = if (hasLive) FplGreen else FplCyan
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = FplText.copy(alpha = 0.85f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(FplText.copy(alpha = 0.08f))
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = "$matchCount",
+                color = accentColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+}
+
+private data class FixtureDaySection(
+    val dayKey: String,
+    val dayTitle: String,
+    val matches: List<FixtureDto>,
+    val hasLiveMatch: Boolean
+)
+
+private fun groupFixturesByDay(fixtures: List<FixtureDto>): List<FixtureDaySection> {
+    val locale = Locale.getDefault()
+    val isArabic = locale.language == "ar"
+    val utcZone = TimeZone.getTimeZone("UTC")
+    val localZone = TimeZone.getDefault()
+
+    val isoParser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+        timeZone = utcZone
+    }
+    val keyFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = localZone
+    }
+    val dayDisplayFormatter = SimpleDateFormat(
+        if (isArabic) "EEEE، d MMM" else "EEE, d MMM",
+        locale
+    ).apply {
+        timeZone = localZone
+    }
+
+    val now = Calendar.getInstance(localZone)
+    val todayKey = keyFormatter.format(now.time)
+
+    val tomorrowCal = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, 1)
+    }
+    val tomorrowKey = keyFormatter.format(tomorrowCal.time)
+
+    val yesterdayCal = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, -1)
+    }
+    val yesterdayKey = keyFormatter.format(yesterdayCal.time)
+
+    val grouped = linkedMapOf<String, MutableList<FixtureDto>>()
+    val titlesByKey = mutableMapOf<String, String>()
+
+    for (fix in fixtures) {
+        val rawKickoff = fix.kickoffTime?.take(19)
+        val parsedDate = if (!rawKickoff.isNullOrBlank()) {
+            try {
+                isoParser.parse(rawKickoff)
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        val key: String
+        val title: String
+
+        if (parsedDate != null) {
+            key = keyFormatter.format(parsedDate)
+            val formattedDate = dayDisplayFormatter.format(parsedDate)
+            title = when (key) {
+                todayKey -> if (isArabic) "اليوم • $formattedDate" else "Today • $formattedDate"
+                tomorrowKey -> if (isArabic) "غداً • $formattedDate" else "Tomorrow • $formattedDate"
+                yesterdayKey -> if (isArabic) "أمس • $formattedDate" else "Yesterday • $formattedDate"
+                else -> formattedDate
+            }
+        } else {
+            key = "TBD"
+            title = if (isArabic) "لم يحدد الموعد بعد" else "Date TBD"
+        }
+
+        titlesByKey[key] = title
+        grouped.getOrPut(key) { mutableListOf() }.add(fix)
+    }
+
+    return grouped.map { (key, dayMatches) ->
+        val sortedDayMatches = dayMatches.sortedWith(
+            compareByDescending<FixtureDto> {
+                it.started == true && !it.finished && !it.finishedProvisional
+            }.thenBy { it.kickoffTime ?: "9999" }
+        )
+        FixtureDaySection(
+            dayKey = key,
+            dayTitle = titlesByKey[key] ?: key,
+            matches = sortedDayMatches,
+            hasLiveMatch = sortedDayMatches.any {
+                it.started == true && !it.finished && !it.finishedProvisional
+            }
+        )
+    }.sortedByDescending { it.hasLiveMatch }
 }
 
 @Composable
@@ -1300,8 +1459,6 @@ private fun MatchStatsAndEventsSection(
             }
         }
 
-
-
         // 2. قسم الـ BPS والبونص المباشر / النهائي
         val bpsHome = bpsGroup?.home.orEmpty().sortedByDescending { it.value }.take(5)
         val bpsAway = bpsGroup?.away.orEmpty().sortedByDescending { it.value }.take(5)
@@ -1905,7 +2062,6 @@ private fun lineupRowsFromSlots(
     val sorted = outfield.sortedWith(
         compareBy<PlayerDto>(
             { slotDepth(slots[it.id]!!.abbreviation)!! },
-            { slotLateral(slots[it.id]!!.abbreviation) },
             { slots[it.id]!!.place }
         )
     )
@@ -1930,7 +2086,6 @@ private fun lineupRowsFromSlots(
     }
     return rows
 }
-
 
 
 @Composable

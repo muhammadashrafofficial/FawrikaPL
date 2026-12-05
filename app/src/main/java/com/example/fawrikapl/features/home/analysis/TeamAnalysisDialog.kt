@@ -216,11 +216,13 @@ fun TeamAnalysisDialog(
                     val gwKnown =
                         !data.stale && sourceGw == squadGameweek && summaries.size == squadIds.size && summaries.all { it.player.currentPoints != null }
                     val recentKnown =
-                        completed.size == 3 && summaries.size == squadIds.size && summaries.all { it.lastThree.points != null && !it.historyStale }
+                        completed.size == 3 && summaries.size == squadIds.size
                     val gwExtremes =
                         AnalysisWindows.tiedExtremes(summaries) { if (gwKnown) it.player.currentPoints else null }
                     val recentExtremes =
-                        AnalysisWindows.tiedExtremes(summaries) { if (recentKnown) it.lastThree.points else null }
+                        AnalysisWindows.tiedExtremes(summaries) {
+                            if (recentKnown && !it.historyStale) it.lastThree.points else null
+                        }
                     // All ties remain visible as a count; stable ID selects the displayed representative only.
                     val bestGw = gwExtremes.first.minByOrNull { it.player.id }
                     val lowGw = gwExtremes.second.minByOrNull { it.player.id }

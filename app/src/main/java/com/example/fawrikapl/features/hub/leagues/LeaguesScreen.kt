@@ -37,6 +37,7 @@ import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.data.fetchLeagueStandingsByPhase
+import com.example.fawrikapl.core.model.LeagueCategory
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
 import com.example.fawrikapl.core.model.LeagueStandingsResponse
@@ -543,18 +544,61 @@ fun LeaguesScreen(
                     }
                 }
             } else {
-                itemsIndexed(items = managerInfo.classicLeagues, key = { _, league -> league.id }) { _, league ->
-                    LeagueCardItem(
-                        league = league,
-                        onClick = {
-                            selectedLeague = league
-                            searchQuery = ""
-                            sortMode = LeagueSortMode.OVERALL
-                            loadLeagueData(league.id, LeagueSortMode.OVERALL, selectedMonth)
+                val grouped = managerInfo.classicLeagues.groupBy { it.category }
+                val sections = listOf(
+                    Triple(LeagueCategory.INVITATIONAL, "Invitational Classic Leagues", "دوريات الدعوة الخاصة"),
+                    Triple(LeagueCategory.GENERAL, "General Leagues", "الدوريات العامة"),
+                    Triple(LeagueCategory.BROADCASTER, "Broadcaster Leagues", "دوريات القنوات")
+                )
+                sections.forEach { (cat, title, subtitle) ->
+                    val list = grouped[cat].orEmpty()
+                    if (list.isNotEmpty()) {
+                        item(key = "header_${cat.name}") {
+                            LeagueSectionHeader(title = title, subtitle = subtitle, count = list.size)
                         }
-                    )
+                        items(items = list, key = { league -> "${cat.name}_${league.id}" }) { league ->
+                            LeagueCardItem(
+                                league = league,
+                                onClick = {
+                                    selectedLeague = league
+                                    searchQuery = ""
+                                    sortMode = LeagueSortMode.OVERALL
+                                    loadLeagueData(league.id, LeagueSortMode.OVERALL, selectedMonth)
+                                }
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun LeagueSectionHeader(title: String, subtitle: String, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(text = title, color = FplCyan, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text(text = subtitle, color = FplText.copy(alpha = 0.6f), fontSize = 12.sp)
+        }
+        Surface(
+            color = FplSurface,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, FplCyan.copy(alpha = 0.4f))
+        ) {
+            Text(
+                text = "$count",
+                color = FplCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+            )
         }
     }
 }

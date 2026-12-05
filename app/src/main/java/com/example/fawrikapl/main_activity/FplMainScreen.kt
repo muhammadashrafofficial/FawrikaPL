@@ -44,7 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fawrikapl.core.designsystem.ErrorView
-import com.example.fawrikapl.core.designsystem.FloatingTranslucentBottomBar
+import com.example.fawrikapl.core.designsystem.StandardBottomNavigationBar
 import com.example.fawrikapl.core.designsystem.FplCompactTopAppBar
 import com.example.fawrikapl.core.designsystem.FplDimens
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
@@ -399,7 +399,7 @@ if (currentTab == NavTab.HOME) {
             }
         }
 
-        FloatingTranslucentBottomBar(
+        StandardBottomNavigationBar(
             currentTab = currentTab,
             onTabSelected = { tab ->
                 if (tab == NavTab.HOME && currentTab == NavTab.HOME && showHomeSquadsPage) {
@@ -407,10 +407,7 @@ if (currentTab == NavTab.HOME) {
                 }
                 currentTab = tab
             },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = FplDimens.BottomBarMargin)
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 

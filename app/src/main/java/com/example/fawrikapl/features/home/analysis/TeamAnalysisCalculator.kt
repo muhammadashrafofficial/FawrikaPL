@@ -33,16 +33,18 @@ object TeamAnalysisCalculator {
             .thenByDescending { it.fixtureId }).take(5)
         val next = AnalysisWindows.fixtureWindows(player.teamId, upcomingGws, fixtures)
         val known = history != null
+
         val mins =
-            if (known && recent.all { it.minutes != null }) recent.sumOf { it.minutes!! } else null
+            if (known && recent.isNotEmpty() && recent.all { it.minutes != null }) recent.sumOf { it.minutes!! } else null
         val pts =
-            if (known && recent.all { it.points != null }) recent.sumOf { it.points!! } else null
+            if (known && recent.isNotEmpty() && recent.all { it.points != null }) recent.sumOf { it.points!! } else null
         val xg =
-            if (known && recent.all { it.expectedGoals != null }) recent.sumOf { it.expectedGoals!! } else null
+            if (known && recent.isNotEmpty() && recent.all { it.expectedGoals != null }) recent.sumOf { it.expectedGoals!! } else null
         val xa =
-            if (known && recent.all { it.expectedAssists != null }) recent.sumOf { it.expectedAssists!! } else null
+            if (known && recent.isNotEmpty() && recent.all { it.expectedAssists != null }) recent.sumOf { it.expectedAssists!! } else null
+
         val enough = recent.size >= 3 && mins != null && mins >= 180 && pts != null &&
-                player.form?.toDoubleOrNull() != null && !history!!.stale
+                player.form?.toDoubleOrNull() != null && history?.stale != true
         val index = if (enough && next.size == 3) {
             // Points compare within a position. Minutes explicitly penalize rotation/absence.
             val pointsComponent = ((pts!!.toDouble() / recent.size) / 8.0).coerceIn(0.0, 1.0)

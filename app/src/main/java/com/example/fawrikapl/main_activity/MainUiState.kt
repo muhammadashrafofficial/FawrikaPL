@@ -1,5 +1,5 @@
 // ==========================================
-// File: MainUiState.kt
+//              MainUiState.kt
 // ==========================================
 
 package com.example.fawrikapl.main_activity
@@ -13,13 +13,11 @@ import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 
-/** أحداث لمرة واحدة (Toast / تنقل) بتتبعت من الـ ViewModel للـ UI. */
 sealed interface UiEvent {
     data class Toast(val message: String) : UiEvent
     object NavigateHome : UiEvent
 }
 
-/** كل بيانات الشاشة الرئيسية (البيانات القادمة من الشبكة + المدير). */
 data class MainUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -38,7 +36,6 @@ data class MainUiState(
     val managerError: String? = null
 )
 
-/** بيانات المستخدم المحلية: المفضلة، القوائم، المراقبة، وحالة التنبيهات. */
 data class UserDataState(
     val favoriteIds: Set<Int> = emptySet(),
     val boards: List<PlayerBoardDto> = emptyList(),

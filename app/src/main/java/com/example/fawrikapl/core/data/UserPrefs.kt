@@ -82,6 +82,25 @@ class UserPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_NOTIFY_DEADLINE, false)
         set(value) = prefs.edit { putBoolean(KEY_NOTIFY_DEADLINE, value) }
 
+    /**
+     * خطة التحويلات المحفوظة (على الورق) عشان تفضل موجودة بعد الخروج من الشاشة أو قفل التطبيق.
+     */
+    var transferPlan: TransferPlanDraft?
+        get() {
+            val json = prefs.getString(KEY_TRANSFER_PLAN, null) ?: return null
+            return try {
+                gson.fromJson(json, TransferPlanDraft::class.java)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        set(value) {
+            prefs.edit {
+                if (value == null) remove(KEY_TRANSFER_PLAN)
+                else putString(KEY_TRANSFER_PLAN, gson.toJson(value))
+            }
+        }
+
     fun loadBoards(): List<PlayerBoardDto> {
         val json = prefs.getString(KEY_BOARDS, null) ?: return defaultBoards()
         return try {
@@ -143,6 +162,21 @@ class UserPrefs(context: Context) {
         const val KEY_NOTIFY_MY_TEAM = "notify_my_team_enabled"
         const val KEY_NOTIFY_PRICES = "notify_all_prices_enabled"
         const val KEY_NOTIFY_DEADLINE = "notify_deadline_enabled"
+        const val KEY_TRANSFER_PLAN = "saved_transfer_plan"
         private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
     }
 }
+
+/** مسودة خطة التحويلات: بتتحفظ كـJSON في fpl_prefs. */
+data class TransferPlanDraft(
+    val managerId: Int,
+    val gw: Int,
+    val freeTransfers: Int,
+    val moves: List<TransferPlanDraftMove> = emptyList()
+)
+
+/** تحويل واحد في المسودة: اللاعب الخارج والبديل (لو اتختار). */
+data class TransferPlanDraftMove(
+    val outId: Int,
+    val inId: Int? = null
+)

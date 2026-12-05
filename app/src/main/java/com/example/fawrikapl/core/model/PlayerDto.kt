@@ -39,7 +39,8 @@ data class PlayerDto(
     val status: String = "a",
     val news: String = "",
     val gwBonus: Int = 0,
-) {
+    val gwMinutesKnown: Boolean = false,
+    ) {
     val price: Double
         get() = nowCost / 10.0
 

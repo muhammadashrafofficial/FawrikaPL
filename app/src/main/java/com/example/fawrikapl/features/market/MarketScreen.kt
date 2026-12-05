@@ -463,9 +463,7 @@ fun PlayerVsPlayerDialog(
     LaunchedEffect(Unit) {
         if (loadedFixtures.isEmpty()) {
             try {
-                loadedFixtures = (1..38).flatMap { gw ->
-                    FixturesRepository.getGameweek(gw, force = false)
-                }
+                loadedFixtures = FixturesRepository.getSeason()
             } catch (_: Exception) {
             }
         }

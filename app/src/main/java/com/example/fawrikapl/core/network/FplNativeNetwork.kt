@@ -154,7 +154,9 @@ object FplNativeNetwork {
                     id = it.id,
                     name = it.name ?: "League",
                     entryRank = it.entryRank,
-                    entryLastRank = it.entryLastRank
+                    entryLastRank = it.entryLastRank,
+                    leagueType = it.leagueType,
+                    shortName = it.shortName
                 )
             } ?: emptyList()
 

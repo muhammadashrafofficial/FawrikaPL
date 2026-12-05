@@ -1,6 +1,13 @@
 package com.example.fawrikapl.features.home
 
+import android.R.attr.onClick
 import androidx.activity.compose.BackHandler
+import com.example.fawrikapl.features.home.chips.ChipsPlannerHomeCard
+import com.example.fawrikapl.features.home.chips.ChipsPlannerScreen
+import com.example.fawrikapl.features.home.chips.rememberChipsPlanState
+import com.example.fawrikapl.features.home.transfers.TransferPlannerHomeCard
+import com.example.fawrikapl.features.home.transfers.TransferPlannerScreen
+import com.example.fawrikapl.features.home.transfers.rememberTransferPlanState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -125,6 +132,27 @@ fun HomeScreen(
     }
 
     val strings = LocalAppStrings.current
+
+    var showChipsPlanner by remember { mutableStateOf(false) }
+    var chipsReloadKey by remember { mutableIntStateOf(0) }
+    val chipsStartGw = nextGw?.id ?: (baseGwId + 1)
+    var showTransferPlanner by remember { mutableStateOf(false) }
+    var transferReloadKey by remember { mutableIntStateOf(0) }
+    val transferPlanState by rememberTransferPlanState(
+        players = players,
+        managerInfo = managerInfo,
+        managerPicks = managerPicks,
+        startGw = chipsStartGw,
+        reloadKey = transferReloadKey
+    )
+    val chipsPlanState by rememberChipsPlanState(
+        players = players,
+        managerInfo = managerInfo,
+        managerPicks = managerPicks,
+        startGw = chipsStartGw,
+        reloadKey = chipsReloadKey
+    )
+
     var fixturesByGw by remember {
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
     }
@@ -155,6 +183,35 @@ fun HomeScreen(
 
      BackHandler(enabled = showSquadsPage) {
         onShowSquadsPageChange(false)
+    }
+
+    BackHandler(enabled = showTransferPlanner && !showSquadsPage) {
+        showTransferPlanner = false
+    }
+
+    if (showTransferPlanner && !showSquadsPage) {
+        TransferPlannerScreen(
+            state = transferPlanState,
+            allPlayers = players,
+            teamsMap = teamsMap,
+            managerPicks = managerPicks,
+            onRetry = { transferReloadKey++ },
+            onBack = { showTransferPlanner = false }
+        )
+        return
+    }
+
+    BackHandler(enabled = showChipsPlanner && !showSquadsPage && !showTransferPlanner) {
+        showChipsPlanner = false
+    }
+
+    if (showChipsPlanner && !showSquadsPage && !showTransferPlanner) {
+        ChipsPlannerScreen(
+            state = chipsPlanState,
+            onRetry = { chipsReloadKey++ },
+            onBack = { showChipsPlanner = false }
+        )
+        return
     }
 
     if (showSquadsPage) {
@@ -358,6 +415,26 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
+
+
+        if (managerInfo != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ChipsPlannerHomeCard(
+                    state = chipsPlanState,
+                    onClick = { showChipsPlanner = true },
+                    modifier = Modifier.weight(1f)
+                )
+                TransferPlannerHomeCard(
+                    state = transferPlanState,
+                    onClick = { showTransferPlanner = true },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         if (players.isNotEmpty()) {
             CaptainRadarCard(
@@ -672,11 +749,17 @@ fun DeadlineCountdownBanner(
     var resolvedGwId by remember(gwId) { mutableIntStateOf(gwId) }
     var resolvedIso by remember(deadlineIso) { mutableStateOf(deadlineIso) }
 
+    val context = LocalContext.current
+
     LaunchedEffect(deadlineIso) {
         val initialMillis = FplNotificationHelper.parseIsoDeadlineMillis(deadlineIso)
         if (initialMillis in 1..System.currentTimeMillis()) {
-            // إذا كان الديدلاين قد مر مسبقاً، نحدث العداد للجولة القادمة فقط دون القفز بـ Match Center
-            fetchNextUpcomingDeadline()?.let { (nextId, nextIso) ->
+            val cached = FplNotificationHelper.savedNextDeadline(context)
+                ?.takeIf {
+                    FplNotificationHelper.parseIsoDeadlineMillis(it.second) > System.currentTimeMillis()
+                }
+            val next = cached ?: fetchNextUpcomingDeadline()
+            next?.let { (nextId, nextIso) ->
                 resolvedGwId = nextId
                 resolvedIso = nextIso
                 onDeadlineResolved(nextId, nextIso)
@@ -698,11 +781,15 @@ fun DeadlineCountdownBanner(
             while (true) {
                 val diff = (targetMillis - System.currentTimeMillis()).coerceAtLeast(0L)
                 remainingMillis = diff
-                if (diff == 0L && !notified) {
-                    notified = true
-                    onDeadlineReached(resolvedGwId)
+                if (diff == 0L) {
+                    if (!notified) {
+                        notified = true
+                        onDeadlineReached(resolvedGwId)
+                    }
+                    break
                 }
-                delay(1_000L.milliseconds)
+                val msToNextMinute = 60_000L - (System.currentTimeMillis() % 60_000L)
+                delay(minOf(msToNextMinute, diff).coerceAtLeast(1L).milliseconds)
             }
         }
     }

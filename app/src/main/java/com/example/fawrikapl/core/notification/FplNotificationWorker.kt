@@ -1,5 +1,5 @@
 // ==========================================
-// File: FplNotificationWorker.kt
+//         FplNotificationWorker.kt
 // ==========================================
 
 package com.example.fawrikapl.core.notification
@@ -146,11 +146,9 @@ class FplNotificationWorker(
 
     private fun shouldPollForDailyPriceChange(prefs: SharedPreferences): Boolean {
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-        val todayDayOfYear = utcCal.get(Calendar.DAY_OF_YEAR)
+        val todayKey = utcCal.get(Calendar.YEAR) * 1000 + utcCal.get(Calendar.DAY_OF_YEAR)
         val lastDetectedDay = prefs.getInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, -1)
-
-        // إذا تم رصد تغير أسعار اليوم بالفعل، نتوقف عن الفحص السريع بقية اليوم
-        if (lastDetectedDay == todayDayOfYear) return false
+        if (lastDetectedDay == todayKey) return false
 
         val totalMinutes = utcCal.get(Calendar.HOUR_OF_DAY) * 60 + utcCal.get(Calendar.MINUTE)
         // نافذة مرنة من 01:25 UTC حتى 03:30 UTC (85 إلى 210 دقيقة) لاستيعاب أي تأخير من السيرفر
@@ -185,6 +183,14 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
 }
 
 object FplNotificationHelper {
+
+    fun savedNextDeadline(context: Context): Pair<Int, String>? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val id = prefs.getInt("next_deadline_gw_id", -1)
+        val iso = prefs.getString("next_deadline_iso", "").orEmpty()
+        if (id <= 0 || iso.isBlank()) return null
+        return id to iso
+    }
 
     fun parseIsoDeadlineMillis(iso: String): Long {
         if (iso.isBlank()) return 0L
@@ -240,11 +246,20 @@ object FplNotificationHelper {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             // Fallback آمن في حال لم يمنح المستخدم إذن المنبهات الدقيقة
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
         } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
         }
     }
+
     fun evaluateAndSendDeadlineAlert(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean("notify_deadline_enabled", false)) return
@@ -302,7 +317,8 @@ object FplNotificationHelper {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             if (manager.getNotificationChannel(channelId)?.importance == android.app.NotificationManager.IMPORTANCE_NONE) {
                 return false
             }
@@ -420,7 +436,13 @@ fun evaluateAndSendNotifications(
     currentGwId: Int? = null
 ) = synchronized(evaluationLock) {
     evaluateAndSendNotificationsLocked(
-        context, freshPlayers, myTeamIds, watchedIds, favoriteIds, trackAllPlayersPrices, currentGwId
+        context,
+        freshPlayers,
+        myTeamIds,
+        watchedIds,
+        favoriteIds,
+        trackAllPlayersPrices,
+        currentGwId
     )
 }
 
@@ -428,8 +450,26 @@ private data class PendingNotification(
     val title: String,
     val message: String,
     val player: PlayerDto? = null,
-    val channelId: String = NotificationChannels.LIVE_MATCHES_AND_GOALS
+    val channelId: String = NotificationChannels.LIVE_MATCHES_AND_GOALS,
+    val bonusKey: String? = null
 )
+
+private const val KEY_BONUS_NOTIFIED = "bonus_notified"
+
+/** true لو كل ماتشات الفريق في الجولة خلصت (finished أو finishedProvisional). بتتنادى من thread خلفي بس. */
+private fun isTeamFinishedInGw(teamId: Int, gwId: Int): Boolean {
+    if (gwId <= 0 || teamId <= 0) return false
+    return try {
+        val fixtures = kotlinx.coroutines.runBlocking {
+            FixturesRepository.getGameweek(gwId)
+        }.filter { it.teamH == teamId || it.teamA == teamId }
+        fixtures.isNotEmpty() && fixtures.all { it.finished || it.finishedProvisional }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+}
 
 private fun evaluateAndSendNotificationsLocked(
     context: Context,
@@ -478,6 +518,10 @@ private fun evaluateAndSendNotificationsLocked(
     val fallers = mutableListOf<PlayerDto>()
     val pendingNotifications = mutableListOf<PendingNotification>()
     val pendingSnapshots = mutableMapOf<String, String>()
+    // بونص: إشعار واحد بس لكل لاعب في كل جولة (playerId + gwId)
+    val bonusNotified =
+        snapPrefs.getStringSet(KEY_BONUS_NOTIFIED, emptySet()).orEmpty().toMutableSet()
+    val newBonusNotified = mutableSetOf<String>()
     var detectedAnyPriceChange = false
 
     targetPlayers.forEach { player ->
@@ -533,7 +577,19 @@ private fun evaluateAndSendNotificationsLocked(
                     pendingNotifications.add(
                         PendingNotification(
                             title = "📈 ارتفاع سعر ${player.name}$tag",
-                            message = "ارتفع سعر ${player.name} بمقدار +£${String.format(Locale.ENGLISH, "%.1f", diff)}m ليصبح £${String.format(Locale.ENGLISH, "%.1f", newPrice)}m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            message = "ارتفع سعر ${player.name} بمقدار +£${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    diff
+                                )
+                            }m ليصبح £${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    newPrice
+                                )
+                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -542,7 +598,19 @@ private fun evaluateAndSendNotificationsLocked(
                     pendingNotifications.add(
                         PendingNotification(
                             title = "📉 انخفاض سعر ${player.name}$tag",
-                            message = "انخفض سعر ${player.name} بمقدار -£${String.format(Locale.ENGLISH, "%.1f", diff)}m ليصبح £${String.format(Locale.ENGLISH, "%.1f", newPrice)}m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            message = "انخفض سعر ${player.name} بمقدار -£${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    diff
+                                )
+                            }m ليصبح £${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.1f",
+                                    newPrice
+                                )
+                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -552,22 +620,36 @@ private fun evaluateAndSendNotificationsLocked(
 
             if (isPriorityPlayer && lastPriceAlertDate != todayDateKey) {
                 if (priceTargetPercent >= 95.0) {
-                    val expectedPrice = String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) + 0.1)
+                    val expectedPrice =
+                        String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) + 0.1)
                     pendingNotifications.add(
                         PendingNotification(
                             title = "🔥 ${player.name} على وشك الزيادة الليلة!",
-                            message = "وصل مؤشر ${player.name} إلى +${String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)}% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
+                            message = "وصل مؤشر ${player.name} إلى +${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.0f",
+                                    priceTargetPercent
+                                )
+                            }% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
                     )
                     lastPriceAlertDate = todayDateKey
                 } else if (priceTargetPercent <= -95.0) {
-                    val expectedPrice = String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) - 0.1)
+                    val expectedPrice =
+                        String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) - 0.1)
                     pendingNotifications.add(
                         PendingNotification(
                             title = "⚠️ تحذير: سعر ${player.name} سينخفض الليلة!",
-                            message = "وصل مؤشر ${player.name} إلى ${String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)}% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
+                            message = "وصل مؤشر ${player.name} إلى ${
+                                String.format(
+                                    Locale.ENGLISH,
+                                    "%.0f",
+                                    priceTargetPercent
+                                )
+                            }% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -597,36 +679,24 @@ private fun evaluateAndSendNotificationsLocked(
                     )
                 }
 
-                if (player.goalsScored > oldGoals) {
-                    val diff = player.goalsScored - oldGoals
-                    pendingNotifications.add(
-                        PendingNotification(
-                            title = "⚽ جوووول من لاعبك ${player.name}!",
-                            message = "سجل ${player.name} هدفاً جديداً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
-                            player = player
-                        )
-                    )
-                }
-                if (player.assists > oldAssists) {
-                    val diff = player.assists - oldAssists
-                    pendingNotifications.add(
-                        PendingNotification(
-                            title = "👟 أسيست من ${player.name}!",
-                            message = "صنع ${player.name} هدفاً (+$diff)! نقاطه في الجولة الآن: ${player.gwPoints} pts",
-                            player = player
-                        )
-                    )
-                }
+                // إشعارات الجول والأسيست المحلية اتوقفت: الـWorker (FCM) بيغطيها.
+                // الـsnapshot (goals/assists) لسه بيتحدث تحت.
                 val sameGameweek = currentGwId == null || oldObj.optInt("gwId", -1) == currentGwId
-                if (sameGameweek && player.gwBonus > oldBonus) {
+                val bonusKey = "${currentGwId ?: oldObj.optInt("gwId", -1)}_${player.id}"
+                // بونص: مرة واحدة بس لكل لاعب في الجولة، وبعد ما كل ماتشات فريقه تخلص (القيمة النهائية).
+                val bonusReady = sameGameweek && player.gwBonus > 0 &&
+                        bonusKey !in bonusNotified &&
+                        isTeamFinishedInGw(player.teamId, currentGwId ?: oldObj.optInt("gwId", -1))
+                if (bonusReady) {
                     pendingNotifications.add(
                         PendingNotification(
                             title = "⭐ نقاط بونص لـ ${player.name}!",
-                            message = "حصل ${player.name} على +${player.gwBonus - oldBonus} نقاط بونص! نقاطه في الجولة الآن: ${player.gwPoints} pts",
-                            player = player
+                            message = "حصل ${player.name} على +${player.gwBonus} نقاط بونص! نقاطه في الجولة الآن: ${player.gwPoints} pts",
+                            player = player,
+                            bonusKey = bonusKey
                         )
                     )
-                } else if (sameGameweek && player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
+                } else if (sameGameweek && player.gwBonus <= oldBonus && player.gwPoints > oldGwPts && player.goalsScored == oldGoals && player.assists == oldAssists) {
                     val diff = player.gwPoints - oldGwPts
                     pendingNotifications.add(
                         PendingNotification(
@@ -665,6 +735,7 @@ private fun evaluateAndSendNotificationsLocked(
         if (!sent && notif.player != null) {
             failedPlayerKeys.add("player_${notif.player.id}")
         }
+        if (sent && notif.bonusKey != null) newBonusNotified.add(notif.bonusKey)
     }
 
     // 3. نبعت ملخص الأسعار ولو فشل نستبعد لاعبي الملخص من الحفظ
@@ -680,46 +751,51 @@ private fun evaluateAndSendNotificationsLocked(
             editor.putString(key, jsonValue)
         }
     }
+    if (newBonusNotified.isNotEmpty()) {
+        editor.putStringSet(KEY_BONUS_NOTIFIED, HashSet(bonusNotified + newBonusNotified))
+    }
     editor.commit()
 
     if (detectedAnyPriceChange && failedPlayerKeys.isEmpty()) {
-        val utcDay = Calendar.getInstance(TimeZone.getTimeZone("UTC")).get(Calendar.DAY_OF_YEAR)
-        mainPrefs.edit { putInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, utcDay) }
-    }
-}
-
-private fun sendPriceSummary(
-    context: Context,
-    risers: List<PlayerDto>,
-    fallers: List<PlayerDto>
-): Boolean {
-    fun describe(list: List<PlayerDto>): String {
-        val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
-        val names = top.joinToString("، ") {
-            "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        val utcDay = utcCal.get(Calendar.YEAR) * 1000 + utcCal.get(Calendar.DAY_OF_YEAR)
+        mainPrefs.edit {
+            putInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, utcDay)
         }
-        val rest = list.size - top.size
-        return if (rest > 0) "$names + $rest آخرين" else names
     }
-
-    var allSent = true
-    if (risers.isNotEmpty()) {
-        val sent = FplNotificationHelper.sendNotification(
-            context = context,
-            title = "📈 ارتفع سعر ${risers.size} لاعب",
-            message = describe(risers),
-            channelId = NotificationChannels.PRICE_CHANGES
-        )
-        if (!sent) allSent = false
-    }
-    if (fallers.isNotEmpty()) {
-        val sent = FplNotificationHelper.sendNotification(
-            context = context,
-            title = "📉 انخفض سعر ${fallers.size} لاعب",
-            message = describe(fallers),
-            channelId = NotificationChannels.PRICE_CHANGES
-        )
-        if (!sent) allSent = false
-    }
-    return allSent
 }
+     fun sendPriceSummary(
+        context: Context,
+        risers: List<PlayerDto>,
+        fallers: List<PlayerDto>
+    ): Boolean {
+        fun describe(list: List<PlayerDto>): String {
+            val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
+            val names = top.joinToString("، ") {
+                "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
+            }
+            val rest = list.size - top.size
+            return if (rest > 0) "$names + $rest آخرين" else names
+        }
+
+        var allSent = true
+        if (risers.isNotEmpty()) {
+            val sent = FplNotificationHelper.sendNotification(
+                context = context,
+                title = "📈 ارتفع سعر ${risers.size} لاعب",
+                message = describe(risers),
+                channelId = NotificationChannels.PRICE_CHANGES
+            )
+            if (!sent) allSent = false
+        }
+        if (fallers.isNotEmpty()) {
+            val sent = FplNotificationHelper.sendNotification(
+                context = context,
+                title = "📉 انخفض سعر ${fallers.size} لاعب",
+                message = describe(fallers),
+                channelId = NotificationChannels.PRICE_CHANGES
+            )
+            if (!sent) allSent = false
+        }
+        return allSent
+    }

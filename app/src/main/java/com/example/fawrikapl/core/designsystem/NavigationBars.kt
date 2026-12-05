@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,56 +162,48 @@ fun FplCompactTopAppBar(title: String, currentGwName: String) {
 
 
 @Composable
-fun FloatingTranslucentBottomBar(
+fun StandardBottomNavigationBar(
     currentTab: NavTab,
     onTabSelected: (NavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(FplDimens.BottomBarHeight),
-        shape = RoundedCornerShape(20.dp),
-        color = FplPurple,
-        tonalElevation = 12.dp,
-        shadowElevation = 16.dp,
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 1.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NavTab.entries.filter { it.showInBottomBar }.forEach { tab ->
-                    val isSelected = currentTab == tab
-                    val contentColor = if (isSelected) FplGreen else Color.White.copy(alpha = 0.6f)
-
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) Color.White.copy(alpha = 0.11f) else Color.Transparent)
-                            .clickable(role = Role.Tab) { onTabSelected(tab) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        NavigationBar(
+            modifier = modifier.fillMaxWidth(),
+            containerColor = FplPurple,
+            contentColor = Color.White,
+            tonalElevation = 3.dp
+            // windowInsets الافتراضي بيتعامل مع شريط النظام لوحده
+        ) {
+            NavTab.entries.filter { it.showInBottomBar }.forEach { tab ->
+                val isSelected = currentTab == tab
+                NavigationBarItem(
+                    selected = isSelected,
+                    onClick = { onTabSelected(tab) },
+                    icon = {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = null, // النص تحته بيقوم بالوصف
-                            tint = contentColor,
+                            contentDescription = null,
                             modifier = Modifier.size(24.dp)
                         )
+                    },
+                    label = {
                         Text(
                             text = tab.shortLabel,
-                            color = contentColor,
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                             maxLines = 1
                         )
-                    }
-                }
+                    },
+                    alwaysShowLabel = true,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = FplGreen,
+                        selectedTextColor = FplGreen,
+                        unselectedIconColor = Color.White.copy(alpha = 0.6f),
+                        unselectedTextColor = Color.White.copy(alpha = 0.6f),
+                        indicatorColor = Color.White.copy(alpha = 0.11f)
+                    )
+                )
             }
         }
     }

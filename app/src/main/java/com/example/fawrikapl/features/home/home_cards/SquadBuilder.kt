@@ -90,14 +90,13 @@ fun applyLiveAutoSubs(
     fun didPlayerMissFinishedMatch(player: PlayerDto): Boolean {
         val status = teamStatuses[player.teamId]
         val isMatchFinished = status == MatchStatus.FINISHED
-        // اللاعب يُعتبر غائباً فقط إذا انتهت مباراته ولعب 0 دقيقة
-        return isMatchFinished && player.gwMinutes == 0
+        return isMatchFinished && player.gwMinutesKnown && player.gwMinutes == 0
     }
 
     fun didBenchPlayerPlayOrStillCanPlay(player: PlayerDto): Boolean {
         val status = teamStatuses[player.teamId]
         // إذا انتهت مباراته ولعب 0 دقيقة، فهو لم يشارك ولا ينزل من الدكة
-        if (status == MatchStatus.FINISHED && player.gwMinutes == 0) {
+        if (status == MatchStatus.FINISHED && (!player.gwMinutesKnown || player.gwMinutes == 0)) {
             return false
         }
         // ينزل من الدكة إذا شارك فعلاً (دقائق > 0) أو مباراته لم تنتهِ بعد (LIVE أو UPCOMING)

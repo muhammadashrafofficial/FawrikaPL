@@ -26,11 +26,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * بيمسك بيانات الشبكة (bootstrap / fixtures / المدير).
- * بيعيش أكتر من الـ Activity، فالـ Rotation مبقاش بيعمل تحميل من الأول.
- */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository: com.example.fawrikapl.core.data.BootstrapRepository = FplRepository(app)
@@ -53,7 +50,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Initial load (كاش أولاً ثم الشبكة)
+    //               Initial load (كاش أولاً ثم الشبكة)
     // ------------------------------------------------------------------
     fun loadInitialData() {
         if (_state.value.isRefreshing) return
@@ -131,8 +128,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Pull to refresh
+    //                         Pull to refresh
     // ------------------------------------------------------------------
+
     fun refreshData() {
         if (_state.value.isRefreshing || loadJob?.isActive == true) return
         _state.update { it.copy(isRefreshing = true) }
@@ -147,8 +145,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 loadFixtures(gwId)
                 _state.value.savedManagerId?.let { refreshManager(it, gwId) }
 
-                // فحص تغيّر الأسعار والأحداث بعد التحديث اليدوي. لو فشل الفحص ما نعرضش "تعذر التحديث"
-                // لأن البيانات نفسها اتحدثت.
                 try {
                     NotificationCoordinator.evaluate(
                         context = getApplication(),
@@ -173,8 +169,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Manager (حساب المستخدم)
+    //                   Manager (حساب المستخدم)
     // ------------------------------------------------------------------
+
     fun loadManager(codeText: String, navigateHomeOnSuccess: Boolean = true) {
         val id = codeText.trim().toIntOrNull()
         if (id == null || id <= 0) {
@@ -238,26 +235,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Live polling (والتطبيق ظاهر بس)
+    //                Live polling (والتطبيق ظاهر بس)
     // ------------------------------------------------------------------
 
-    /**
-     * بتتنادى من الـ UI جوه repeatOnLifecycle(STARTED): بتشتغل لما الشاشة ظاهرة وتتلغي لما تروح للخلفية.
-     * أول دورة بتستنى باقي المدة من آخر تحديث، فالرجوع للتطبيق مش بيضيّع طلب زيادة.
-     */
     suspend fun runLivePolling() {
         while (true) {
             val sinceLast = SystemClock.elapsedRealtime() - lastLiveSync
-            delay((LIVE_POLL_MS - sinceLast).coerceAtLeast(0L))
+            delay((LIVE_POLL_MS - sinceLast).coerceAtLeast(0L).milliseconds)
             refreshLive()
             lastLiveSync = SystemClock.elapsedRealtime()
         }
     }
 
-    /**
-     * تحديث خفيف: حالات الماتشات (من كاش الجولة بـ TTL قصير، فمش كل دورة بتروح للشبكة)،
-     * ولو فيه ماتش جاري (أو لسه منتهي من آخر دورة) نجيب نقاط/دقائق اللايف بس بدل bootstrap كامل.
-     */
     private suspend fun refreshLive() {
         val prefs = getApplication<Application>().getSharedPreferences(UserPrefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
         val deadline = FplNotificationHelper.parseIsoDeadlineMillis(prefs.getString("next_deadline_iso", "").orEmpty())
@@ -272,7 +261,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val gwId = snapshot.currentGw?.id ?: return
 
         val statuses = FplNativeNetwork.fetchTeamMatchStatuses(gwId)
-        if (statuses.isEmpty()) return // فشل الطلب: نسيب اللي معانا
+        if (statuses.isEmpty()) return
 
         val wasLive = snapshot.teamStatuses.containsValue(MatchStatus.LIVE)
         val isLive = statuses.containsValue(MatchStatus.LIVE)
@@ -280,7 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         if (wasLive || isLive) {
             val updated = repository.overlayLiveStats(snapshot.players, gwId) ?: return
-            // لو المستخدم عمل refresh كامل في الأثناء، منكتبش فوق بيانات أحدث
+
             _state.update { current ->
                 if (current.players === snapshot.players && current.currentGw?.id == gwId)
                     current.copy(players = updated) else current
@@ -292,8 +281,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Helpers
+    //                            Helpers
     // ------------------------------------------------------------------
+
     private suspend fun loadFixtures(gwId: Int) {
         val bundle = FplNativeNetwork.fetchFixturesBundle(gwId)
         _state.update {
@@ -302,7 +292,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastLiveSync = SystemClock.elapsedRealtime()
     }
 
-    /** فشل جلب المدير مش لازم يوقف باقي التحميل. */
     private suspend fun refreshManager(managerId: Int, gwId: Int) {
         val generation = managerGeneration
         try {
@@ -320,6 +309,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "MainViewModel"
-        const val LIVE_POLL_MS = 50_000L // أكبر من TTL اللايف (45 ث) عشان كل دورة تلاقي كاش منتهي
+        const val LIVE_POLL_MS = 50_000L
     }
 }

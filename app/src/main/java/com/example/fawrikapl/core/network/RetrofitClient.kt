@@ -1,5 +1,5 @@
 // ==========================================
-// File: RetrofitClient.kt
+//             RetrofitClient.kt
 // ==========================================
 
 package com.example.fawrikapl.core.network
@@ -34,7 +34,7 @@ object RetrofitClient {
                 chain.proceed(request)
             }
             .addInterceptor(RetryInterceptor(maxRetries = 2))
-            // بعد الـ retry عشان يسجّل كل محاولة لوحدها
+
             .addInterceptor(LoggingInterceptor { httpLoggingEnabled })
             .build()
     }
@@ -49,12 +49,6 @@ object RetrofitClient {
     }
 }
 
-/**
- * إعادة محاولة لطلبات GET بس (آمنة) مع backoff:
- * - 429 / 502 / 503 / 504 (وFPL بيرجّع 503 وقت تحديث اللعبة)
- * - أخطاء الاتصال المؤقتة (من غير UnknownHostException عشان مفيش نت أصلاً)
- * الإجمالي محكوم بـ callTimeout (30 ثانية) فمش هتعلّق.
- */
 private class RetryInterceptor(private val maxRetries: Int) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -103,7 +97,7 @@ private class RetryInterceptor(private val maxRetries: Int) : Interceptor {
     }
 }
 
-/** لوج خفيف (الطريقة + المسار + الكود + الزمن). من غير dependency إضافية ومن غير body. */
+
 private class LoggingInterceptor(private val enabled: () -> Boolean) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {

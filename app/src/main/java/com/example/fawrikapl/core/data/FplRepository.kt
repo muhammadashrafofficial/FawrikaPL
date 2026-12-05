@@ -260,7 +260,12 @@ class FplRepository(private val context: Context) : BootstrapRepository {
         live: Map<Int, LiveElementStatsDto?>
     ): List<PlayerDto> = players.map { player ->
         live[player.id]?.let {
-            player.copy(gwMinutes = it.minutes, gwPoints = it.totalPoints, gwBonus = it.bonus)
+            player.copy(
+                gwMinutes = it.minutes,
+                gwPoints = it.totalPoints,
+                gwBonus = it.bonus,
+                gwMinutesKnown = true
+            )
         } ?: player
     }
 }

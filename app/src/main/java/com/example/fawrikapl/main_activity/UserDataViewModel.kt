@@ -40,11 +40,7 @@ sealed interface PendingNotificationAction {
     ) : PendingNotificationAction
 }
 
-/**
- * بيانات المستخدم المحلية (المفضلة، القوائم، مراقبة اللاعبين، التنبيهات).
- * طلب صلاحية الإشعارات بيفضل في الـ UI (لأنه محتاج Activity)،
- * والـ UI بيناديه قبل ما يستدعي أي toggle هنا.
- */
+
 class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
     private val userPrefs = UserPrefs(app)
@@ -97,7 +93,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Favorites
+    //                            Favorites
     // ------------------------------------------------------------------
     fun toggleFav(id: Int) {
         val current = _state.value.favoriteIds
@@ -108,7 +104,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Boards
+    //                             Boards
     // ------------------------------------------------------------------
     fun createBoard(name: String) {
         saveBoards(_state.value.boards + PlayerBoardDto(id = UUID.randomUUID().toString(), name = name))
@@ -136,7 +132,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------
-    // Notifications
+    //                           Notifications
     // ------------------------------------------------------------------
     fun toggleDeadlineNotifications() {
         val newState = !_state.value.deadlineNotifications

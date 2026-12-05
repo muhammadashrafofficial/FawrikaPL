@@ -8,7 +8,9 @@ plugins {
 android {
     namespace = "com.example.fawrikapl"
     compileSdk {
-        version = release(37)
+        version = release(37){
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -52,6 +54,7 @@ kotlin {
 dependencies {
     // Compose (الإصدارات كلها بتتحدد من الـ BOM)
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)

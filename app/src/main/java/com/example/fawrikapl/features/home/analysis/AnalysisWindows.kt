@@ -74,6 +74,9 @@ object AnalysisWindows {
             return HistoricalWindow(gameweeks, null, null, false)
         }
         val matches = history.filter { it.gameweek in gameweeks }.distinctBy { it.fixtureId }
+        if (matches.isEmpty()) {
+            return HistoricalWindow(gameweeks, null, null, false)
+        }
         val hasPoints = matches.all { it.points != null }
         val hasMinutes = matches.all { it.minutes != null }
         return HistoricalWindow(

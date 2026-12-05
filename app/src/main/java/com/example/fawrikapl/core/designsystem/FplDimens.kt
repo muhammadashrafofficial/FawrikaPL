@@ -12,12 +12,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object FplDimens {
-    val BottomBarHeight: Dp = 72.dp
-    val BottomBarMargin: Dp = 16.dp
+    val BottomBarHeight: Dp = 80.dp
+    val BottomBarMargin: Dp = 0.dp
     val ContentBottomGap: Dp = 12.dp
 }
 
-/** المسافة اللي المحتوى القابل للتمرير يسيبها تحت عشان الشريط العائم ما يغطيش آخر عنصر. */
+/** المسافة اللي المحتوى القابل للتمرير يسيبها تحت عشان شريط التنقل السفلي ما يغطيش آخر عنصر. */
 @Composable
 fun bottomBarContentPadding(): Dp {
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

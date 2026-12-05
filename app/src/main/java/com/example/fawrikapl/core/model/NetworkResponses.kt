@@ -69,7 +69,9 @@ data class ClassicLeagueRawDto(
     val id: Int,
     val name: String?,
     @SerializedName("entry_rank") val entryRank: Int = 0,
-    @SerializedName("entry_last_rank") val entryLastRank: Int = 0
+    @SerializedName("entry_last_rank") val entryLastRank: Int = 0,
+    @SerializedName("league_type") val leagueType: String? = null,
+    @SerializedName("short_name") val shortName: String? = null
 )
 
 data class ManagerPicksResponse(

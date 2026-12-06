@@ -44,6 +44,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var managerGeneration = 0L
     private var lastLiveSync = SystemClock.elapsedRealtime()
     private var lastDeadlineRefresh = 0L
+    private var lastLiveEndedAt = 0L
+    private var lastManagerPoll = 0L
 
     init {
         loadInitialData()
@@ -91,9 +93,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
                 _state.update {
-                    it.copy(players = players, teamsMap = teams, currentGw = gw, isLoading = false,
+                    it.copy(
+                        players = players,
+                        teamsMap = teams,
+                        currentGw = gw,
+                        isLoading = false,
                         managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
-                        managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null)
+                        managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null
+                    )
                 }
                 val gwId = gw?.id ?: 1
 
@@ -138,9 +145,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 FixturesRepository.invalidate()
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
-                _state.update { it.copy(players = players, teamsMap = teams, currentGw = gw,
-                    managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
-                    managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null) }
+                _state.update {
+                    it.copy(
+                        players = players,
+                        teamsMap = teams,
+                        currentGw = gw,
+                        managerPicks = if (it.currentGw?.id == gw?.id) it.managerPicks else emptyList(),
+                        managerInfo = if (it.currentGw?.id == gw?.id) it.managerInfo else null
+                    )
+                }
                 val gwId = gw?.id ?: 1
                 loadFixtures(gwId)
                 _state.value.savedManagerId?.let { refreshManager(it, gwId) }
@@ -194,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 userPrefs.savedManagerId = id
+                lastManagerPoll = SystemClock.elapsedRealtime()
                 cacheMyTeamIds(getApplication(), id, gwId, picks)
                 _state.update {
                     it.copy(
@@ -221,6 +235,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSavedManager() {
         managerGeneration++
         managerJob?.cancel()
+        lastManagerPoll = 0L
         userPrefs.savedManagerId = null
         userPrefs.clearManagerCache()
         _state.update {
@@ -267,15 +282,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val isLive = statuses.containsValue(MatchStatus.LIVE)
         _state.update { it.copy(teamStatuses = statuses) }
 
-        if (wasLive || isLive) {
-            val updated = repository.overlayLiveStats(snapshot.players, gwId) ?: return
+        if (wasLive && !isLive) {
+            lastLiveEndedAt = elapsed
+        }
 
-            _state.update { current ->
-                if (current.players === snapshot.players && current.currentGw?.id == gwId)
-                    current.copy(players = updated) else current
+        if (wasLive || isLive) {
+            val updated = repository.overlayLiveStats(snapshot.players, gwId)
+            if (updated != null) {
+                _state.update { current ->
+                    if (current.players === snapshot.players && current.currentGw?.id == gwId)
+                        current.copy(players = updated) else current
+                }
+                if (_state.value.players === updated) {
+                    NotificationCoordinator.evaluate(getApplication(), updated, gwId, false)
+                }
             }
-            if (_state.value.players === updated) {
-                NotificationCoordinator.evaluate(getApplication(), updated, gwId, false)
+        }
+
+        // تحديث صامت لبيانات المدير (الترتيب العام والنقاط) أثناء المباريات ولمدة ساعة بعدها
+        val managerId = snapshot.savedManagerId
+        val inPostMatchWindow = lastLiveEndedAt > 0L && (elapsed - lastLiveEndedAt) <= POST_MATCH_RANK_WINDOW_MS
+        if (managerId != null && (isLive || wasLive || inPostMatchWindow)) {
+            val pollInterval = if (isLive || wasLive) LIVE_POLL_MS else POST_MATCH_MANAGER_POLL_MS
+            if (elapsed - lastManagerPoll >= pollInterval) {
+                lastManagerPoll = elapsed
+                refreshManager(managerId, gwId)
             }
         }
     }
@@ -298,6 +329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(managerId, gwId)
             if (generation != managerGeneration || _state.value.savedManagerId != managerId ||
                 _state.value.currentGw?.id != gwId) return
+            lastManagerPoll = SystemClock.elapsedRealtime()
             _state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
             cacheMyTeamIds(getApplication(), managerId, gwId, picks)
         } catch (e: CancellationException) {
@@ -310,5 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val TAG = "MainViewModel"
         const val LIVE_POLL_MS = 50_000L
+        const val POST_MATCH_MANAGER_POLL_MS = 120_000L
+        const val POST_MATCH_RANK_WINDOW_MS = 60 * 60_000L
     }
 }

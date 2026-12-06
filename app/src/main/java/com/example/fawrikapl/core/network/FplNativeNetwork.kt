@@ -141,13 +141,18 @@ object FplNativeNetwork {
     // المدير + اختياراته
     // ------------------------------------------------------------------
     suspend fun fetchManagerAndPicks(managerId: Int, eventId: Int): Pair<ManagerDto, List<PickDto>> =
-        withContext(Dispatchers.IO) {
-
-            val entryRes = RetrofitClient.api.getManagerEntry(managerId)
-
-            val picksRes = safeApiCall("picks gw$eventId") {
-                RetrofitClient.api.getManagerPicks(managerId, eventId)
+        coroutineScope {
+            val entryDeferred = async(Dispatchers.IO) {
+                RetrofitClient.api.getManagerEntry(managerId)
             }
+            val picksDeferred = async(Dispatchers.IO) {
+                safeApiCall("picks gw$eventId") {
+                    RetrofitClient.api.getManagerPicks(managerId, eventId)
+                }
+            }
+
+            val entryRes = entryDeferred.await()
+            val picksRes = picksDeferred.await()
 
             val classicLeagues = entryRes.leagues?.classic?.map {
                 LeagueSummaryDto(
@@ -160,13 +165,40 @@ object FplNativeNetwork {
                 )
             } ?: emptyList()
 
+            val history = picksRes?.entryHistory
+            // لو /entry/{id}/ استلم تحديث النقاط والترتيب قبل /picks/ على سيرفر CDN، ناخد الأحدث
+            val useEntrySummary = history == null || (
+                    entryRes.currentEvent == eventId &&
+                            entryRes.overallRank > 0 &&
+                            entryRes.overallRank != history.overallRank &&
+                            entryRes.overallPoints >= history.totalPoints
+                    )
+
+            val resolvedOverallPoints = if (useEntrySummary) {
+                entryRes.overallPoints
+            } else {
+                history?.totalPoints ?: entryRes.overallPoints
+            }
+
+            val resolvedOverallRank = if (useEntrySummary) {
+                entryRes.overallRank.takeIf { it > 0 } ?: (history?.overallRank ?: 0)
+            } else {
+                history?.overallRank?.takeIf { it > 0 } ?: entryRes.overallRank
+            }
+
+            val resolvedEventPoints = if (useEntrySummary) {
+                entryRes.eventPoints
+            } else {
+                history?.points ?: entryRes.eventPoints
+            }
+
             val managerDto = ManagerDto(
                 id = entryRes.id,
                 playerName = "${entryRes.firstName.orEmpty()} ${entryRes.lastName.orEmpty()}".trim(),
                 teamName = entryRes.teamName ?: "FPL Team",
-                overallPoints = picksRes?.entryHistory?.totalPoints ?: entryRes.overallPoints,
-                overallRank = picksRes?.entryHistory?.overallRank?.takeIf { it > 0 } ?: entryRes.overallRank,
-                eventPoints = picksRes?.entryHistory?.points ?: entryRes.eventPoints,
+                overallPoints = resolvedOverallPoints,
+                overallRank = resolvedOverallRank,
+                eventPoints = resolvedEventPoints,
                 currentEvent = if (picksRes != null) eventId else entryRes.currentEvent,
                 classicLeagues = classicLeagues,
                 activeChip = picksRes?.activeChip
@@ -175,7 +207,6 @@ object FplNativeNetwork {
             val picksList = picksRes?.picks?.map { it.toPickDto() } ?: emptyList()
             Pair(managerDto, picksList)
         }
-
     // ------------------------------------------------------------------
     // دقائق اللاعبين الفعلية في الجولة (لضبط التشكيلة الأساسية vs البدلاء)
     // ------------------------------------------------------------------

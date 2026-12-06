@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -39,13 +42,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -60,11 +63,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.designsystem.AppThemeMode
@@ -112,330 +119,652 @@ fun ManagerAccountScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val clipboardManager = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
         mutableStateOf(savedManagerId?.toString() ?: "")
     }
 
     var showFollowedNotificationsSheet by remember { mutableStateOf(false) }
+    var showAlertsDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showFdrDialog by remember { mutableStateOf(false) }
+
     val playersById = remember(players) { players.associateBy { it.id } }
-    val focusManager = LocalFocusManager.current
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = bottomBarContentPadding(), top = 8.dp),
+        contentPadding = PaddingValues(bottom = bottomBarContentPadding(), top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
+        // ─── 1. بطاقة الحساب الرئيسية (بيانات المدير + الإحصائيات + التحكم بالـ ID) ───
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = FplSurface)
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (savedManagerId != null && !isEditingCode) strings.stateOfAccount else strings.stateOfID,
-                            color = FplText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        if (savedManagerId != null && !isEditingCode) {
-                            Surface(
-                                color = FplGreen.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = "ID: #$savedManagerId",
-                                    color = FplGreen,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    if (!isEditingCode && savedManagerId != null) {
-                        Text(
-                            text = strings.autoSaveState,
-                            color = FplText.copy(alpha = 0.7f),
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = { isEditingCode = true },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
-                            ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    tint = FplPurple,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.changeID,
-                                    color = FplPurple,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 14.sp
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    onClearManager()
-                                    managerIdInput = ""
-                                    isEditingCode = true
-                                },
-                                modifier = Modifier.height(48.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, FplPink)
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint = FplPink,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = strings.linkState,
-                                    color = FplPink,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
+                colors = CardDefaults.cardColors(containerColor = FplSurface),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (managerInfo != null && !isEditingCode) {
+                        FplGreen.copy(alpha = 0.35f)
                     } else {
-                        Text(
-                            text = strings.autoSaveID,
-                            color = FplText.copy(alpha = 0.7f),
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        OutlinedTextField(
-                            value = managerIdInput,
-                            onValueChange = { newValue ->
-                                if (newValue.all { it.isDigit() }) {
-                                    managerIdInput = newValue
-                                }
-                            },
-                            label = { Text("Write ID here (ex: 123456)") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    if (managerIdInput.isNotBlank()) {
-                                        onLoadManager(managerIdInput)
-                                    }
-                                }
-                            ),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FplGreen,
-                                unfocusedBorderColor = FplText.copy(alpha = 0.3f),
-                                focusedTextColor = FplText,
-                                unfocusedTextColor = FplText
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    focusManager.clearFocus()
-                                    if (managerIdInput.isNotBlank()) {
-                                        onLoadManager(managerIdInput)
-                                    }
-                                },
-                                enabled = managerIdInput.isNotBlank(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
-                            ) {
-                                if (isManagerLoading) {
-                                    CircularProgressIndicator(
-                                        color = FplPurple,
-                                        modifier = Modifier.size(24.dp)
+                        FplText.copy(alpha = 0.12f)
+                    }
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (managerInfo != null && !isEditingCode) {
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        FplPurple.copy(alpha = 0.32f),
+                                        FplSurface
                                     )
-                                } else {
+                                )
+                            } else {
+                                Brush.verticalGradient(listOf(FplSurface, FplSurface))
+                            }
+                        )
+                        .padding(18.dp)
+                ) {
+                    if (!isEditingCode && savedManagerId != null) {
+                        Column {
+                            if (managerInfo != null) {
+                                // اسم الفريق + اسم المدير + شارة الـ ID القابلة للنسخ
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = managerInfo.teamName,
+                                            color = FplGreen,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 21.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = "Manager: ${managerInfo.playerName}",
+                                            color = FplText.copy(alpha = 0.78f),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(FplDarkBg.copy(alpha = 0.8f))
+                                            .border(
+                                                1.dp,
+                                                FplText.copy(alpha = 0.14f),
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable {
+                                                clipboardManager.setText(
+                                                    AnnotatedString(savedManagerId.toString())
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    "Copied ID: #$savedManagerId",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "ID: #$savedManagerId",
+                                            color = FplText,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 12.sp
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy ID",
+                                            tint = FplText.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                // شريط الإحصائيات الثلاثي
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(FplDarkBg.copy(alpha = 0.55f))
+                                        .border(
+                                            1.dp,
+                                            FplText.copy(alpha = 0.06f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    StatColumn(
+                                        label = strings.totalPointWord,
+                                        value = "${managerInfo.overallPoints}",
+                                        highlight = true
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(30.dp)
+                                            .background(FplText.copy(alpha = 0.1f))
+                                    )
+                                    StatColumn(
+                                        label = strings.gwPointWord,
+                                        value = "${managerInfo.eventPoints}"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(30.dp)
+                                            .background(FplText.copy(alpha = 0.1f))
+                                    )
+                                    StatColumn(
+                                        label = strings.overallRank,
+                                        value = "#${managerInfo.overallRank}"
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                // زر عرض التشكيلة الرئيسي
+                                Button(
+                                    onClick = onGoToMyTeamPitch,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Home,
+                                        contentDescription = null,
+                                        tint = FplPurple,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = strings.saveTeam,
+                                        text = strings.displayMyTeam,
                                         color = FplPurple,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
                                     )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = FplPurple,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
+                            } else {
+                                // حالة حفظ الـ ID قبل اكتمال تحميل بيانات المدير
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = strings.stateOfAccount,
+                                        color = FplText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(FplGreen.copy(alpha = 0.15f))
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "ID: #$savedManagerId",
+                                            color = FplGreen,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp
+                                        )
+                                        if (isManagerLoading) {
+                                            CircularProgressIndicator(
+                                                color = FplGreen,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = strings.autoSaveState,
+                                    color = FplText.copy(alpha = 0.7f),
+                                    fontSize = 12.sp
+                                )
                             }
 
-                            if (savedManagerId != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        managerIdInput = savedManagerId.toString()
-                                        isEditingCode = false
-                                        focusManager.clearFocus()
-                                    },
-                                    modifier = Modifier.height(50.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        FplText.copy(alpha = 0.3f)
-                                    )
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // أزرار التحكم بالحساب (تغيير الـ ID / فك الربط)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(FplDarkBg.copy(alpha = 0.75f))
+                                        .border(
+                                            1.dp,
+                                            FplText.copy(alpha = 0.12f),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { isEditingCode = true }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Text("Cancel", color = FplText)
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = FplText.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = strings.changeID,
+                                        color = FplText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(FplPink.copy(alpha = 0.1f))
+                                        .border(
+                                            1.dp,
+                                            FplPink.copy(alpha = 0.4f),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            onClearManager()
+                                            managerIdInput = ""
+                                            isEditingCode = true
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = FplPink,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = strings.linkState,
+                                        color = FplPink,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
-
-                        managerError?.let { err ->
-                            Spacer(modifier = Modifier.height(10.dp))
+                    } else {
+                        // وضع إدخال أو تعديل الـ ID
+                        Column {
                             Text(
-                                text = err,
-                                color = FplPink,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = strings.stateOfID,
+                                color = FplText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = strings.autoSaveID,
+                                color = FplText.copy(alpha = 0.7f),
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            OutlinedTextField(
+                                value = managerIdInput,
+                                onValueChange = { newValue ->
+                                    if (newValue.all { it.isDigit() }) {
+                                        managerIdInput = newValue
+                                    }
+                                },
+                                label = { Text("Write ID here (ex: 123456)") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (managerIdInput.isNotBlank()) {
+                                            onLoadManager(managerIdInput)
+                                        }
+                                    }
+                                ),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = FplGreen,
+                                    unfocusedBorderColor = FplText.copy(alpha = 0.3f),
+                                    focusedTextColor = FplText,
+                                    unfocusedTextColor = FplText
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        if (managerIdInput.isNotBlank()) {
+                                            onLoadManager(managerIdInput)
+                                        }
+                                    },
+                                    enabled = managerIdInput.isNotBlank(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+                                ) {
+                                    if (isManagerLoading) {
+                                        CircularProgressIndicator(
+                                            color = FplPurple,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = strings.saveTeam,
+                                            color = FplPurple,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+
+                                if (savedManagerId != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            managerIdInput = savedManagerId.toString()
+                                            isEditingCode = false
+                                            focusManager.clearFocus()
+                                        },
+                                        modifier = Modifier.height(48.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            FplText.copy(alpha = 0.3f)
+                                        )
+                                    ) {
+                                        Text("Cancel", color = FplText)
+                                    }
+                                }
+                            }
+
+                            managerError?.let { err ->
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = err,
+                                    color = FplPink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
+        // ─── 2. قسم التنبيهات الموحد (Notifications & Alerts + إشعارات اللاعبين) ───
         item {
-            FollowedNotificationsAccountCard(
-                playersCount = watchedPlayerIds.size,
-                onClick = { showFollowedNotificationsSheet = true }
-            )
-        }
+            val hasManager = managerInfo != null
+            val totalAlerts = if (hasManager) 3 else 2
+            val activeCount = listOfNotNull(
+                if (hasManager) myTeamNotificationsEnabled else null,
+                priceAlertsEnabled,
+                deadlineAlertsEnabled
+            ).count { it }
+            val hasAnyActive = activeCount > 0 || watchedPlayerIds.isNotEmpty()
 
-        // ─── زر اختيار اللغة مع Dialog ───
-        item {
-            LanguageSelectorCard(
-                currentLanguage = currentLanguage,
-                onLanguageSelected = onLanguageSelected
-            )
-        }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccountSectionHeader(title = "NOTIFICATIONS & ALERTS")
 
-        // ─── زر موحد لإدارة جميع التنبيهات ───
-        item {
-            AlertsSelectorCard(
-                hasManager = managerInfo != null,
-                myTeamNotificationsEnabled = myTeamNotificationsEnabled,
-                onToggleMyTeamNotifications = onToggleMyTeamNotifications,
-                priceAlertsEnabled = priceAlertsEnabled,
-                onTogglePriceAlerts = onTogglePriceAlerts,
-                deadlineAlertsEnabled = deadlineAlertsEnabled,
-                onToggleDeadlineAlerts = onToggleDeadlineAlerts
-            )
-        }
-
-        item { ThemeSelectorCard() }
-
-        item { FdrPaletteCard() }
-
-        managerInfo?.let { manager ->
-            item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = FplSurface),
                     border = BorderStroke(
-                        1.dp,
-                        FplGreen.copy(alpha = 0.5f)
+                        width = 1.dp,
+                        color = if (hasAnyActive) FplCyan.copy(alpha = 0.28f) else FplText.copy(alpha = 0.1f)
                     )
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = manager.teamName,
-                            color = FplGreen,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 22.sp
-                        )
-                        Text(
-                            text = "Manager: ${manager.playerName}",
-                            color = FplText.copy(alpha = 0.8f),
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            StatColumn(
-                                label = strings.totalPointWord,
-                                value = "${manager.overallPoints}",
-                                highlight = true
-                            )
-                            StatColumn(
-                                label = strings.gwPointWord,
-                                value = "${manager.eventPoints}"
-                            )
-                            StatColumn(
-                                label = strings.overallRank,
-                                value = "#${manager.overallRank}"
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Button(
-                            onClick = onGoToMyTeamPitch,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FplText.copy(
-                                    alpha = 0.1f
+                    Column {
+                        // الصف الأول: تنبيهات الفانتازي العامة
+                        AccountSettingsRow(
+                            icon = if (activeCount > 0) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            iconTint = if (activeCount > 0) FplCyan else FplText.copy(alpha = 0.7f),
+                            title = "Notifications & Alerts",
+                            subtitle = "Manage deadline, price & squad alerts",
+                            onClick = { showAlertsDialog = true },
+                            trailingContent = {
+                                StatusChipBadge(
+                                    text = if (activeCount > 0) "$activeCount / $totalAlerts Active" else "All Off",
+                                    accentColor = if (activeCount > 0) FplCyan else FplText.copy(alpha = 0.65f),
+                                    isHighlighted = activeCount > 0
                                 )
-                            )
-                        ) {
-                            Icon(
-                                Icons.Default.Home,
-                                contentDescription = null,
-                                tint = FplGreen,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                strings.displayMyTeam,
-                                color = FplGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = FplText.copy(alpha = 0.07f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+
+                        // الصف الثاني: إشعارات اللاعبين المتابعين
+                        AccountSettingsRow(
+                            icon = Icons.Default.NotificationsActive,
+                            iconTint = if (watchedPlayerIds.isNotEmpty()) FplGreen else FplCyan,
+                            title = "إشعارات اللاعبين",
+                            subtitle = if (watchedPlayerIds.isEmpty()) {
+                                "لا توجد تنبيهات مفعّلة حالياً"
+                            } else {
+                                "متابعة ${watchedPlayerIds.size} لاعب"
+                            },
+                            onClick = { showFollowedNotificationsSheet = true },
+                            trailingContent = {
+                                if (watchedPlayerIds.isNotEmpty()) {
+                                    StatusChipBadge(
+                                        text = "${watchedPlayerIds.size} Tracked",
+                                        accentColor = FplGreen,
+                                        isHighlighted = true
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // ─── 3. قسم تفضيلات التطبيق الموحد (APP PREFERENCES) ───
+        item {
+            val currentTheme = ThemeState.currentMode
+            val (currentBg, currentAccent) = when (currentTheme) {
+                AppThemeMode.DARK -> Color(0xFF0A0A0A) to Color(0xFFFFFFFF)
+                AppThemeMode.LIGHT -> Color(0xFFF0F4F8) to Color(0xFF10B981)
+            }
+            val currentFdr = FdrPalette.mode
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccountSectionHeader(title = "APP PREFERENCES")
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = FplSurface),
+                    border = BorderStroke(1.dp, FplText.copy(alpha = 0.1f))
+                ) {
+                    Column {
+                        // 1. لغة التطبيق
+                        AccountSettingsRow(
+                            icon = Icons.Default.Language,
+                            iconTint = FplCyan,
+                            title = strings.appLanguage,
+                            subtitle = strings.appLanguageSubtitle,
+                            onClick = { showLanguageDialog = true },
+                            trailingContent = {
+                                StatusChipBadge(
+                                    text = currentLanguage.displayName,
+                                    accentColor = FplCyan,
+                                    isHighlighted = true
+                                )
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = FplText.copy(alpha = 0.07f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+
+                        // 2. ثيم التطبيق
+                        AccountSettingsRow(
+                            icon = Icons.Default.Palette,
+                            iconTint = FplOrange,
+                            title = strings.themeState,
+                            subtitle = strings.chooseTheme,
+                            onClick = { showThemeDialog = true },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(FplDarkBg)
+                                        .border(
+                                            1.dp,
+                                            FplGreen.copy(alpha = 0.4f),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(currentBg)
+                                            .border(1.5.dp, currentAccent, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(currentAccent)
+                                        )
+                                    }
+                                    Text(
+                                        text = currentTheme.titleAr,
+                                        color = FplGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = FplText.copy(alpha = 0.07f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+
+                        // 3. ألوان صعوبة المباريات (FDR)
+                        AccountSettingsRow(
+                            icon = Icons.Default.GridView,
+                            iconTint = FplGreen,
+                            title = strings.fdrTitle,
+                            subtitle = currentFdr.title,
+                            onClick = { showFdrDialog = true },
+                            trailingContent = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(FplDarkBg)
+                                        .border(
+                                            1.dp,
+                                            FplText.copy(alpha = 0.1f),
+                                            RoundedCornerShape(9.dp)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                                ) {
+                                    (1..5).forEach { d ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(FdrPalette.bgFor(currentFdr, d)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$d",
+                                                color = FdrPalette.textFor(currentFdr, d),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
         }
     }
+
+    // ─── Dialogs & BottomSheet (نفس المنطق والبيانات بدون أي تغيير) ───
 
     if (showFollowedNotificationsSheet) {
         FollowedNotificationsBottomSheet(
@@ -461,92 +790,138 @@ fun ManagerAccountScreen(
             onDismiss = { showFollowedNotificationsSheet = false }
         )
     }
-}
 
+    if (showAlertsDialog) {
+        AlertDialog(
+            onDismissRequest = { showAlertsDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = "Notifications & Alerts",
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "Choose which FPL alerts you want to receive",
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (managerInfo != null) {
+                        AlertToggleDialogItem(
+                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                            accentColor = FplGreen,
+                            checked = myTeamNotificationsEnabled,
+                            onToggle = onToggleMyTeamNotifications
+                        )
+                    }
 
-@Composable
-fun ThemeSelectorCard() {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    val currentTheme = ThemeState.currentMode
-    var showThemeDialog by remember { mutableStateOf(false) }
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.MonetizationOn,
+                        title = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
+                        accentColor = FplCyan,
+                        checked = priceAlertsEnabled,
+                        onToggle = onTogglePriceAlerts
+                    )
 
-    val (currentBg, currentAccent) = when (currentTheme) {
-        AppThemeMode.DARK -> Color(0xFF0A0A0A) to Color(0xFFFFFFFF)
-        AppThemeMode.LIGHT -> Color(0xFFF0F4F8) to Color(0xFF10B981)
+                    AlertToggleDialogItem(
+                        icon = Icons.Default.Timer,
+                        title = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
+                        accentColor = FplOrange,
+                        checked = deadlineAlertsEnabled,
+                        onToggle = onToggleDeadlineAlerts
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAlertsDialog = false }) {
+                    Text("Done", color = FplGreen, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showThemeDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Palette,
-                contentDescription = strings.themeState,
-                tint = FplGreen,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = strings.themeState,
-                    color = FplText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = strings.chooseTheme,
-                    color = FplText.copy(alpha = 0.6f),
-                    fontSize = 11.sp
-                )
-            }
-        }
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column {
+                    Text(
+                        text = strings.appLanguage,
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = strings.appLanguageSubtitle,
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val isSelected = currentLanguage == lang
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onLanguageSelected(lang)
+                                    showLanguageDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = lang.displayName,
+                                color = if (isSelected) FplGreen else FplText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(FplDarkBg)
-                .border(1.dp, FplGreen.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(currentBg)
-                    .border(1.5.dp, currentAccent, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(currentAccent)
-                )
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    onLanguageSelected(lang)
+                                    showLanguageDialog = false
+                                },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = FplGreen,
+                                    unselectedColor = FplText.copy(alpha = 0.5f)
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                }
             }
-            Text(
-                text = currentTheme.titleAr,
-                color = FplGreen,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
+        )
     }
 
     if (showThemeDialog) {
+        val currentTheme = ThemeState.currentMode
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
             containerColor = FplSurface,
@@ -571,12 +946,10 @@ fun ThemeSelectorCard() {
                     AppThemeMode.entries.forEach { mode ->
                         val isSelected = currentTheme == mode
                         val previewBg = when (mode) {
-
                             AppThemeMode.DARK -> Color(0xFF0A0A0A)
                             AppThemeMode.LIGHT -> Color(0xFFF0F4F8)
                         }
                         val previewAccent = when (mode) {
-
                             AppThemeMode.DARK -> Color(0xFFFFFFFF)
                             AppThemeMode.LIGHT -> Color(0xFF10B981)
                         }
@@ -651,202 +1024,9 @@ fun ThemeSelectorCard() {
             }
         )
     }
-}
-
-@Composable
-fun LanguageSelectorCard(
-    currentLanguage: AppLanguage,
-    onLanguageSelected: (AppLanguage) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var showLanguageDialog by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showLanguageDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Language,
-                contentDescription = strings.appLanguage,
-                tint = FplCyan,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = strings.appLanguage,
-                    color = FplText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = strings.appLanguageSubtitle,
-                    color = FplText.copy(alpha = 0.6f),
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(FplDarkBg)
-                .border(1.dp, FplCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = currentLanguage.displayName,
-                color = FplCyan,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
-
-    if (showLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            containerColor = FplSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Column {
-                    Text(
-                        text = strings.appLanguage,
-                        color = FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
-                    Text(
-                        text = strings.appLanguageSubtitle,
-                        color = FplText.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        val isSelected = currentLanguage == lang
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) FplGreen.copy(alpha = 0.14f) else FplDarkBg)
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) FplGreen else FplText.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onLanguageSelected(lang)
-                                    showLanguageDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = lang.displayName,
-                                color = if (isSelected) FplGreen else FplText,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp
-                            )
-
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    onLanguageSelected(lang)
-                                    showLanguageDialog = false
-                                },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = FplGreen,
-                                    unselectedColor = FplText.copy(alpha = 0.5f)
-                                )
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun FdrPaletteCard() {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    val current = FdrPalette.mode
-    var showFdrDialog by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showFdrDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = strings.fdrTitle,
-                color = FplText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = current.title,
-                color = FplText.copy(alpha = 0.6f),
-                fontSize = 11.sp
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(FplDarkBg)
-                .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            (1..5).forEach { d ->
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(FdrPalette.bgFor(current, d)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "$d",
-                        color = FdrPalette.textFor(current, d),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-        }
-    }
 
     if (showFdrDialog) {
+        val current = FdrPalette.mode
         AlertDialog(
             onDismissRequest = { showFdrDialog = false },
             containerColor = FplSurface,
@@ -927,145 +1107,122 @@ fun FdrPaletteCard() {
 }
 
 @Composable
-fun AlertsSelectorCard(
-    hasManager: Boolean,
-    myTeamNotificationsEnabled: Boolean,
-    onToggleMyTeamNotifications: () -> Unit,
-    priceAlertsEnabled: Boolean,
-    onTogglePriceAlerts: () -> Unit,
-    deadlineAlertsEnabled: Boolean,
-    onToggleDeadlineAlerts: () -> Unit
+private fun AccountSectionHeader(title: String) {
+    Text(
+        text = title,
+        color = FplText.copy(alpha = 0.55f),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun AccountSettingsRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    trailingContent: @Composable (() -> Unit)? = null
 ) {
-    val strings = LocalAppStrings.current
-    var showAlertsDialog by remember { mutableStateOf(false) }
-
-    val totalAlerts = if (hasManager) 3 else 2
-    val activeCount = listOfNotNull(
-        if (hasManager) myTeamNotificationsEnabled else null,
-        priceAlertsEnabled,
-        deadlineAlertsEnabled
-    ).count { it }
-
-    val hasAnyActive = activeCount > 0
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .clickable { showAlertsDialog = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            Icon(
-                imageVector = if (hasAnyActive) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                contentDescription = "Notifications",
-                tint = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.7f),
-                modifier = Modifier.size(22.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(iconTint.copy(alpha = 0.14f))
+                    .border(1.dp, iconTint.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = iconTint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Notifications & Alerts",
+                    text = title,
                     color = FplText,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Manage deadline, price & squad alerts",
+                    text = subtitle,
                     color = FplText.copy(alpha = 0.6f),
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(FplDarkBg)
-                .border(
-                    width = 1.dp,
-                    color = if (hasAnyActive) FplCyan.copy(alpha = 0.45f) else FplText.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(10.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = if (hasAnyActive) "$activeCount / $totalAlerts Active" else "All Off",
-                color = if (hasAnyActive) FplCyan else FplText.copy(alpha = 0.65f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold
+            trailingContent?.invoke()
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = FplText.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }
+}
 
-    if (showAlertsDialog) {
-        AlertDialog(
-            onDismissRequest = { showAlertsDialog = false },
-            containerColor = FplSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Column {
-                    Text(
-                        text = "Notifications & Alerts",
-                        color = FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
-                    Text(
-                        text = "Choose which FPL alerts you want to receive",
-                        color = FplText.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (hasManager) {
-                        AlertToggleDialogItem(
-                            icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                            title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
-                            accentColor = FplGreen,
-                            checked = myTeamNotificationsEnabled,
-                            onToggle = onToggleMyTeamNotifications
-                        )
-                    }
-
-                    AlertToggleDialogItem(
-                        icon = Icons.Default.MonetizationOn,
-                        title = if (priceAlertsEnabled) strings.priceAlertsReminderOn else strings.priceAlertsReminderOff,
-                        accentColor = FplCyan,
-                        checked = priceAlertsEnabled,
-                        onToggle = onTogglePriceAlerts
-                    )
-
-                    AlertToggleDialogItem(
-                        icon = Icons.Default.Timer,
-                        title = if (deadlineAlertsEnabled) strings.deadlineReminderOn else strings.deadlineReminderOff,
-                        accentColor = FplOrange,
-                        checked = deadlineAlertsEnabled,
-                        onToggle = onToggleDeadlineAlerts
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAlertsDialog = false }) {
-                    Text("Done", color = FplGreen, fontWeight = FontWeight.ExtraBold)
-                }
-            }
+@Composable
+private fun StatusChipBadge(
+    text: String,
+    accentColor: Color,
+    isHighlighted: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (isHighlighted) accentColor.copy(alpha = 0.14f) else FplDarkBg)
+            .border(
+                width = 1.dp,
+                color = if (isHighlighted) accentColor.copy(alpha = 0.4f) else FplText.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(9.dp)
+            )
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = text,
+            color = accentColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold
         )
     }
 }
 
 @Composable
 private fun AlertToggleDialogItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     accentColor: Color,
     checked: Boolean,
@@ -1113,128 +1270,5 @@ private fun AlertToggleDialogItem(
                 checkedTrackColor = accentColor
             )
         )
-    }
-}
-
-@Composable
-fun FollowedNotificationsAccountCard(
-    playersCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = FplSurface),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (playersCount > 0) FplGreen.copy(alpha = 0.35f) else FplText.copy(alpha = 0.08f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            FplPurple.copy(alpha = 0.35f),
-                            FplSurface
-                        )
-                    )
-                )
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(FplDarkBg)
-                        .border(
-                            width = 1.dp,
-                            color = if (playersCount > 0) FplGreen.copy(alpha = 0.45f) else FplCyan.copy(
-                                alpha = 0.25f
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = if (playersCount > 0) FplGreen else FplCyan,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
-                    Text(
-                        text = "إشعارات اللاعبين",
-                        color = FplText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = if (playersCount == 0) {
-                            "لا توجد تنبيهات مفعّلة حالياً"
-                        } else {
-                            "متابعة $playersCount لاعب"
-                        },
-                        color = if (playersCount > 0) FplCyan else FplText.copy(alpha = 0.6f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (playersCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(FplGreen.copy(alpha = 0.18f))
-                            .border(1.dp, FplGreen.copy(alpha = 0.5f), CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$playersCount",
-                            color = FplGreen,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(FplDarkBg.copy(alpha = 0.7f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Manage Notifications",
-                        tint = FplText.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
     }
 }

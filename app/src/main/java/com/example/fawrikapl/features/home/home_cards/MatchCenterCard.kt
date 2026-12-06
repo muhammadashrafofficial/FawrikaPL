@@ -13,6 +13,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +71,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +103,7 @@ import com.example.fawrikapl.core.model.FixtureStatEntryDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.notification.FplAlertManager
+import com.example.fawrikapl.core.overlay.LiveMatchOverlayService
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -109,7 +119,6 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-
 private object MatchCenterUiCache {
     val fixturesByGw = mutableMapOf<Int, List<FixtureDto>>()
     val lastUpdatedByGw = mutableMapOf<Int, Long>()
@@ -122,7 +131,7 @@ fun LiveMatchCenterCard(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     myTeamPlayerIds: Set<Int> = emptySet(),
-    // id الجولة القادمة (is_next). null = مفيش جولة قادمة
+
     nextGwId: Int? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
@@ -397,6 +406,7 @@ fun LiveMatchCenterCard(
                             daySection.matches.forEach { fix ->
                                 FixtureMatchItem(
                                     fixture = fix,
+                                    gwId = selectedGwId,
                                     homeTeam = teamsMap[fix.teamH],
                                     awayTeam = teamsMap[fix.teamA],
                                     isSelected = selectedFixtureId == fix.id,
@@ -581,19 +591,37 @@ private fun groupFixturesByDay(fixtures: List<FixtureDto>): List<FixtureDaySecti
     }.sortedByDescending { it.hasLiveMatch }
 }
 
+
 @Composable
 private fun FixtureMatchItem(
     fixture: FixtureDto,
+    gwId: Int,
     homeTeam: TeamDto?,
     awayTeam: TeamDto?,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
     val strings = LocalAppStrings.current
     val isFinished = fixture.finished || fixture.finishedProvisional
     val isLive = fixture.started == true && !isFinished
 
+    var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDraggingOverlay by remember { mutableStateOf(false) }
+
+    fun toScreenPoint(localOffset: Offset): Pair<Float, Float>? {
+        val coords = itemCoords ?: return null
+        if (!coords.isAttached) return null
+        val posInWindow = coords.localToWindow(localOffset)
+        val winLoc = IntArray(2)
+        view.getLocationOnScreen(winLoc)
+        return Pair(winLoc[0] + posInWindow.x, winLoc[1] + posInWindow.y)
+    }
+
     val borderColor = when {
+        isDraggingOverlay -> FplGreen
         isLive -> FplGreen.copy(alpha = 0.7f)
         isSelected -> FplCyan.copy(alpha = 0.7f)
         else -> FplText.copy(alpha = 0.07f)
@@ -602,10 +630,76 @@ private fun FixtureMatchItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { itemCoords = it }
+            .graphicsLayer {
+                alpha = if (isDraggingOverlay) 0.45f else 1f
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(FplDarkBg.copy(alpha = 0.75f))
             .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
+            .pointerInput(fixture.id) {
+                detectTapGestures(onTap = { onClick() })
+            }
+            .pointerInput(fixture.id, gwId, isLive, isFinished) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { startOffset ->
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val screenPt = toScreenPoint(startOffset) ?: return@detectDragGesturesAfterLongPress
+                        val statusLabel = when {
+                            isLive -> "${fixture.minutes}' LIVE"
+                            isFinished -> "FT"
+                            else -> formatFixtureTime12h(fixture.kickoffTime)
+                        }
+                        val started = LiveMatchOverlayService.startDraggingMatch(
+                            context = context,
+                            fixtureId = fixture.id,
+                            eventId = fixture.event ?: gwId,
+                            homeShort = homeTeam?.shortName ?: strings.homeTitle,
+                            awayShort = awayTeam?.shortName ?: strings.awayTitle,
+                            homeScore = fixture.teamHScore ?: 0,
+                            awayScore = fixture.teamAScore ?: 0,
+                            statusText = statusLabel,
+                            startScreenX = screenPt.first,
+                            startScreenY = screenPt.second
+                        )
+                        if (started) {
+                            isDraggingOverlay = true
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "فعّل إذن الظهور فوق التطبيقات لسحب المباراة للشاشة الرئيسية",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onDrag = { change, _ ->
+                        if (isDraggingOverlay) {
+                            change.consume()
+                            toScreenPoint(change.position)?.let { (sx, sy) ->
+                                LiveMatchOverlayService.updateDragPosition(sx, sy)
+                            }
+                        }
+                    },
+                    onDragEnd = {
+                        if (isDraggingOverlay) {
+                            isDraggingOverlay = false
+                            LiveMatchOverlayService.finishDraggingMatch(
+                                context = context,
+                                minimizeAppToHome = true
+                            )
+                        }
+                    },
+                    onDragCancel = {
+                        if (isDraggingOverlay) {
+                            isDraggingOverlay = false
+                            LiveMatchOverlayService.finishDraggingMatch(
+                                context = context,
+                                minimizeAppToHome = false
+                            )
+                        }
+                    }
+                )
+            }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

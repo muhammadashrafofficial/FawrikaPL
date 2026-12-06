@@ -5,6 +5,7 @@
 package com.example.fawrikapl.core.notification
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.data.cacheMyTeamIds
 import com.example.fawrikapl.core.model.PlayerDto
@@ -41,12 +42,15 @@ object NotificationCoordinator {
                         cacheMyTeamIds(context, managerId, currentGwId, picks)
                         picks.map { it.playerId }.toSet()
                     }
-                    else -> emptySet()
+                    else -> latestCachedTeamIds(prefs, managerId)
                 }
             } else emptySet()
 
-        // إشعارات الفريق مفعّلة ومعرفناش اللاعبين: نسيب الـ snapshot لمرة جاية
-        if (myTeamAlertsEnabled && myTeamIds.isEmpty()) return@withContext
+        // إشعارات الفريق مفعّلة ومعرفناش اللاعبين: منسجلش snapshot للفريق،
+        // بس مانمنعش تنبيهات الأسعار أو اللاعبين المتابعين/المفضلة لو دول السبب الوحيد للتقييم.
+        if (myTeamAlertsEnabled && myTeamIds.isEmpty() &&
+            watchedIds.isEmpty() && favoriteIds.isEmpty() && !allPricesEnabled
+        ) return@withContext
 
         evaluateAndSendNotifications(
             context = context,
@@ -58,4 +62,21 @@ object NotificationCoordinator {
             currentGwId = currentGwId
         )
     }
+}
+
+/**
+ * المفتاح مربوط بالجولة (cached_team_ids_{manager}_gw_{gw})، فأول كل جولة بيبقى فاضي.
+ * بترجع آخر لاعبين محفوظين لنفس المدير من أي جولة عشان تنبيهات الفريق ما تتوقفش صامتة.
+ */
+private fun latestCachedTeamIds(prefs: SharedPreferences, managerId: Int): Set<Int> {
+    val prefix = "cached_team_ids_${managerId}_gw_"
+    val newestKey = prefs.all.keys
+        .filter { it.startsWith(prefix) }
+        .mapNotNull { key -> key.removePrefix(prefix).toIntOrNull()?.let { gw -> gw to key } }
+        .maxByOrNull { it.first }
+        ?.second
+        ?: return emptySet()
+    return prefs.getStringSet(newestKey, null).orEmpty()
+        .mapNotNull { it.toIntOrNull() }
+        .toSet()
 }

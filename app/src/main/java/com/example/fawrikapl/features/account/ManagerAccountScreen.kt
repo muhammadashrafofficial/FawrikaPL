@@ -85,6 +85,8 @@ import com.example.fawrikapl.core.localization.LocalAppStrings
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.resolveGwPoints
+import com.example.fawrikapl.widget.LiveWidgetStorage
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -121,6 +123,16 @@ fun ManagerAccountScreen(
     val strings = LocalAppStrings.current
     val clipboardManager = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
+
+    // نفس رقم الجولة اللي الهوم بيعرضه: آخر snapshot لايف لنفس المدير ونفس الجولة، وإلا الرقم الرسمي.
+    val liveGwPoints: Int? = remember(managerInfo, savedManagerId) {
+        val info = managerInfo ?: return@remember null
+        val snapshot = LiveWidgetStorage.loadSnapshot(context)
+        snapshot?.liveGwPoints?.takeIf {
+            snapshot.managerId == info.id && snapshot.gwId == info.currentEvent
+        }
+    }
+    val displayedGwPoints: Int? = managerInfo?.let { resolveGwPoints(liveGwPoints, it.eventPoints) }
 
     var isEditingCode by remember(savedManagerId) { mutableStateOf(savedManagerId == null) }
     var managerIdInput by remember(savedManagerId) {
@@ -273,7 +285,7 @@ fun ManagerAccountScreen(
                                     )
                                     StatColumn(
                                         label = strings.gwPointWord,
-                                        value = "${managerInfo.eventPoints}"
+                                        value = "${displayedGwPoints ?: 0}"
                                     )
                                     Box(
                                         modifier = Modifier

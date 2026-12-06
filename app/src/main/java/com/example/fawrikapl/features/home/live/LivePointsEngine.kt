@@ -871,7 +871,11 @@ object LivePointsEngine {
         return grossPts - peer.transferHitsCost.coerceAtLeast(0)
     }
 
-    private fun estimateLiveRank(
+    /**
+     * تقدير الترتيب اللحظي. الحساسية بتتغيّر حسب شريحة الترتيب.
+     * الويدجت (LivePointsWidgetProvider) بينادي نفس الدالة عشان رقمه يطابق الشاشة.
+     */
+    fun estimateLiveRank(
         baselineRank: Int,
         scoreDelta: Int,
         progressRatio: Double

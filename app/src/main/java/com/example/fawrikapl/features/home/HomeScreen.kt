@@ -67,11 +67,12 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.resolveGwPoints
 import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.core.network.fetchEventLivePoints
 import com.example.fawrikapl.core.notification.FplNotificationHelper
-import com.example.fawrikapl.features.home.analysis.TeamAnalysisDialog
+import com.example.fawrikapl.features.home.analysis.AnalyzeRoute
 import com.example.fawrikapl.features.home.chips.ChipsPlannerHomeCard
 import com.example.fawrikapl.features.home.chips.ChipsPlannerScreen
 import com.example.fawrikapl.features.home.chips.rememberChipsPlanState
@@ -97,6 +98,7 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import com.example.fawrikapl.widget.LiveWidgetStorage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -126,15 +128,19 @@ fun HomeScreen(
     val context = LocalContext.current
     val baseGwId = currentGw?.id ?: 1
     var showTeamAnalysis by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showTeamAnalysis) {
+        showTeamAnalysis = false
+    }
+
     if (showTeamAnalysis && managerInfo != null) {
-        TeamAnalysisDialog(
-            teamName = managerInfo.teamName,
-            squadGameweek = managerInfo.currentEvent,
-            picks = managerPicks,
-            onDismiss = { showTeamAnalysis = false },
-            profilePlayerIds = players.map { it.id }.toSet(),
+        AnalyzeRoute(
+            managerId = managerInfo.id,
+            gameweek = managerInfo.currentEvent,
+            onBack = { showTeamAnalysis = false },
             onPlayerClick = { id -> players.firstOrNull { it.id == id }?.let(onPlayerClick) }
         )
+        return
     }
 
     val strings = LocalAppStrings.current
@@ -385,6 +391,44 @@ fun HomeScreen(
             }
         }
 
+        // مزامنة بيانات الويدجت مباشرة من الشاشة الرئيسية
+        LaunchedEffect(managerInfo?.id, baseGwId, livePointsByPlayerId, managerPicks) {
+            val mInfo = managerInfo ?: return@LaunchedEffect
+            if (managerPicks.isEmpty() || players.isEmpty()) return@LaunchedEffect
+            try {
+                val homeFixtures = FixturesRepository.getGameweek(baseGwId, force = hasAnyLiveMatch)
+                val homePreGw = LivePointsEngine.fetchPreGwContext(
+                    managerId = mInfo.id,
+                    currentGwId = baseGwId
+                )
+                val homeInsights = LivePointsEngine.calculate(
+                    players = players,
+                    managerInfo = mInfo,
+                    managerPicks = managerPicks,
+                    teamStatuses = teamStatuses,
+                    fixtures = homeFixtures,
+                    currentGw = currentGw,
+                    livePointsOverride = livePointsByPlayerId,
+                    preGameweekOverallRank = homePreGw.preGwOverallRank,
+                    transferHitsCost = homePreGw.transferHitsCost,
+                    sampledTierEntries = homePreGw.sampledPeerPicks
+                )
+                if (homeInsights != null) {
+                    LiveWidgetStorage.saveFromApp(
+                        context = context,
+                        managerId = mInfo.id,
+                        gwId = baseGwId,
+                        insights = homeInsights,
+                        picks = managerPicks,
+                        playerNamesById = players.associate { it.id to it.name }
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+
         val liveCalculatedGwPoints: Int? =
             remember(managerPicks, livePointsByPlayerId, managerInfo) {
                 if (managerInfo == null || managerPicks.isEmpty() || livePointsByPlayerId.isEmpty()) {
@@ -554,8 +598,24 @@ fun SquadsScreen(
             currentGw = currentGw,
             livePointsOverride = livePointsMap,
             preGameweekOverallRank = preGwContext.preGwOverallRank,
-            transferHitsCost = preGwContext.transferHitsCost
+            transferHitsCost = preGwContext.transferHitsCost,
+            sampledTierEntries = preGwContext.sampledPeerPicks
         )
+    }
+
+    val squadsContext = LocalContext.current
+    LaunchedEffect(liveInsights, managerInfo?.id, baseGwId) {
+        val mInfo = managerInfo
+        if (liveInsights != null && mInfo != null) {
+            LiveWidgetStorage.saveFromApp(
+                context = squadsContext,
+                managerId = mInfo.id,
+                gwId = baseGwId,
+                insights = liveInsights,
+                picks = managerPicks,
+                playerNamesById = players.associate { it.id to it.name }
+            )
+        }
     }
 
     LaunchedEffect(pagerState.currentPage) {
@@ -612,7 +672,7 @@ fun SquadsScreen(
                 )
                 Text(
                     text = if (managerInfo != null) {
-                        "GW$baseGwId Points: ${liveInsights?.liveGwPoints ?: managerInfo.eventPoints} pts"
+                        "GW$baseGwId Points: ${resolveGwPoints(liveInsights?.liveGwPoints, managerInfo.eventPoints)} pts"
                     } else {
                         "Gameweek $baseGwId Lineups"
                     },

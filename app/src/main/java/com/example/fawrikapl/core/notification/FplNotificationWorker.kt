@@ -329,6 +329,7 @@ object FplNotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             player?.let { putExtra("player_id", it.id) }
         }
+
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,
@@ -343,7 +344,7 @@ object FplNotificationHelper {
         }
 
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.price_change)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

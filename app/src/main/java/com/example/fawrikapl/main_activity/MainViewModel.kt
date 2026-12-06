@@ -198,26 +198,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         managerJob = viewModelScope.launch {
             _state.update { it.copy(isManagerLoading = true, managerError = null) }
             try {
-                val gwId = _state.value.currentGw?.id ?: 1
-                val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
+                var attempts = 0
+                while (true) {
+                    attempts++
+                    val gwId = _state.value.currentGw?.id ?: 1
+                    val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
 
-                if (generation != managerGeneration) return@launch
-                if ((_state.value.currentGw?.id ?: 1) != gwId) {
-                    loadManager(codeText, navigateHomeOnSuccess)
+                    if (generation != managerGeneration) return@launch
+                    if ((_state.value.currentGw?.id ?: 1) != gwId) {
+                        // الجولة اتغيّرت والطلب لسه جاي: نعيد بالجولة الجديدة بحد أقصى
+                        if (attempts >= MAX_MANAGER_LOAD_ATTEMPTS) {
+                            _state.update { it.copy(isManagerLoading = false) }
+                            return@launch
+                        }
+                        continue
+                    }
+                    userPrefs.savedManagerId = id
+                    lastManagerPoll = SystemClock.elapsedRealtime()
+                    cacheMyTeamIds(getApplication(), id, gwId, picks)
+                    _state.update {
+                        it.copy(
+                            savedManagerId = id,
+                            managerInfo = mgr,
+                            managerPicks = picks,
+                            isManagerLoading = false
+                        )
+                    }
+                    if (navigateHomeOnSuccess) _events.trySend(UiEvent.NavigateHome)
                     return@launch
                 }
-                userPrefs.savedManagerId = id
-                lastManagerPoll = SystemClock.elapsedRealtime()
-                cacheMyTeamIds(getApplication(), id, gwId, picks)
-                _state.update {
-                    it.copy(
-                        savedManagerId = id,
-                        managerInfo = mgr,
-                        managerPicks = picks,
-                        isManagerLoading = false
-                    )
-                }
-                if (navigateHomeOnSuccess) _events.trySend(UiEvent.NavigateHome)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -344,5 +353,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val LIVE_POLL_MS = 50_000L
         const val POST_MATCH_MANAGER_POLL_MS = 120_000L
         const val POST_MATCH_RANK_WINDOW_MS = 60 * 60_000L
+        const val MAX_MANAGER_LOAD_ATTEMPTS = 2
     }
 }

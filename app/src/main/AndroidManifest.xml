@@ -31,6 +31,29 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".widget.LivePointsWidgetProvider"
+            android:exported="true"
+            android:label="Fawrika Live Points">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.fawrikapl.widget.ACTION_REFRESH_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/live_points_widget_info" />
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- القناة الافتراضية لإشعارات FCM والتطبيق مغلق -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

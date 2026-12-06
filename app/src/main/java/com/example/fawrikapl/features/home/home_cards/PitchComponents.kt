@@ -65,6 +65,8 @@ import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.features.home.live.LivePlayerBadgeInfo
+import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGreen
@@ -77,6 +79,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 fun getUpcomingOpponentText(
     teamId: Int,
@@ -84,7 +87,7 @@ fun getUpcomingOpponentText(
     fixturesByGw: Map<Int, Map<Int, String>>
 ): String {
     val gwFixtures = fixturesByGw[targetGwId] ?: return "..."
-    return gwFixtures[teamId] ?: "BGW" // BGW إذا لم يكن للفريق مباراة في هذه الجولة
+    return gwFixtures[teamId] ?: "BGW"
 }
 
 @Composable
@@ -97,6 +100,7 @@ fun FootballPitchView(
     futureGwOffset: Int = 0,
     activeChip: String? = null,
     fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    liveInsights: LiveTeamInsights? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
 
@@ -147,10 +151,12 @@ fun FootballPitchView(
         }
     }
 
+    val pitchHeight = if (liveInsights != null && futureGwOffset == 0) 545.dp else 500.dp
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(500.dp)
+            .height(pitchHeight)
             .clip(RoundedCornerShape(24.dp))
             .drawWithContent {
                 pitchGraphicsLayer.record {
@@ -208,7 +214,7 @@ fun FootballPitchView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             PitchLine(
@@ -222,6 +228,7 @@ fun FootballPitchView(
                 currentGwId = currentGwId,
                 futureGwOffset = futureGwOffset,
                 fixturesByGw = fixturesByGw,
+                liveInsights = liveInsights,
                 onPlayerClick = onPlayerClick
             )
             PitchLine(
@@ -235,6 +242,7 @@ fun FootballPitchView(
                 currentGwId = currentGwId,
                 futureGwOffset = futureGwOffset,
                 fixturesByGw = fixturesByGw,
+                liveInsights = liveInsights,
                 onPlayerClick = onPlayerClick
             )
             PitchLine(
@@ -248,6 +256,7 @@ fun FootballPitchView(
                 currentGwId = currentGwId,
                 futureGwOffset = futureGwOffset,
                 fixturesByGw = fixturesByGw,
+                liveInsights = liveInsights,
                 onPlayerClick = onPlayerClick
             )
             PitchLine(
@@ -261,6 +270,7 @@ fun FootballPitchView(
                 currentGwId = currentGwId,
                 futureGwOffset = futureGwOffset,
                 fixturesByGw = fixturesByGw,
+                liveInsights = liveInsights,
                 onPlayerClick = onPlayerClick
             )
         }
@@ -269,10 +279,10 @@ fun FootballPitchView(
             IconButton(
                 onClick = {
                     scope.launch {
-                        isCapturing = true // 1. إخفاء الزر قبل التصوير
-                        delay(60) // انتظار رسم الفريم بدون الزر
+                        isCapturing = true
+                        delay(60)
                         val imageBitmap = pitchGraphicsLayer.toImageBitmap()
-                        isCapturing = false // 2. إظهار الزر مرة أخرى فوراً
+                        isCapturing = false
                         sharePitchBitmap(
                             context = appContext,
                             bitmap = imageBitmap.asAndroidBitmap(),
@@ -308,21 +318,37 @@ fun BenchRowView(
     currentGwId: Int = 1,
     futureGwOffset: Int = 0,
     fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    liveInsights: LiveTeamInsights? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
+    val hasIncomingSub = liveInsights != null && futureGwOffset == 0 && liveInsights.pendingAutoSubsCount > 0
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = FplSurface)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = benchTitle,
-                color = FplText.copy(alpha = 0.7f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
-            )
+            ) {
+                Text(
+                    text = benchTitle,
+                    color = FplText.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (hasIncomingSub) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "(Auto-Sub active)",
+                        color = Color(0xFFFFB703),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -346,6 +372,8 @@ fun BenchRowView(
                         isViceCaptain = player.id == viceCaptainId,
                         showGwPoints = showGwPoints,
                         fixtureLabel = fixtureText,
+                        liveBadgeInfo = if (futureGwOffset == 0) liveInsights?.playerInsights?.get(player.id) else null,
+                        isBenchSlot = true,
                         onClick = { onPlayerClick(player) }
                     )
                 }
@@ -366,6 +394,7 @@ private fun PitchLine(
     currentGwId: Int = 1,
     futureGwOffset: Int = 0,
     fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
+    liveInsights: LiveTeamInsights? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
     val isFiveInRow = players.size >= 5
@@ -383,7 +412,6 @@ private fun PitchLine(
                 getUpcomingOpponentText(player.teamId, currentGwId + futureGwOffset, fixturesByGw)
             } else null
 
-            // توزيع المساحة بالتساوي بالمللي بين جميع اللاعبين في الصف (سواء 3 أو 4 أو 5)
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center
@@ -399,6 +427,8 @@ private fun PitchLine(
                     fixtureLabel = fixtureText,
                     isFiveInRow = isFiveInRow,
                     captainMultiplier = captainMultiplier,
+                    liveBadgeInfo = if (futureGwOffset == 0) liveInsights?.playerInsights?.get(player.id) else null,
+                    isBenchSlot = false,
                     onClick = { onPlayerClick(player) }
                 )
             }
@@ -472,9 +502,15 @@ fun PitchPlayerNode(
     showGwPoints: Boolean,
     fixtureLabel: String? = null,
     isFiveInRow: Boolean = false,
+    liveBadgeInfo: LivePlayerBadgeInfo? = null,
+    isBenchSlot: Boolean = false,
     onClick: () -> Unit
 ) {
-    val rawPoints = if (showGwPoints) player.gwPoints else player.totalPoints
+    val rawPoints = if (showGwPoints) {
+        liveBadgeInfo?.totalLivePoints ?: player.gwPoints
+    } else {
+        player.totalPoints
+    }
     val displayedPoints = if (showGwPoints && isCaptain) rawPoints * captainMultiplier else rawPoints
     val bottomBadgeText = when {
         fixtureLabel != null -> fixtureLabel
@@ -489,8 +525,7 @@ fun PitchPlayerNode(
         else -> Color(0xFFF5F1F8)
     }
 
-    // عرض موحد مناسب لو الصف فيه 5 لاعبين (62.dp) أو 4 فأقل (70.dp)
-    val cardWidth = if (isFiveInRow) 62.dp else 70.dp
+    val cardWidth = if (isFiveInRow) 62.dp else 72.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -504,7 +539,7 @@ fun PitchPlayerNode(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 3.dp)
-                .height(48.dp)
+                .height(46.dp)
                 .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                 .background(Color.Black.copy(alpha = 0.22f))
                 .clipToBounds()
@@ -514,7 +549,7 @@ fun PitchPlayerNode(
                 teamShort = teamShort,
                 isGoalkeeper = player.position == 1,
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(52.dp)
                     .align(Alignment.BottomCenter)
                     .offset(y = 11.dp)
             )
@@ -548,14 +583,13 @@ fun PitchPlayerNode(
                                 includeFontPadding = false
                             )
                         ),
-                        modifier = Modifier.offset(y = (-0.5).dp) // ضبط بصري دقيق في السنتر
+                        modifier = Modifier.offset(y = (-0.5).dp)
                     )
                 }
             }
-
         }
 
-        // 2. الكارت السفلي المزدوج (الاسم بخلفية FplSurface والنقاط/الخصم بخلفية فاتحة)
+        // 2. الكارت السفلي المزدوج (الاسم والنقاط/الخصم)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -602,6 +636,55 @@ fun PitchPlayerNode(
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        // 3. شارة Live BPS / EO% / Auto-Sub أسفل كارت اللاعب
+        if (showGwPoints && liveBadgeInfo != null) {
+            val eoRounded = liveBadgeInfo.effectiveOwnershipPercent.roundToInt()
+            val (pillText, pillBg, pillTextColor) = when {
+                isBenchSlot && liveBadgeInfo.isAutoSubbedIn -> {
+                    Triple("→ COMING ON", Color(0xFFFFB703), Color(0xFF1A1200))
+                }
+                !isBenchSlot && liveBadgeInfo.isAutoSubbedOut -> {
+                    Triple("Auto-Sub", Color(0xFFFFB703), Color(0xFF1A1200))
+                }
+                liveBadgeInfo.pendingBonus > 0 && !isBenchSlot -> {
+                    Triple(
+                        "+${liveBadgeInfo.pendingBonus} BPS • EO $eoRounded%",
+                        FplGreen,
+                        Color(0xFF062814)
+                    )
+                }
+                else -> {
+                    val bg = if (liveBadgeInfo.isPositiveForRank) {
+                        FplGreen.copy(alpha = 0.9f)
+                    } else {
+                        FplPink.copy(alpha = 0.92f)
+                    }
+                    val txtColor = if (liveBadgeInfo.isPositiveForRank) Color(0xFF062814) else Color.White
+                    Triple("EO $eoRounded%", bg, txtColor)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(pillBg)
+                    .padding(horizontal = 3.dp, vertical = 1.5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = pillText,
+                    color = pillTextColor,
+                    fontSize = if (isFiveInRow) 7.sp else 7.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
             }

@@ -1,13 +1,6 @@
 package com.example.fawrikapl.features.home
 
-import android.R.attr.onClick
 import androidx.activity.compose.BackHandler
-import com.example.fawrikapl.features.home.chips.ChipsPlannerHomeCard
-import com.example.fawrikapl.features.home.chips.ChipsPlannerScreen
-import com.example.fawrikapl.features.home.chips.rememberChipsPlanState
-import com.example.fawrikapl.features.home.transfers.TransferPlannerHomeCard
-import com.example.fawrikapl.features.home.transfers.TransferPlannerScreen
-import com.example.fawrikapl.features.home.transfers.rememberTransferPlanState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,10 +53,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppLanguage
 import com.example.fawrikapl.core.localization.LocalAppStrings
+import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
@@ -76,6 +72,20 @@ import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.core.network.fetchEventLivePoints
 import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.features.home.analysis.TeamAnalysisDialog
+import com.example.fawrikapl.features.home.chips.ChipsPlannerHomeCard
+import com.example.fawrikapl.features.home.chips.ChipsPlannerScreen
+import com.example.fawrikapl.features.home.chips.rememberChipsPlanState
+import com.example.fawrikapl.features.home.home_cards.BenchRowView
+import com.example.fawrikapl.features.home.home_cards.CaptainRadarCard
+import com.example.fawrikapl.features.home.home_cards.FootballPitchView
+import com.example.fawrikapl.features.home.home_cards.LiveMatchCenterCard
+import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
+import com.example.fawrikapl.features.home.live.LivePointsEngine
+import com.example.fawrikapl.features.home.live.LiveRankHeaderCard
+import com.example.fawrikapl.features.home.live.PreGwContext
+import com.example.fawrikapl.features.home.transfers.TransferPlannerHomeCard
+import com.example.fawrikapl.features.home.transfers.TransferPlannerScreen
+import com.example.fawrikapl.features.home.transfers.rememberTransferPlanState
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
@@ -89,12 +99,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
-import androidx.core.content.edit
-import com.example.fawrikapl.features.home.home_cards.BenchRowView
-import com.example.fawrikapl.features.home.home_cards.CaptainRadarCard
-import com.example.fawrikapl.features.home.home_cards.FootballPitchView
-import com.example.fawrikapl.features.home.home_cards.LiveMatchCenterCard
-import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -157,7 +161,7 @@ fun HomeScreen(
         mutableStateOf(emptyMap<Int, Map<Int, String>>())
     }
 
-     val currentSquadIds = remember(managerPicks) {
+    val currentSquadIds = remember(managerPicks) {
         managerPicks.map { it.playerId }.toSet()
     }
     LaunchedEffect(currentSquadIds) {
@@ -175,13 +179,13 @@ fun HomeScreen(
         }
     }
 
-     LaunchedEffect(showSquadsPage, teamsMap) {
+    LaunchedEffect(showSquadsPage, teamsMap) {
         if (showSquadsPage && teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
             fixturesByGw = fetchAllSeasonFixtures(teamsMap)
         }
     }
 
-     BackHandler(enabled = showSquadsPage) {
+    BackHandler(enabled = showSquadsPage) {
         onShowSquadsPageChange(false)
     }
 
@@ -220,6 +224,7 @@ fun HomeScreen(
             teamsMap = teamsMap,
             teamStatuses = teamStatuses,
             baseGwId = baseGwId,
+            currentGw = currentGw,
             managerInfo = managerInfo,
             managerPicks = managerPicks,
             activeMode = activeMode,
@@ -343,7 +348,7 @@ fun HomeScreen(
         val upcomingGwId = upcomingGw?.id ?: baseGwId
         val upcomingDeadlineIso = upcomingGw?.deadlineTime.orEmpty()
 
-         var activeMatchCenterGw by remember(baseGwId) {
+        var activeMatchCenterGw by remember(baseGwId) {
             mutableIntStateOf(baseGwId)
         }
 
@@ -352,7 +357,7 @@ fun HomeScreen(
             deadlineIso = upcomingDeadlineIso,
             onDeadlineResolved = onUpcomingDeadlineResolved,
             onDeadlineReached = { reachedGwId ->
-                 if (reachedGwId == baseGwId) activeMatchCenterGw = baseGwId
+                if (reachedGwId == baseGwId) activeMatchCenterGw = baseGwId
             }
         )
 
@@ -390,7 +395,7 @@ fun HomeScreen(
                 }
             }
 
-         GameweekBanner(
+        GameweekBanner(
             gw = currentGw,
             manager = managerInfo,
             liveEventPoints = liveCalculatedGwPoints,
@@ -415,7 +420,6 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-
 
         if (managerInfo != null) {
             Row(
@@ -458,6 +462,7 @@ fun SquadsScreen(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     baseGwId: Int,
+    currentGw: GameweekDto? = null,
     managerInfo: ManagerDto?,
     managerPicks: List<PickDto>,
     activeMode: SquadDisplayMode,
@@ -484,6 +489,65 @@ fun SquadsScreen(
     )
     val coroutineScope = rememberCoroutineScope()
     var futureGwOffset by remember { mutableIntStateOf(0) }
+    var gwFixtures by remember(baseGwId) { mutableStateOf<List<FixtureDto>>(emptyList()) }
+
+    var preGwContext by remember(managerInfo?.id, baseGwId) {
+        mutableStateOf(PreGwContext(preGwOverallRank = null, transferHitsCost = 0))
+    }
+    var livePointsMap by remember(baseGwId) { mutableStateOf(emptyMap<Int, Int>()) }
+    val hasLiveMatches = remember(teamStatuses) {
+        teamStatuses.values.any { it == MatchStatus.LIVE }
+    }
+
+    LaunchedEffect(managerInfo?.id, baseGwId) {
+        val mId = managerInfo?.id
+        preGwContext = if (mId != null && mId > 0 && baseGwId > 0) {
+            LivePointsEngine.fetchPreGwContext(
+                managerId = mId,
+                currentGwId = baseGwId
+            )
+        } else {
+            PreGwContext(preGwOverallRank = null, transferHitsCost = 0)
+        }
+    }
+
+    LaunchedEffect(baseGwId, hasLiveMatches) {
+        while (true) {
+            try {
+                gwFixtures = FixturesRepository.getGameweek(baseGwId, force = hasLiveMatches)
+            } catch (_: Exception) {
+            }
+            val freshPts = fetchEventLivePoints(baseGwId)
+            if (freshPts.isNotEmpty()) {
+                livePointsMap = freshPts
+            }
+            if (!hasLiveMatches) break
+            delay(45_000L.milliseconds)
+        }
+    }
+
+    val liveInsights = remember(
+        players,
+        managerInfo,
+        managerPicks,
+        teamStatuses,
+        gwFixtures,
+        currentGw,
+        livePointsMap,
+        preGwContext
+    ) {
+        LivePointsEngine.calculate(
+            players = players,
+            managerInfo = managerInfo,
+            managerPicks = managerPicks,
+            teamStatuses = teamStatuses,
+            fixtures = gwFixtures,
+            currentGw = currentGw,
+            livePointsOverride = livePointsMap,
+            preGameweekOverallRank = preGwContext.preGwOverallRank,
+            transferHitsCost = preGwContext.transferHitsCost
+        )
+    }
 
     LaunchedEffect(pagerState.currentPage) {
         val swipedMode = modes[pagerState.currentPage]
@@ -539,7 +603,7 @@ fun SquadsScreen(
                 )
                 Text(
                     text = if (managerInfo != null) {
-                        "GW$baseGwId Points: ${managerInfo.eventPoints} pts"
+                        "GW$baseGwId Points: ${liveInsights?.liveGwPoints ?: managerInfo.eventPoints} pts"
                     } else {
                         "Gameweek $baseGwId Lineups"
                     },
@@ -692,17 +756,26 @@ fun SquadsScreen(
             verticalAlignment = Alignment.Top
         ) { page ->
             val pageMode = modes[page]
-            val squad = remember(pageMode, players, managerPicks, teamStatuses) {
+            val squad = remember(pageMode, players, managerPicks, teamStatuses, managerInfo?.activeChip) {
                 buildSquadForMode(
                     players = players,
                     managerPicks = managerPicks,
                     mode = pageMode,
-                    teamStatuses = teamStatuses
+                    teamStatuses = teamStatuses,
+                    activeChip = if (pageMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null
                 )
             }
             val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
 
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (pageMode == SquadDisplayMode.MY_TEAM && effectiveOffset == 0 && liveInsights != null) {
+                    LiveRankHeaderCard(
+                        insights = liveInsights,
+                        gwId = baseGwId
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
                 FootballPitchView(
                     squad = squad,
                     teamsMap = teamsMap,
@@ -712,6 +785,7 @@ fun SquadsScreen(
                     futureGwOffset = effectiveOffset,
                     activeChip = if (pageMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null,
                     fixturesByGw = fixturesByGw,
+                    liveInsights = if (pageMode == SquadDisplayMode.MY_TEAM) liveInsights else null,
                     onPlayerClick = onPlayerClick
                 )
 
@@ -728,6 +802,7 @@ fun SquadsScreen(
                         currentGwId = baseGwId,
                         futureGwOffset = effectiveOffset,
                         fixturesByGw = fixturesByGw,
+                        liveInsights = liveInsights,
                         onPlayerClick = onPlayerClick
                     )
                 }

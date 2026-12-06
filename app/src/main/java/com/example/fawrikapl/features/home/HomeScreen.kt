@@ -82,6 +82,8 @@ import com.example.fawrikapl.features.home.home_cards.LiveMatchCenterCard
 import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
 import com.example.fawrikapl.features.home.live.LivePointsEngine
 import com.example.fawrikapl.features.home.live.LiveRankHeaderCard
+import com.example.fawrikapl.features.home.live.PlayerLiveBreakdown
+import com.example.fawrikapl.features.home.live.PlayerLiveBreakdownSheet
 import com.example.fawrikapl.features.home.live.PreGwContext
 import com.example.fawrikapl.features.home.transfers.TransferPlannerHomeCard
 import com.example.fawrikapl.features.home.transfers.TransferPlannerScreen
@@ -495,6 +497,9 @@ fun SquadsScreen(
         mutableStateOf(PreGwContext(preGwOverallRank = null, transferHitsCost = 0))
     }
     var livePointsMap by remember(baseGwId) { mutableStateOf(emptyMap<Int, Int>()) }
+    var liveBreakdownMap by remember(baseGwId) { mutableStateOf(emptyMap<Int, PlayerLiveBreakdown>()) }
+    var selectedLivePlayer by remember { mutableStateOf<PlayerDto?>(null) }
+
     val hasLiveMatches = remember(teamStatuses) {
         teamStatuses.values.any { it == MatchStatus.LIVE }
     }
@@ -520,6 +525,10 @@ fun SquadsScreen(
             val freshPts = fetchEventLivePoints(baseGwId)
             if (freshPts.isNotEmpty()) {
                 livePointsMap = freshPts
+            }
+            val freshBreakdown = LivePointsEngine.fetchEventLiveBreakdown(baseGwId)
+            if (freshBreakdown.isNotEmpty()) {
+                liveBreakdownMap = freshBreakdown
             }
             if (!hasLiveMatches) break
             delay(45_000L.milliseconds)
@@ -624,9 +633,18 @@ fun SquadsScreen(
             }
         }
 
+        // كارت الترتيب المباشر ونقطة الأمان أعلى التبويبات الثلاثة
+        if (liveInsights != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            LiveRankHeaderCard(
+                insights = liveInsights,
+                gwId = baseGwId
+            )
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
-        // التبويبات الثلاثة بنفس الترتيب والنصوص
+        // التبويبات الثلاثة (My Team | GW Team | Dream Team) أسفل الكارت
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -655,7 +673,7 @@ fun SquadsScreen(
             )
         }
 
-        // شريط الأسهم تحت التبويبات الثلاثة لاستعراض الجولات الـ 3 القادمة (H/A)
+        // شريط الأسهم لاستعراض الجولات الـ 3 القادمة (H/A)
         if (pagerState.currentPage == 0) {
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -766,16 +784,13 @@ fun SquadsScreen(
                 )
             }
             val effectiveOffset = if (pageMode == SquadDisplayMode.MY_TEAM) futureGwOffset else 0
+            val handlePlayerLongClick: ((PlayerDto) -> Unit)? = if (effectiveOffset == 0) {
+                { clickedPlayer -> selectedLivePlayer = clickedPlayer }
+            } else {
+                null
+            }
 
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (pageMode == SquadDisplayMode.MY_TEAM && effectiveOffset == 0 && liveInsights != null) {
-                    LiveRankHeaderCard(
-                        insights = liveInsights,
-                        gwId = baseGwId
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
                 FootballPitchView(
                     squad = squad,
                     teamsMap = teamsMap,
@@ -786,7 +801,8 @@ fun SquadsScreen(
                     activeChip = if (pageMode == SquadDisplayMode.MY_TEAM) managerInfo?.activeChip else null,
                     fixturesByGw = fixturesByGw,
                     liveInsights = if (pageMode == SquadDisplayMode.MY_TEAM) liveInsights else null,
-                    onPlayerClick = onPlayerClick
+                    onPlayerClick = onPlayerClick,
+                    onPlayerLongClick = handlePlayerLongClick
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -803,11 +819,25 @@ fun SquadsScreen(
                         futureGwOffset = effectiveOffset,
                         fixturesByGw = fixturesByGw,
                         liveInsights = liveInsights,
-                        onPlayerClick = onPlayerClick
+                        onPlayerClick = onPlayerClick,
+                        onPlayerLongClick = handlePlayerLongClick
                     )
                 }
             }
         }
+    }
+
+    selectedLivePlayer?.let { player ->
+        val teamShort = teamsMap[player.teamId]?.shortName
+        val title = if (!teamShort.isNullOrBlank()) "${player.name} ($teamShort)" else player.name
+        PlayerLiveBreakdownSheet(
+            player = player,
+            playerTitle = title,
+            badgeInfo = liveInsights?.playerInsights?.get(player.id),
+            breakdown = liveBreakdownMap[player.id],
+            fixtures = gwFixtures,
+            onDismiss = { selectedLivePlayer = null }
+        )
     }
 }
 

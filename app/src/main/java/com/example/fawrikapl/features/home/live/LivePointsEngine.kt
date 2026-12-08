@@ -133,16 +133,22 @@ data class PlayerLiveBreakdown(
     val stats: List<StatBreakdownItem>
 )
 
+private class TimedValue<T>(val value: T, val savedAtMs: Long = System.currentTimeMillis())
+
 object LivePointsEngine {
 
     private const val OVERALL_LEAGUE_ID = 314
     private const val STANDINGS_PAGE_SIZE = 50
     private const val TIER_SAMPLE_SIZE = 20
+    private const val LIVE_CACHE_TTL_MS = 5 * 60_000L
 
     private val preGwRankCache = ConcurrentHashMap<String, Int>()
-    private val transferHitsCache = ConcurrentHashMap<String, Int>()
-    private val tierSampleCache = ConcurrentHashMap<String, List<SampledManagerEntry>>()
+    private val transferHitsCache = ConcurrentHashMap<String, TimedValue<Int>>()
+    private val tierSampleCache = ConcurrentHashMap<String, TimedValue<List<SampledManagerEntry>>>()
     private val latestSampleByGw = ConcurrentHashMap<Int, List<SampledManagerEntry>>()
+
+    private fun isFresh(entry: TimedValue<*>): Boolean =
+        System.currentTimeMillis() - entry.savedAtMs < LIVE_CACHE_TTL_MS
 
     suspend fun fetchEventLiveBreakdown(gwId: Int): Map<Int, PlayerLiveBreakdown> {
         if (gwId <= 0) return emptyMap()
@@ -208,11 +214,11 @@ object LivePointsEngine {
     private fun formatStatIdentifier(identifier: String, value: Int): String {
         return when (identifier) {
             "minutes" -> "${value}m Played"
-            "goals_scored" -> if (value > 1) "$value Goals" else "1 Goal"
-            "assists" -> if (value > 1) "$value Assists" else "1 Assist"
+            "goals_scored" -> if (value == 1) "1 Goal" else "$value Goals"
+            "assists" -> if (value == 1) "1 Assist" else "$value Assists"
             "clean_sheets" -> "Clean Sheet"
             "goals_conceded" -> "$value Goals Conceded"
-            "own_goals" -> if (value > 1) "$value Own Goals" else "Own Goal"
+            "own_goals" -> if (value == 1) "Own Goal" else "$value Own Goals"
             "penalties_saved" -> "Penalty Saved"
             "penalties_missed" -> "Penalty Missed"
             "yellow_cards" -> "Yellow Card"
@@ -266,9 +272,9 @@ object LivePointsEngine {
         val cacheKey = "${currentGwId}_$page"
 
         tierSampleCache[cacheKey]?.let { cached ->
-            if (cached.isNotEmpty()) {
-                latestSampleByGw[currentGwId] = cached
-                return cached
+            if (cached.value.isNotEmpty() && isFresh(cached)) {
+                latestSampleByGw[currentGwId] = cached.value
+                return cached.value
             }
         }
 
@@ -325,7 +331,7 @@ object LivePointsEngine {
                 }
 
                 if (sampledEntries.isNotEmpty()) {
-                    tierSampleCache[cacheKey] = sampledEntries
+                    tierSampleCache[cacheKey] = TimedValue(sampledEntries)
                     latestSampleByGw[currentGwId] = sampledEntries
                 }
                 sampledEntries
@@ -461,7 +467,9 @@ object LivePointsEngine {
     ): Int {
         if (managerId <= 0 || currentGwId <= 0) return 0
         val cacheKey = "${managerId}_$currentGwId"
-        transferHitsCache[cacheKey]?.let { return it }
+        transferHitsCache[cacheKey]?.let { cached ->
+            if (isFresh(cached)) return cached.value
+        }
 
         return withContext(Dispatchers.IO) {
             try {
@@ -473,7 +481,7 @@ object LivePointsEngine {
                 val cost = entryHistory?.optInt("event_transfers_cost", 0)?.coerceAtLeast(0) ?: 0
 
                 if (entryHistory != null) {
-                    transferHitsCache[cacheKey] = cost
+                    transferHitsCache[cacheKey] = TimedValue(cost)
                 }
                 cost
             } catch (e: CancellationException) {
@@ -740,7 +748,7 @@ object LivePointsEngine {
                 fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
 
         val startedMatchesCount = fixtures.count { it.started == true || it.finished || it.finishedProvisional }
-        val totalMatchesCount = fixtures.size.coerceAtLeast(10)
+        val totalMatchesCount = fixtures.size
         val progressRatio = if (fixtures.isNotEmpty()) {
             (startedMatchesCount.toDouble() / totalMatchesCount.toDouble()).coerceIn(0.0, 1.0)
         } else if (hasLive || teamStatuses.values.any { it == MatchStatus.FINISHED }) {

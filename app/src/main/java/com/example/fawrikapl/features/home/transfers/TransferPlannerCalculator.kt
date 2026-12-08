@@ -114,7 +114,9 @@ fun summarize(
     freeTransfers: Int,
     outlooks: Map<Int, PlayerOutlook>
 ): TransferSummary {
-    val done = moves.filter { it.inId != null }
+    val done = moves.filter { m ->
+        m.inId != null && playersById[m.outId] != null && playersById[m.inId] != null
+    }
     var bank = bankBeforeTenths
     var gain = 0.0
     done.forEach { m ->

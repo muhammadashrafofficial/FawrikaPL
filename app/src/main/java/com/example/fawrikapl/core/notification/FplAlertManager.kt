@@ -5,7 +5,6 @@
 package com.example.fawrikapl.core.notification
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,13 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.fawrikapl.MainActivity
 import com.example.fawrikapl.R
-import com.example.fawrikapl.core.model.FixtureDto
-import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.model.TeamDto
 import com.google.firebase.messaging.FirebaseMessaging
 
 object FplAlertManager {

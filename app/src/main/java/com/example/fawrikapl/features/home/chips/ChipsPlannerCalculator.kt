@@ -139,6 +139,7 @@ fun buildChipsPlan(
         var blank = 0
         var double = 0
         var hard = 0
+        val hardCountedTeams = mutableSetOf<Int>()
         var benchPlaying = 0
         var benchEst = 0.0
         var bestCaptainExtra = 0.0
@@ -148,7 +149,7 @@ fun buildChipsPlan(
             squadFixtures += n
             if (n == 0) blank++
             if (n >= 2) double++
-            hard += if (n > 0) (hards[p.teamId] ?: 0) else 0
+            if (n > 0 && hardCountedTeams.add(p.teamId)) hard += hards[p.teamId] ?: 0
             val perFixture = expectedPerFixture(p)
             val isBench = pick.pitchPosition >= 12
             if (isBench) {

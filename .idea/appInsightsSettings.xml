@@ -9,8 +9,8 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.example.fawrikapl" />
-                  <option name="mobileSdkAppId" value="1:914412521730:android:3c6c6041d7bbd641c9da1b" />
+                  <option name="appId" value="com.fawrika.app" />
+                  <option name="mobileSdkAppId" value="1:914412521730:android:48b0ed6c941ec751c9da1b" />
                   <option name="projectId" value="fawrika-pl" />
                   <option name="projectNumber" value="914412521730" />
                 </ConnectionSetting>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -7,7 +8,6 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <!-- العمود الأيسر: النقاط + الترتيب + Safety -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
@@ -104,10 +104,11 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
+            <ImageView
                 android:layout_width="2.5dp"
                 android:layout_height="10dp"
-                android:background="#04F5FF" />
+                android:background="#04F5FF"
+                android:contentDescription="@null" />
 
             <TextView
                 android:id="@+id/tv_safety_line"
@@ -122,14 +123,13 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- خط فاصل عمودي -->
-    <View
+    <ImageView
         android:layout_width="1dp"
         android:layout_height="match_parent"
         android:layout_marginVertical="4dp"
-        android:background="#1FFFFFFF" />
+        android:background="#1FFFFFFF"
+        android:contentDescription="@null" />
 
-    <!-- العمود الأيمن: أعلى 3 لاعبين + اللاعبين المتبقين -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
@@ -162,7 +162,6 @@
                 android:src="@drawable/ic_widget_refresh" />
         </LinearLayout>
 
-        <!-- اللاعب 1 -->
         <LinearLayout
             android:id="@+id/row_player_1"
             android:layout_width="match_parent"
@@ -196,7 +195,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- اللاعب 2 -->
+
         <LinearLayout
             android:id="@+id/row_player_2"
             android:layout_width="match_parent"
@@ -230,7 +229,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- اللاعب 3 -->
+
         <LinearLayout
             android:id="@+id/row_player_3"
             android:layout_width="match_parent"
@@ -264,7 +263,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- الفوتر: اللاعبين المتبقين -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

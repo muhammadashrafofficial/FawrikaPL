@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.fawrikapl"
+        applicationId = "com.fawrika.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

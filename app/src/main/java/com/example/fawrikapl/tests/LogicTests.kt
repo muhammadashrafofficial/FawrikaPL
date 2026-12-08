@@ -225,6 +225,15 @@ private fun transferSummary() {
     check("summarize bank math", s.bankAfterTenths == 20 + (50 - 60) + (40 - 55), { "got ${s.bankAfterTenths}" })
     check("summarize flags over budget", s.overBudget)
 
+    val unmatched = summarize(
+        listOf(PlannedMove(1, 2), PlannedMove(7, 8)),
+        mapOf(1 to player(1, cost = 50), 2 to player(2, cost = 60)),
+        setOf(1, 7), bankBeforeTenths = 20, freeTransfers = 1, outlooks = emptyMap()
+    )
+    check("summarize ignores moves with unknown players", unmatched.completedMoves == 1 && unmatched.hitPoints == 0 &&
+            unmatched.bankAfterTenths == 10,
+        { "got moves=${unmatched.completedMoves} hit=${unmatched.hitPoints} bank=${unmatched.bankAfterTenths}" })
+
     val breach = summarize(
         listOf(PlannedMove(1, 2)),
         mapOf(
@@ -412,4 +421,15 @@ private fun chips() {
         { "got ${plan.horizon.map { it.gw }}" })
     check("all chips available with no history", plan.availableNow.size == ChipType.entries.size)
     check("no recommendation without fixtures", plan.best.values.all { it == null })
+
+    val threeFromOneTeam = buildChipsPlan(
+        fixtures = listOf(fixture(1, 10, home = 1, away = 2, hDiff = 4, aDiff = 2)),
+        picks = listOf(pick(1, 1), pick(2, 2), pick(3, 3)),
+        players = listOf(player(1, team = 1), player(2, team = 1), player(3, team = 1)),
+        startGw = 10,
+        history = emptyList()
+    )
+    check("hard fixtures counted once per team in the squad",
+        threeFromOneTeam.horizon.first { it.gw == 10 }.hardFixtures == 1,
+        { "got ${threeFromOneTeam.horizon.first { it.gw == 10 }.hardFixtures}" })
 }

@@ -21,14 +21,13 @@ object NotificationCoordinator {
         fetchMissingTeamIds: Boolean
     ) = withContext(Dispatchers.Default) {
         val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+        val userPrefs = UserPrefs(context)
 
-        val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-        val allPricesEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
-        val watchedIds = prefs.getStringSet("watched_player_ids", emptySet()).orEmpty()
-            .mapNotNull { it.toIntOrNull() }.toSet()
-        val favoriteIds = prefs.getStringSet("favorite_player_ids", emptySet()).orEmpty()
-            .mapNotNull { it.toIntOrNull() }.toSet()
-        val managerId = UserPrefs(context).savedManagerId
+        val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
+        val allPricesEnabled = userPrefs.allPricesNotificationsEnabled
+        val watchedIds = userPrefs.watchedPlayerIds
+        val favoriteIds = userPrefs.favoriteIds
+        val managerId = userPrefs.savedManagerId
 
         val myTeamIds: Set<Int> =
             if (myTeamAlertsEnabled && managerId != null) {

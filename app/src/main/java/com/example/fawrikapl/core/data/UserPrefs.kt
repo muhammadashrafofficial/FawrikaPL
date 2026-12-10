@@ -5,89 +5,154 @@
 package com.example.fawrikapl.core.data
 
 import android.content.Context
-import androidx.core.content.edit
+import androidx.datastore.core.DataMigration
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.SharedPreferencesMigration
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.validManagerId
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+
+// ==========================================
+// مخزن إعدادات المستخدم
+// ==========================================
+// المفاتيح دي بس هي اللي بتتنقل. حالة التشغيل (next_deadline_*, cached_team_ids_*)
+// بتفضل في SharedPreferences زي ما هي عشان العامل والريسيفر بيقروها متزامن.
+
+private const val USER_PREFS_STORE_NAME = "fpl_prefs"
+
+private val MIGRATED_KEYS = setOf(
+    "saved_manager_id",
+    "favorite_player_ids",
+    "watched_player_ids",
+    "saved_player_boards",
+    "notify_my_team_enabled",
+    "notify_all_prices_enabled",
+    "notify_deadline_enabled",
+    "saved_transfer_plan"
+)
+
+val Context.userPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = USER_PREFS_STORE_NAME,
+    produceMigrations = { context ->
+        listOf<DataMigration<Preferences>>(
+            SharedPreferencesMigration(
+                context = context,
+                sharedPreferencesName = USER_PREFS_STORE_NAME,
+                keysToMigrate = MIGRATED_KEYS
+            )
+        )
+    }
+)
+
+private object K {
+    val managerId = intPreferencesKey("saved_manager_id")
+    val managerIdLong = longPreferencesKey("saved_manager_id")
+    val managerIdString = stringPreferencesKey("saved_manager_id")
+    val favorites = stringSetPreferencesKey("favorite_player_ids")
+    val watched = stringSetPreferencesKey("watched_player_ids")
+    val boards = stringPreferencesKey("saved_player_boards")
+    val notifyMyTeam = booleanPreferencesKey("notify_my_team_enabled")
+    val notifyPrices = booleanPreferencesKey("notify_all_prices_enabled")
+    val notifyDeadline = booleanPreferencesKey("notify_deadline_enabled")
+    val transferPlan = stringPreferencesKey("saved_transfer_plan")
+}
 
 /**
- * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم في "fpl_prefs" عبر كل طبقات التطبيق.
+ * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم عبر كل طبقات التطبيق.
+ *
+ * القراءة فورية من كاش في الذاكرة، والكتابة بتوصل للكاش فورًا وللمخزن في الخلفية.
+ * كده أي كود متزامن (شاشة أو BroadcastReceiver) يفضل شغال زي ما هو.
  */
 class UserPrefs(context: Context) {
 
     private val appContext = context.applicationContext
+
+    // لسه بنستخدمها لحالة التشغيل القديمة (cached_team_ids) وللمفاتيح القديمة
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    init {
+        ensureLoaded(appContext)
+    }
+
+    // ---------- القراءة ----------
+
+    private val cache: Preferences
+        get() = sharedCache
+
+    private fun write(block: (MutablePreferences) -> Unit) {
+        val mutable = sharedCache.toMutablePreferences()
+        block(mutable)
+        sharedCache = mutable
+        writeScope.launch {
+            appContext.userPrefsDataStore.edit { block(it) }
+        }
+    }
+
     var savedManagerId: Int?
         get() {
-            val current = when (val stored = prefs.all[KEY_MANAGER_ID]) {
-                is Int -> stored
-                is Long -> stored.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: -1
-                is String -> stored.toIntOrNull() ?: -1
-                else -> -1
-            }
-            if (current > 0) {
-                if (prefs.all[KEY_MANAGER_ID] !is Int) prefs.edit { putInt(KEY_MANAGER_ID, current) }
-                return current
-            }
+            val p = cache
+            val current = p[K.managerId]
+                ?: p[K.managerIdLong]?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+                ?: p[K.managerIdString]?.toIntOrNull()
+                ?: -1
+            if (current > 0) return current
 
             val legacyId = migrateLegacyManagerId()
-            if (legacyId > 0) {
-                prefs.edit { putInt(KEY_MANAGER_ID, legacyId) }
-            }
+            if (legacyId > 0) write { it[K.managerId] = legacyId }
             return validManagerId(legacyId)
         }
         set(value) {
             clearLegacyManagerIds()
-            prefs.edit {
-                if (value != null && value > 0) putInt(KEY_MANAGER_ID, value)
-                else remove(KEY_MANAGER_ID)
+            write {
+                if (value != null && value > 0) it[K.managerId] = value
+                else it.remove(K.managerId)
             }
         }
 
-    private fun clearLegacyManagerIds() {
-        for (name in listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")) {
-            appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit {
-                listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id").forEach { remove(it) }
-            }
-        }
-    }
-
-    fun clearManagerCache() {
-        prefs.edit {
-            prefs.all.keys.filter { it.startsWith("cached_team_ids_") }.forEach { remove(it) }
-        }
-        appContext.getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
-            .edit { remove("latest_squad_cache") }
-    }
     var favoriteIds: Set<Int>
-        get() = readIntSet(KEY_FAVORITES)
-        set(value) = writeIntSet(KEY_FAVORITES, value)
+        get() = readIntSet(K.favorites)
+        set(value) = writeIntSet(K.favorites, value)
 
     var watchedPlayerIds: Set<Int>
-        get() = readIntSet(KEY_WATCHED)
-        set(value) = writeIntSet(KEY_WATCHED, value)
+        get() = readIntSet(K.watched)
+        set(value) = writeIntSet(K.watched, value)
 
     var myTeamNotificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NOTIFY_MY_TEAM, false)
-        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_MY_TEAM, value) }
+        get() = cache[K.notifyMyTeam] ?: false
+        set(value) = write { it[K.notifyMyTeam] = value }
 
     var allPricesNotificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NOTIFY_PRICES, false)
-        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_PRICES, value) }
+        get() = cache[K.notifyPrices] ?: false
+        set(value) = write { it[K.notifyPrices] = value }
 
     var deadlineNotificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NOTIFY_DEADLINE, false)
-        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_DEADLINE, value) }
+        get() = cache[K.notifyDeadline] ?: false
+        set(value) = write { it[K.notifyDeadline] = value }
 
     /**
      * خطة التحويلات المحفوظة (على الورق) عشان تفضل موجودة بعد الخروج من الشاشة أو قفل التطبيق.
      */
     var transferPlan: TransferPlanDraft?
         get() {
-            val json = prefs.getString(KEY_TRANSFER_PLAN, null) ?: return null
+            val json = cache[K.transferPlan] ?: return null
             return try {
                 gson.fromJson(json, TransferPlanDraft::class.java)
             } catch (_: Exception) {
@@ -95,14 +160,14 @@ class UserPrefs(context: Context) {
             }
         }
         set(value) {
-            prefs.edit {
-                if (value == null) remove(KEY_TRANSFER_PLAN)
-                else putString(KEY_TRANSFER_PLAN, gson.toJson(value))
+            write {
+                if (value == null) it.remove(K.transferPlan)
+                else it[K.transferPlan] = gson.toJson(value)
             }
         }
 
     fun loadBoards(): List<PlayerBoardDto> {
-        val json = prefs.getString(KEY_BOARDS, null) ?: return defaultBoards()
+        val json = cache[K.boards] ?: return defaultBoards()
         return try {
             gson.fromJson<List<PlayerBoardDto>>(json, boardsType) ?: emptyList()
         } catch (_: Exception) {
@@ -111,7 +176,27 @@ class UserPrefs(context: Context) {
     }
 
     fun saveBoards(boards: List<PlayerBoardDto>) {
-        prefs.edit { putString(KEY_BOARDS, gson.toJson(boards)) }
+        write { it[K.boards] = gson.toJson(boards) }
+    }
+
+    // ---------- تنظيف الكاش القديم (لسه في SharedPreferences) ----------
+
+    fun clearManagerCache() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("cached_team_ids_") }.forEach { editor.remove(it) }
+        editor.apply()
+
+        appContext.getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
+            .edit().remove("latest_squad_cache").apply()
+    }
+
+    private fun clearLegacyManagerIds() {
+        for (name in listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")) {
+            val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+            listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id")
+                .forEach { editor.remove(it) }
+            editor.apply()
+        }
     }
 
     /**
@@ -132,7 +217,7 @@ class UserPrefs(context: Context) {
                 } else idInt
 
                 if (idStr > 0) {
-                    targetPrefs.edit { remove(key) }
+                    targetPrefs.edit().remove(key).apply()
                     return idStr
                 }
             }
@@ -140,11 +225,11 @@ class UserPrefs(context: Context) {
         return -1
     }
 
-    private fun readIntSet(key: String): Set<Int> =
-        prefs.getStringSet(key, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+    private fun readIntSet(key: Preferences.Key<Set<String>>): Set<Int> =
+        cache[key].orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
-    private fun writeIntSet(key: String, value: Set<Int>) {
-        prefs.edit { putStringSet(key, value.map { it.toString() }.toSet()) }
+    private fun writeIntSet(key: Preferences.Key<Set<String>>, value: Set<Int>) {
+        write { it[key] = value.map { v -> v.toString() }.toSet() }
     }
 
     private fun defaultBoards() = listOf(
@@ -164,10 +249,33 @@ class UserPrefs(context: Context) {
         const val KEY_NOTIFY_DEADLINE = "notify_deadline_enabled"
         const val KEY_TRANSFER_PLAN = "saved_transfer_plan"
         private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
+
+        // كاش واحد مشترك بين كل النسخ من الكلاس
+        private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        @Volatile
+        private var sharedCache: Preferences = emptyPreferences()
+
+        @Volatile
+        private var started = false
+
+        private fun ensureLoaded(context: Context) {
+            if (started) return
+            synchronized(this) {
+                if (started) return
+                val ctx = context.applicationContext
+                // قراءة أولى مرة واحدة عند أول استخدام
+                sharedCache = runBlocking { ctx.userPrefsDataStore.data.first() }
+                writeScope.launch {
+                    ctx.userPrefsDataStore.data.collect { sharedCache = it }
+                }
+                started = true
+            }
+        }
     }
 }
 
-/** مسودة خطة التحويلات: بتتحفظ كـJSON في fpl_prefs. */
+/** مسودة خطة التحويلات: بتتحفظ كـJSON في إعدادات المستخدم. */
 data class TransferPlanDraft(
     val managerId: Int,
     val gw: Int,

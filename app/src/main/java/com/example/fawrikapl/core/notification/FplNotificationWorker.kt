@@ -31,6 +31,7 @@ import com.example.fawrikapl.MainActivity
 import com.example.fawrikapl.R
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
+import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.model.PlayerDto
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -63,18 +64,13 @@ class FplNotificationWorker(
         }
 
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val myTeamAlertsEnabled = prefs.getBoolean("notify_my_team_enabled", false)
-        val allPricesAlertsEnabled = prefs.getBoolean("notify_all_prices_enabled", false)
-        val deadlineAlertsEnabled = prefs.getBoolean("notify_deadline_enabled", false)
+        val userPrefs = UserPrefs(appContext)
+        val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
+        val allPricesAlertsEnabled = userPrefs.allPricesNotificationsEnabled
+        val deadlineAlertsEnabled = userPrefs.deadlineNotificationsEnabled
 
-        val watchedPlayerIds = (prefs.getStringSet("watched_player_ids", emptySet()) ?: emptySet())
-            .mapNotNull { it.toIntOrNull() }
-            .toSet()
-
-        val favoritePlayerIds =
-            (prefs.getStringSet("favorite_player_ids", emptySet()) ?: emptySet())
-                .mapNotNull { it.toIntOrNull() }
-                .toSet()
+        val watchedPlayerIds = userPrefs.watchedPlayerIds
+        val favoritePlayerIds = userPrefs.favoriteIds
 
         if (!myTeamAlertsEnabled && !allPricesAlertsEnabled && !deadlineAlertsEnabled &&
             watchedPlayerIds.isEmpty() && favoritePlayerIds.isEmpty()
@@ -164,7 +160,7 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
         if (gwId <= 0 || deadlineMillis <= System.currentTimeMillis()) return
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("notify_deadline_enabled", false)) return
+        if (!UserPrefs(context).deadlineNotificationsEnabled) return
         if (prefs.getInt("last_alerted_deadline_gw", -1) == gwId) return
 
         val minutesLeft = ((deadlineMillis - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1)
@@ -221,7 +217,7 @@ object FplNotificationHelper {
 
     fun scheduleDeadlineReminderCheck(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("notify_deadline_enabled", false)) return
+        if (!UserPrefs(context).deadlineNotificationsEnabled) return
 
         val gwId = prefs.getInt("next_deadline_gw_id", -1)
         val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
@@ -262,7 +258,7 @@ object FplNotificationHelper {
 
     fun evaluateAndSendDeadlineAlert(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("notify_deadline_enabled", false)) return
+        if (!UserPrefs(context).deadlineNotificationsEnabled) return
 
         val gwId = prefs.getInt("next_deadline_gw_id", -1)
         val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
@@ -761,38 +757,38 @@ private fun evaluateAndSendNotificationsLocked(
         }
     }
 }
-     fun sendPriceSummary(
-        context: Context,
-        risers: List<PlayerDto>,
-        fallers: List<PlayerDto>
-    ): Boolean {
-        fun describe(list: List<PlayerDto>): String {
-            val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
-            val names = top.joinToString("، ") {
-                "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
-            }
-            val rest = list.size - top.size
-            return if (rest > 0) "$names + $rest آخرين" else names
+fun sendPriceSummary(
+    context: Context,
+    risers: List<PlayerDto>,
+    fallers: List<PlayerDto>
+): Boolean {
+    fun describe(list: List<PlayerDto>): String {
+        val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
+        val names = top.joinToString("، ") {
+            "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
         }
-
-        var allSent = true
-        if (risers.isNotEmpty()) {
-            val sent = FplNotificationHelper.sendNotification(
-                context = context,
-                title = "📈 ارتفع سعر ${risers.size} لاعب",
-                message = describe(risers),
-                channelId = NotificationChannels.PRICE_CHANGES
-            )
-            if (!sent) allSent = false
-        }
-        if (fallers.isNotEmpty()) {
-            val sent = FplNotificationHelper.sendNotification(
-                context = context,
-                title = "📉 انخفض سعر ${fallers.size} لاعب",
-                message = describe(fallers),
-                channelId = NotificationChannels.PRICE_CHANGES
-            )
-            if (!sent) allSent = false
-        }
-        return allSent
+        val rest = list.size - top.size
+        return if (rest > 0) "$names + $rest آخرين" else names
     }
+
+    var allSent = true
+    if (risers.isNotEmpty()) {
+        val sent = FplNotificationHelper.sendNotification(
+            context = context,
+            title = "📈 ارتفع سعر ${risers.size} لاعب",
+            message = describe(risers),
+            channelId = NotificationChannels.PRICE_CHANGES
+        )
+        if (!sent) allSent = false
+    }
+    if (fallers.isNotEmpty()) {
+        val sent = FplNotificationHelper.sendNotification(
+            context = context,
+            title = "📉 انخفض سعر ${fallers.size} لاعب",
+            message = describe(fallers),
+            channelId = NotificationChannels.PRICE_CHANGES
+        )
+        if (!sent) allSent = false
+    }
+    return allSent
+}

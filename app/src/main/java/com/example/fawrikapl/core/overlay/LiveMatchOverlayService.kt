@@ -275,7 +275,16 @@ class LiveMatchOverlayService : Service() {
             container.scaleY = 1.08f
         }
 
-        windowManager?.addView(container, params)
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        try {
+            windowManager?.addView(container, params)
+        } catch (_: Exception) {
+            stopSelf()
+        }
+
     }
 
     private fun moveToFingerCoordinates(screenX: Float, screenY: Float, elevated: Boolean) {

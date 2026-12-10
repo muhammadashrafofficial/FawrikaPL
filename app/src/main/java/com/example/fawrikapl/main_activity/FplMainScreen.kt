@@ -69,6 +69,8 @@ import com.example.fawrikapl.features.market.MarketScreen
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import kotlinx.coroutines.flow.merge
+import android.app.AlarmManager
+import android.net.Uri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -378,6 +380,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                         pendingAction = PendingNotificationAction.ToggleDeadline
                                     ) {
                                         userVm.toggleDeadlineNotifications()
+                                        ensureExactAlarmPermission(context)
                                     }
                                 },
                                 currentLanguage = currentLanguage,
@@ -472,4 +475,24 @@ private fun openAppNotificationSettings(context: Context) {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
     context.startActivity(intent)
+}
+
+
+private fun ensureExactAlarmPermission(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    if (am.canScheduleExactAlarms()) return
+    Toast.makeText(
+        context,
+        "فعّل المنبهات والتذكيرات عشان تنبيه الديدلاين ييجي في وقته",
+        Toast.LENGTH_LONG
+    ).show()
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 }

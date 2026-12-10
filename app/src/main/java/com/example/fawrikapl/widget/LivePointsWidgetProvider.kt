@@ -124,7 +124,7 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, openAppPending)
 
             // زر التحديث الفوري في الزاوية اليمنى
-            val refreshIntent = Intent(context, LivePointsWidgetProvider::class.java).apply {
+            val refreshIntent = Intent(context, WidgetRefreshReceiver::class.java).apply {
                 action = ACTION_REFRESH_WIDGET
             }
             val refreshPending = PendingIntent.getBroadcast(
@@ -219,13 +219,5 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
     ) {
         // الودجت مابيحسبش أي رقم بنفسه: بيرسم آخر snapshot التطبيق حفظه
         updateAllWidgets(context)
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH_WIDGET) {
-            // إعادة رسم من الـsnapshot المحفوظ، مفيش حساب ولا طلب شبكة هنا
-            updateAllWidgets(context)
-        }
     }
 }

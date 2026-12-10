@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import com.example.fawrikapl.widget.LivePointsWidgetProvider
 
 enum class AppThemeMode(val id: Int, val titleAr: String) {
     LIGHT(2, "Light Mode"),
@@ -31,5 +32,7 @@ object ThemeState {
             .edit {
                 putInt("app_theme_mode", mode.id)
             }
+        // الودجت بيتلون بنفس ثيم التطبيق، فبنرسمه تاني فوراً
+        LivePointsWidgetProvider.updateAllWidgets(context)
     }
 }

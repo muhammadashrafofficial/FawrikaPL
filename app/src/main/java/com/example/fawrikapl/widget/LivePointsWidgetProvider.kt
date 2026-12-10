@@ -10,8 +10,78 @@ import android.graphics.Color
 import android.widget.RemoteViews
 import com.example.fawrikapl.MainActivity
 import com.example.fawrikapl.R
+import com.example.fawrikapl.core.designsystem.AppThemeMode
 import java.util.Locale
 import kotlin.math.abs
+
+// ألوان الودجت من ثيم التطبيق (ui/theme/Color.kt): نفس الدرجات، ونفس الوضع اللي المستخدم مختاره جوه التطبيق
+private class WidgetPalette(
+    val cardBg: Int,
+    val rowBg: Int,
+    val refreshIcon: Int,
+    val clockIcon: Int,
+    val divider: Int,
+    val primary: Int,
+    val secondary: Int,
+    val green: Int,
+    val pink: Int,
+    val cyan: Int
+)
+
+private val DarkWidgetPalette = WidgetPalette(
+    cardBg = R.drawable.widget_bg_card_dark,
+    rowBg = R.drawable.widget_row_bg_dark,
+    refreshIcon = R.drawable.ic_widget_refresh_dark,
+    clockIcon = R.drawable.ic_widget_clock_dark,
+    divider = Color.parseColor("#1FF5F5F5"),
+    primary = Color.parseColor("#F5F5F5"),
+    secondary = Color.parseColor("#99F5F5F5"),
+    green = Color.parseColor("#059669"),
+    pink = Color.parseColor("#F43F5E"),
+    cyan = Color.parseColor("#38BDF8")
+)
+
+private val LightWidgetPalette = WidgetPalette(
+    cardBg = R.drawable.widget_bg_card_light,
+    rowBg = R.drawable.widget_row_bg_light,
+    refreshIcon = R.drawable.ic_widget_refresh_light,
+    clockIcon = R.drawable.ic_widget_clock_light,
+    divider = Color.parseColor("#1F0F172A"),
+    primary = Color.parseColor("#0F172A"),
+    secondary = Color.parseColor("#990F172A"),
+    green = Color.parseColor("#059669"),
+    pink = Color.parseColor("#E11D48"),
+    cyan = Color.parseColor("#0284C7")
+)
+
+private fun paletteFor(context: Context): WidgetPalette {
+    // نفس الملف والمفتاح اللي ThemeState بيحفظ فيهم اختيار الوضع داخل التطبيق
+    val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+    val savedMode = prefs.getInt("app_theme_mode", AppThemeMode.DARK.id)
+    return if (savedMode == AppThemeMode.LIGHT.id) LightWidgetPalette else DarkWidgetPalette
+}
+
+private fun applyPalette(views: RemoteViews, p: WidgetPalette) {
+    views.setInt(R.id.widget_root, "setBackgroundResource", p.cardBg)
+    views.setInt(R.id.row_player_1, "setBackgroundResource", p.rowBg)
+    views.setInt(R.id.row_player_2, "setBackgroundResource", p.rowBg)
+    views.setInt(R.id.row_player_3, "setBackgroundResource", p.rowBg)
+    views.setInt(R.id.divider_v, "setBackgroundColor", p.divider)
+    views.setImageViewResource(R.id.btn_refresh_widget, p.refreshIcon)
+    views.setImageViewResource(R.id.icon_clock, p.clockIcon)
+    views.setTextColor(R.id.tv_live_points, p.green)
+    views.setTextColor(R.id.tv_pts_label, p.green)
+    views.setTextColor(R.id.tv_rank_label, p.secondary)
+    views.setTextColor(R.id.tv_live_rank, p.primary)
+    views.setTextColor(R.id.tv_contrib_label, p.secondary)
+    views.setTextColor(R.id.tv_p1_name, p.primary)
+    views.setTextColor(R.id.tv_p2_name, p.primary)
+    views.setTextColor(R.id.tv_p3_name, p.primary)
+    views.setTextColor(R.id.tv_p1_pts, p.green)
+    views.setTextColor(R.id.tv_p2_pts, p.green)
+    views.setTextColor(R.id.tv_p3_pts, p.green)
+    views.setTextColor(R.id.tv_players_left, p.cyan)
+}
 
 class LivePointsWidgetProvider : AppWidgetProvider() {
 
@@ -38,6 +108,8 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
             snapshot: LiveWidgetSnapshot?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_live_points)
+            val palette = paletteFor(context)
+            applyPalette(views, palette)
 
             // فتح التطبيق عند الضغط على الكارت
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -80,7 +152,7 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(
                     R.id.tv_rank_delta,
-                    if (isUp) Color.parseColor("#00FF87") else Color.parseColor("#FF2882")
+                    if (isUp) palette.green else palette.pink
                 )
                 views.setInt(
                     R.id.tv_rank_delta,
@@ -94,10 +166,9 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                     R.id.tv_safety_line,
                     "Safety: ${snapshot.safetyScore} ($sign$margin)"
                 )
-                views.setTextColor(
-                    R.id.tv_safety_line,
-                    if (margin >= 0) Color.parseColor("#04F5FF") else Color.parseColor("#FF2882")
-                )
+                val safetyColor = if (margin >= 0) palette.green else palette.pink
+                views.setTextColor(R.id.tv_safety_line, safetyColor)
+                views.setInt(R.id.bar_safety, "setBackgroundColor", safetyColor)
 
                 val p1 = snapshot.topContributors.getOrNull(0)
                 val p2 = snapshot.topContributors.getOrNull(1)
@@ -120,6 +191,9 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tv_players_left, leftStr)
             } else {
                 // مفيش snapshot من التطبيق لسه: منعرضش أصفار على إنها نقاط حقيقية
+                views.setTextColor(R.id.tv_rank_delta, palette.green)
+                views.setTextColor(R.id.tv_safety_line, palette.secondary)
+                views.setInt(R.id.bar_safety, "setBackgroundColor", palette.secondary)
                 views.setTextViewText(R.id.tv_gw_badge, "FPL")
                 views.setTextViewText(R.id.tv_live_points, "—")
                 views.setTextViewText(R.id.tv_live_rank, "—")

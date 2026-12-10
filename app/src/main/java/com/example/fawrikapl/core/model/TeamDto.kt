@@ -11,5 +11,6 @@ data class TeamDto(
     val id: Int,
     val code: Int = 0,
     val name: String,
-    @SerializedName("short_name") val shortName: String
+    @SerializedName("short_name") val shortName: String,
+    @SerializedName("position") val position: Int = 0
 )

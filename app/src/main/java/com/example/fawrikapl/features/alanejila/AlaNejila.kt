@@ -83,8 +83,11 @@ import androidx.core.content.FileProvider
 import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
+import com.example.fawrikapl.core.data.DraftRepository
+import com.example.fawrikapl.core.data.DraftSnapshot
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.FplNativeNetwork
@@ -118,11 +121,9 @@ fun AlaNejilaScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     currentGwId: Int = 1,
-    colorBlind: Boolean = false,
+    managerPicks: List<PickDto> = emptyList(),
     teamStatuses: Map<Int, MatchStatus> = emptyMap(),
-    upcomingFixtures: List<FixtureDto> = emptyList(),
-    onLockNavigationChange: (Boolean, String?) -> Unit = { _, _ -> },
-    onPlayerDetailsClick: (PlayerDto) -> Unit = {}
+    upcomingFixtures: List<FixtureDto> = emptyList()
 ) {
     val context = LocalContext.current
     val pitchLayer = rememberGraphicsLayer()
@@ -146,7 +147,7 @@ fun AlaNejilaScreen(
         }
     }
 
-    val prefs = remember { context.getSharedPreferences("fawrika_draft_prefs", Context.MODE_PRIVATE) }
+
     val playersById = remember(players) { players.associateBy { it.id } }
 
     val nextGwId = currentGwId + 1
@@ -154,6 +155,19 @@ fun AlaNejilaScreen(
     // false = Next Round (GW current+1) قابل للتعديل | true = Current Round (GW current) للعرض فقط
     var isViewingCurrentRound by remember { mutableStateOf(false) }
     val activeGwId = if (isViewingCurrentRound) currentGwId else nextGwId
+
+    // مسودة الجولة من DataStore (تحميل async مرة واحدة لكل جولة)
+    var draft by remember(activeGwId) { mutableStateOf<DraftSnapshot?>(null) }
+    LaunchedEffect(activeGwId) {
+        draft = DraftRepository.load(context, activeGwId)
+    }
+
+    // التشكيلة الحقيقية للاعب من picks (لو اتحملت)
+    val realTeam = remember(managerPicks, playersById) { buildRealTeamSlots(managerPicks, playersById) }
+    // Current Round = التشكيلة الحقيقية. Next Round = مسودة مبنية على التشكيلة الحقيقية لو مفيش مسودة محفوظة
+    val useRealTeam = remember(activeGwId, realTeam, draft) {
+        realTeam != null && (isViewingCurrentRound || draft?.slots.isNullOrBlank())
+    }
 
     // الفريق اللي هيلاقيه كل فريق في الجولة اللي بنجهزها (نفس بيانات الـ fixtures بتاعة شاشة FDR)
     // لو مفيش fixture للفريق، بنرجع لسعر اللاعب زي الأول
@@ -181,13 +195,17 @@ fun AlaNejilaScreen(
     var validationDialogErrors by remember { mutableStateOf<List<String>?>(null) }
 
     // أسماء اللاعبين المحفوظة لكل جولة على حدة
-    val savedNames = remember(activeGwId) {
-        prefs.getString("draft_names_gw_$activeGwId", null)?.split("|")
+    val savedNames = remember(activeGwId, draft) {
+        draft?.names?.split("|")
     }
 
-    val slotPositions = remember(activeGwId) {
+    val slotPositions = remember(activeGwId, realTeam, useRealTeam, draft) {
         mutableStateListOf<Int>().apply {
-            val savedPos = prefs.getString("draft_positions_gw_$activeGwId", null)
+            if (useRealTeam && realTeam != null) {
+                addAll(realTeam.slotPositions)
+                return@apply
+            }
+            val savedPos = draft?.positions
             if (!savedPos.isNullOrBlank()) {
                 val parts = savedPos.split(",")
                 for (i in 0 until 15) {
@@ -200,9 +218,13 @@ fun AlaNejilaScreen(
     }
 
     // 15 خانة للاعبين مرتبطة برقم الجولة activeGwId (تفرغ تلقائياً عند كل جولة Next جديدة)
-    val slotPlayerIds = remember(activeGwId) {
+    val slotPlayerIds = remember(activeGwId, realTeam, useRealTeam, draft) {
         mutableStateListOf<Int?>().apply {
-            val saved = prefs.getString("draft_slots_gw_$activeGwId", null)
+            if (useRealTeam && realTeam != null) {
+                addAll(realTeam.slotPlayerIds)
+                return@apply
+            }
+            val saved = draft?.slots
             if (!saved.isNullOrBlank()) {
                 val parts = saved.split(",")
                 for (i in 0 until 15) {
@@ -236,11 +258,40 @@ fun AlaNejilaScreen(
         }
     }
 
-    var captainId by remember(activeGwId) {
-        mutableStateOf(prefs.getInt("draft_captain_gw_$activeGwId", -1).takeIf { it != -1 })
+    var captainId by remember(activeGwId, realTeam, useRealTeam, draft) {
+        mutableStateOf(
+            if (useRealTeam && realTeam != null) realTeam.captainId
+            else draft?.captainId
+        )
     }
-    var viceCaptainId by remember(activeGwId) {
-        mutableStateOf(prefs.getInt("draft_vice_gw_$activeGwId", -1).takeIf { it != -1 })
+    var viceCaptainId by remember(activeGwId, realTeam, useRealTeam, draft) {
+        mutableStateOf(
+            if (useRealTeam && realTeam != null) realTeam.viceCaptainId
+            else draft?.viceId
+        )
+    }
+
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    // مدرب الجولة (Assistant Manager) — مربوط بالنادي، والاسم بيتعرض من MANAGER_BY_CLUB
+    var managerTeamId by remember(activeGwId, nextGwId, draft) {
+        mutableStateOf(draft?.managerId)
+    }
+    var showManagerPicker by remember { mutableStateOf(false) }
+
+    // تفريغ المسودة بالكامل للجولة القادمة (بعد تأكيد المستخدم)
+    fun clearDraftForNextRound() {
+        for (i in 0 until 15) {
+            slotPlayerIds[i] = null
+            slotPositions[i] = DEFAULT_SLOT_POSITIONS[i]
+        }
+        captainId = null
+        viceCaptainId = null
+        managerTeamId = null
+        swapSourceIndex = null
+        hasUnsavedChanges = false
+        scope.launch { DraftRepository.clear(context, nextGwId) }
+        Toast.makeText(context, "تم تفريغ تشكيلة GW$nextGwId بالكامل", Toast.LENGTH_SHORT).show()
     }
 
     // إعادة ضبط حالات التعديل المؤقتة عند التبديل بين Current و Next أو تغير الجولة
@@ -255,6 +306,18 @@ fun AlaNejilaScreen(
     val benchPlayers = (11..14).mapNotNull { idx -> slotPlayerIds[idx]?.let { playersById[it] } }
     val allSelectedPlayers = starterPlayers + benchPlayers
 
+    // مدرب الجولة: القايمة بتتبني من فرق الموسم الحالي، والاسم من MANAGER_BY_CLUB
+    val managerList = remember(teamsMap) { buildManagerList(teamsMap) }
+    val selectedManager = remember(teamsMap, managerTeamId) { managerOf(teamsMap, managerTeamId) }
+    val selectedManagerTeamCode = remember(teamsMap, managerTeamId) {
+        managerTeamId?.let { teamsMap[it]?.code }
+    }
+    // ترتيب الجدول لكل نادي (من teams[].position) + نقط مدرب الجولة
+    val teamRanks = remember(teamsMap) { teamsMap.mapValues { it.value.position } }
+    val selectedManagerPoints = remember(upcomingFixtures, activeGwId, managerTeamId, teamRanks) {
+        managerTeamId?.let { managerPointsForGw(upcomingFixtures, activeGwId, it, teamRanks) }
+    }
+
     val totalSquadCost = allSelectedPlayers.sumOf { it.price }
     val remainingBank = (MAX_BUDGET - totalSquadCost).coerceAtLeast(-99.0)
 
@@ -268,16 +331,19 @@ fun AlaNejilaScreen(
 
     fun persistDraftForNextRound() {
         if (isViewingCurrentRound) return
-        prefs.edit()
-            .putString("draft_slots_gw_$nextGwId", slotPlayerIds.joinToString(",") { it?.toString() ?: "" })
-            .putString("draft_positions_gw_$nextGwId", slotPositions.joinToString(","))
-            .putString(
-                "draft_names_gw_$nextGwId",
-                slotPlayerIds.joinToString("|") { id -> id?.let { playersById[it]?.name } ?: "" }
+        if (draft == null) return
+        scope.launch {
+            DraftRepository.save(
+                context = context,
+                gw = nextGwId,
+                slots = slotPlayerIds.joinToString(",") { it?.toString() ?: "" },
+                positions = slotPositions.joinToString(","),
+                names = slotPlayerIds.joinToString("|") { id -> id?.let { playersById[it]?.name } ?: "" },
+                captainId = captainId ?: -1,
+                viceId = viceCaptainId ?: -1,
+                managerId = managerTeamId ?: -1
             )
-            .putInt("draft_captain_gw_$nextGwId", captainId ?: -1)
-            .putInt("draft_vice_gw_$nextGwId", viceCaptainId ?: -1)
-            .apply()
+        }
     }
 
     // حفظ تلقائي لتقدم المستخدم في الجولة القادمة (Next Round) فقط
@@ -287,7 +353,8 @@ fun AlaNejilaScreen(
         slotPlayerIds.toList(),
         slotPositions.toList(),
         captainId,
-        viceCaptainId
+        viceCaptainId,
+        managerTeamId
     ) {
         if (!isViewingCurrentRound && players.isNotEmpty()) {
             persistDraftForNextRound()
@@ -399,14 +466,46 @@ fun AlaNejilaScreen(
         return if (isViewingCurrentRound) player.gwPoints else 0
     }
 
-    val displayedStarterPoints = starterPlayers.sumOf { player ->
-        val pts = getPlayerPoints(player)
-        if (player.id == captainId) pts * 2 else pts
+    // لاعب ماعبش ومباراة فريقه خلصت (نفس فكرة LivePointsEngine)
+    fun didNotPlayAndFinished(player: PlayerDto): Boolean {
+        if (teamStatuses[player.teamId] != MatchStatus.FINISHED) return false
+        return if (player.gwMinutesKnown) player.gwMinutes == 0 else player.gwPoints == 0
     }
 
-    val displayedBenchPoints = benchPlayers.sumOf { player ->
+    // في Current Round على التشكيلة الحقيقية: التبديلات التلقائية وانتقال الكابتن للنائب
+    val isLiveRealTeam = isViewingCurrentRound && useRealTeam
+    val liveSubs: Map<Int, PlayerDto> = if (isLiveRealTeam) {
+        autoSubPlan(starterPlayers, benchPlayers) { didNotPlayAndFinished(it) }
+    } else {
+        emptyMap()
+    }
+    val subbedInIds = liveSubs.values.map { it.id }.toSet()
+    val liveStarters = starterPlayers.filter { !liveSubs.containsKey(it.id) } + liveSubs.values
+    val liveCaptainId = effectiveCaptainId(
+        captainId = captainId,
+        viceId = viceCaptainId,
+        captainDnp = starterPlayers.firstOrNull { it.id == captainId }?.let { didNotPlayAndFinished(it) } ?: false,
+        viceInXi = viceCaptainId != null && starterIds.contains(viceCaptainId),
+        viceDnp = starterPlayers.firstOrNull { it.id == viceCaptainId }?.let { didNotPlayAndFinished(it) } ?: false
+    )
+    val scoringCaptainId = if (isLiveRealTeam) liveCaptainId else captainId
+
+    val displayedStarterPoints = liveStarters.sumOf { player ->
+        val pts = getPlayerPoints(player)
+        if (player.id == scoringCaptainId) pts * 2 else pts
+    }
+
+    val displayedBenchPoints = benchPlayers.filter { !subbedInIds.contains(it.id) }.sumOf { player ->
         getPlayerPoints(player)
     }
+
+    // عدد الترانسفرات في المسودة مقارنة بالتشكيلة الحقيقية، والخصم المتوقع (Next Round فقط)
+    val draftTransfersIn = if (!isViewingCurrentRound && realTeam != null) {
+        countTransfersIn(slotPlayerIds.toList(), realTeam.slotPlayerIds)
+    } else {
+        0
+    }
+    val draftHitPoints = transferHitPoints(draftTransfersIn)
 
     // دالة موحدة للتعامل مع الضغط على أي لاعب في الملعب أو الدكة
     fun onPitchOrBenchSlotClick(idx: Int) {
@@ -493,24 +592,7 @@ fun AlaNejilaScreen(
                     }
 
                     IconButton(
-                        onClick = {
-                            for (i in 0 until 15) {
-                                slotPlayerIds[i] = null
-                                slotPositions[i] = DEFAULT_SLOT_POSITIONS[i]
-                            }
-                            captainId = null
-                            viceCaptainId = null
-                            swapSourceIndex = null
-                            hasUnsavedChanges = false
-                            prefs.edit()
-                                .remove("draft_slots_gw_$nextGwId")
-                                .remove("draft_positions_gw_$nextGwId")
-                                .remove("draft_names_gw_$nextGwId")
-                                .remove("draft_captain_gw_$nextGwId")
-                                .remove("draft_vice_gw_$nextGwId")
-                                .apply()
-                            Toast.makeText(context, "تم تفريغ تشكيلة GW$nextGwId بالكامل", Toast.LENGTH_SHORT).show()
-                        },
+                        onClick = { showResetConfirm = true },
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
@@ -656,7 +738,7 @@ fun AlaNejilaScreen(
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (isViewingCurrentRound) "Live Round Score" else "Projected Squad",
+                            text = if (isViewingCurrentRound) "Live Round Score" else "Draft Squad",
                             color = if (isViewingCurrentRound) FplGreen else FplCyan,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -739,6 +821,18 @@ fun AlaNejilaScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        // ملخص الترانسفرات مقارنة بالتشكيلة الحقيقية (الخصم بيفترض ترانسفر مجاني واحد)
+        if (!isViewingCurrentRound && realTeam != null) {
+            Text(
+                text = "Transfers in: $draftTransfersIn  •  Hit: -$draftHitPoints pts (1 free assumed)",
+                color = if (draftHitPoints > 0) FplPink else FplText.copy(alpha = 0.7f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         // شريط التبديل بين Next Round (GW current+1) و Current Round (GW current)
         Row(
@@ -965,10 +1059,77 @@ fun AlaNejilaScreen(
                     swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
                     isReadOnly = isViewingCurrentRound,
                     getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick
+                    onSlotClick = ::onPitchOrBenchSlotClick,
+                    showManagerSlot = true,
+                    manager = selectedManager,
+                    managerTeamCode = selectedManagerTeamCode,
+                    managerPoints = selectedManagerPoints,
+                    onManagerClick = {
+                        if (!isViewingCurrentRound) showManagerPicker = true
+                    }
                 )
             }
         }
+    }
+
+    // اختيار مدرب الجولة
+    if (showManagerPicker) {
+        ManagerPickerDialog(
+            managers = managerList,
+            teams = teamsMap,
+            selectedTeamId = managerTeamId,
+            gameweek = activeGwId,
+            pointsFor = { id -> managerPointsForGw(upcomingFixtures, activeGwId, id, teamRanks) },
+            onPick = { picked ->
+                managerTeamId = picked
+                showManagerPicker = false
+                hasUnsavedChanges = true
+            },
+            onClear = {
+                managerTeamId = null
+                showManagerPicker = false
+                hasUnsavedChanges = true
+            },
+            onDismiss = { showManagerPicker = false }
+        )
+    }
+
+    // تأكيد قبل تفريغ المسودة بالكامل
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = FplSurface,
+            title = {
+                Text(
+                    text = "تفريغ التشكيلة؟",
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "هيتمسح كل اللاعبين والكابتن والنائب من تشكيلة GW$nextGwId. مش هينفع ترجع فيها.",
+                    color = FplText.copy(alpha = 0.85f),
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        clearDraftForNextRound()
+                    }
+                ) {
+                    Text(text = "تفريغ", color = FplPink, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(text = "إلغاء", color = FplText, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     validationDialogErrors?.let { errorsList ->
@@ -1164,7 +1325,6 @@ fun AlaNejilaScreen(
             team = team,
             teamsMap = teamsMap,
             upcomingFixtures = upcomingFixtures,
-            colorBlind = colorBlind,
             onDismiss = { statsDialogPlayer = null }
         )
     }
@@ -1213,7 +1373,6 @@ private fun DraftPlayerStatsWithFdrDialog(
     team: TeamDto?,
     teamsMap: Map<Int, TeamDto>,
     upcomingFixtures: List<FixtureDto>,
-    colorBlind: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val upcomingFdrList = remember(player.teamId, upcomingFixtures, teamsMap) {

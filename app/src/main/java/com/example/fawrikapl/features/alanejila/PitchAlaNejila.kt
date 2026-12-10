@@ -56,8 +56,16 @@ fun DraftPitchRow(
     swapSourceIndex: Int?,
     isReadOnly: Boolean = false,
     getPoints: (PlayerDto) -> Int,
-    onSlotClick: (Int) -> Unit
+    onSlotClick: (Int) -> Unit,
+    showManagerSlot: Boolean = false,
+    manager: FplManager? = null,
+    managerTeamCode: Int? = null,
+    managerPoints: Int? = null,
+    onManagerClick: (() -> Unit)? = null
 ) {
+    val totalCells = slotIndices.size + if (showManagerSlot) 1 else 0
+    val isFive = totalCells >= 5
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,8 +94,25 @@ fun DraftPitchRow(
                     isSwapSelected = swapSourceIndex == slotIdx,
                     isReadOnly = isReadOnly,
                     points = player?.let { getPoints(it) } ?: 0,
-                    isFiveInRow = slotIndices.size >= 5,
+                    isFiveInRow = isFive,
                     onClick = { onSlotClick(slotIdx) }
+                )
+            }
+        }
+
+        // الخانة الخامسة: مدرب الجولة
+        if (showManagerSlot) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                ManagerPitchNode(
+                    manager = manager,
+                    teamCode = managerTeamCode,
+                    isReadOnly = isReadOnly,
+                    points = managerPoints,
+                    isFiveInRow = isFive,
+                    onClick = { onManagerClick?.invoke() }
                 )
             }
         }

@@ -1,0 +1,69 @@
+// ==========================================
+// File: DraftRepository.kt
+// core/data/DraftRepository.kt
+// ==========================================
+
+package com.example.fawrikapl.core.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.flow.first
+
+// كل اللي محتاجينه من المسودة في مكان واحد
+data class DraftSnapshot(
+    val slots: String? = null,
+    val positions: String? = null,
+    val names: String? = null,
+    val captainId: Int? = null,
+    val viceId: Int? = null,
+    val managerId: Int? = null
+)
+
+object DraftRepository {
+
+    // قراءة مسودة جولة معينة
+    suspend fun load(context: Context, gw: Int): DraftSnapshot {
+        val p = context.draftDataStore.data.first()
+        return DraftSnapshot(
+            slots = p[DraftKeys.draftSlotsKey(gw)],
+            positions = p[DraftKeys.draftPositionsKey(gw)],
+            names = p[DraftKeys.draftNamesKey(gw)],
+            captainId = p[DraftKeys.draftCaptainKey(gw)]?.takeIf { it != -1 },
+            viceId = p[DraftKeys.draftViceKey(gw)]?.takeIf { it != -1 },
+            managerId = p[DraftKeys.draftManagerKey(gw)]?.takeIf { it != -1 }
+        )
+    }
+
+    // حفظ المسودة كلها مرة واحدة
+    suspend fun save(
+        context: Context,
+        gw: Int,
+        slots: String,
+        positions: String,
+        names: String,
+        captainId: Int,
+        viceId: Int,
+        managerId: Int
+    ) {
+        context.draftDataStore.edit { p ->
+            p[DraftKeys.draftSlotsKey(gw)] = slots
+            p[DraftKeys.draftPositionsKey(gw)] = positions
+            p[DraftKeys.draftNamesKey(gw)] = names
+            p[DraftKeys.draftCaptainKey(gw)] = captainId
+            p[DraftKeys.draftViceKey(gw)] = viceId
+            p[DraftKeys.draftManagerKey(gw)] = managerId
+        }
+    }
+
+    // تفريغ مسودة جولة
+    suspend fun clear(context: Context, gw: Int) {
+        context.draftDataStore.edit { p ->
+            p.remove(DraftKeys.draftSlotsKey(gw))
+            p.remove(DraftKeys.draftPositionsKey(gw))
+            p.remove(DraftKeys.draftNamesKey(gw))
+            p.remove(DraftKeys.draftCaptainKey(gw))
+            p.remove(DraftKeys.draftViceKey(gw))
+            p.remove(DraftKeys.draftManagerKey(gw))
+        }
+    }
+}

@@ -7,7 +7,7 @@
 //       features/home/home_cards/SquadBuilder.kt features/home/analysis/AnalysisWindows.kt \
 //       features/home/analysis/TeamAnalysisCalculator.kt features/home/analysis/TeamAnalysisRepository.kt \
 //       features/home/chips/ChipsPlannerCalculator.kt features/home/transfers/TransferPlannerCalculator.kt \
-//       core/localization/*.kt main_activity/MainUiState.kt -include-runtime -d tests.jar
+//       core/localization/*.kt main_activity/MainUiState.kt features/alanejila/AlaNejilaLogic.kt -include-runtime -d tests.jar
 //   java -cp tests.jar:gson.jar com.example.fawrikapl.tests.LogicTestsKt
 //
 // الملف مش جزء من موديول التطبيق: مفيش أي اعتماديات جديدة على الـbuild.
@@ -25,6 +25,11 @@ import com.example.fawrikapl.core.model.calculateSquadPoints
 import com.example.fawrikapl.core.model.resolveCurrent
 import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.model.validManagerId
+import com.example.fawrikapl.features.alanejila.autoSubPlan
+import com.example.fawrikapl.features.alanejila.buildRealTeamSlots
+import com.example.fawrikapl.features.alanejila.countTransfersIn
+import com.example.fawrikapl.features.alanejila.effectiveCaptainId
+import com.example.fawrikapl.features.alanejila.transferHitPoints
 import com.example.fawrikapl.features.home.analysis.AnalysisGameweek
 import com.example.fawrikapl.features.home.analysis.AnalysisMatch
 import com.example.fawrikapl.features.home.analysis.AnalysisWindows
@@ -85,6 +90,38 @@ private fun pick(id: Int, position: Int, multiplier: Int = 1, captain: Boolean =
 private fun fixture(id: Int, event: Int?, home: Int, away: Int, hDiff: Int = 3, aDiff: Int = 3) =
     FixtureDto(id = id, event = event, teamH = home, teamA = away, teamHDifficulty = hDiff, teamADifficulty = aDiff)
 
+private fun alaNejilaLogic() {
+    val positions = listOf(1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 1, 2, 3, 4)
+    val squad: Map<Int, PlayerDto> = (1..15).associateWith { id ->
+        player(id, team = 1 + id % 3, position = positions[id - 1])
+    }
+    val picks = (1..15).map { id -> pick(id, id, captain = id == 6, vice = id == 2) }
+    val real = buildRealTeamSlots(picks, squad)
+    check("real team keeps formation, order and captains",
+        real != null && real.slotPositions == positions && real.slotPlayerIds == (1..15).toList() &&
+                real.captainId == 6 && real.viceCaptainId == 2)
+    check("real team is null when a player is missing", buildRealTeamSlots(picks, squad - 5) == null)
+
+    val starters = (1..11).map { squad.getValue(it) }
+    val bench = (12..15).map { squad.getValue(it) }
+    val subDef = autoSubPlan(starters, bench) { it.id == 3 }
+    check("auto-sub brings in same-type bench player", subDef[3]?.id == 13 && subDef.size == 1,
+        { "got ${subDef.keys}" })
+    val subGk = autoSubPlan(starters, bench) { it.id == 1 }
+    check("auto-sub goalkeeper only for goalkeeper", subGk[1]?.id == 12 && subGk.size == 1)
+    val noSub = autoSubPlan(starters, bench) { it.id in setOf(3, 13, 14, 15) }
+    check("no auto-sub when no outfield bench player is available", noSub.isEmpty())
+
+    check("captain passes to vice when captain did not play",
+        effectiveCaptainId(6, 2, captainDnp = true, viceInXi = true, viceDnp = false) == 2)
+    check("captain stays when vice did not play either",
+        effectiveCaptainId(6, 2, captainDnp = true, viceInXi = true, viceDnp = true) == 6)
+
+    check("transfers counted against real team", countTransfersIn(listOf(1, 2, 99, null), listOf(1, 2, 3, 4)) == 1)
+    check("one free transfer assumed", transferHitPoints(1) == 0 && transferHitPoints(0) == 0)
+    check("extra transfers cost 4 each", transferHitPoints(3) == 8)
+}
+
 fun main() {
     gameweekResolution()
     squadPoints()
@@ -98,6 +135,7 @@ fun main() {
     captainFallback()
     chips()
     dtoJson()
+    alaNejilaLogic()
 
     println()
     println("passed=$passed failed=$failed")

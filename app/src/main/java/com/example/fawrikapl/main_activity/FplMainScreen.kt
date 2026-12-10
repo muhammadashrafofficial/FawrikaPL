@@ -312,7 +312,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 currentGwId = main.currentGw?.id ?: 1,
                                 teamStatuses = main.teamStatuses,
                                 upcomingFixtures = main.upcomingFixtures,
-                                onPlayerDetailsClick = { openPlayer(it) }
+                                managerPicks = main.managerPicks
                             )
 
                             NavTab.LOGIN -> ManagerAccountScreen(

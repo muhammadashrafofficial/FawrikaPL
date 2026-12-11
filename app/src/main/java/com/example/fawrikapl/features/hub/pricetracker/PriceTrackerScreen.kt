@@ -1,5 +1,6 @@
 package com.example.fawrikapl.features.hub.pricetracker
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,18 +68,19 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class LivePriceItemUi(
     val player: PlayerDto,
     val netTransfers: Int,
-    val targetPercent: Double, // من -130.0 إلى +130.0
+    val targetPercent: Double, // من -125.0 إلى +125.0
     val isRising: Boolean
 )
 
@@ -84,18 +88,30 @@ private data class LivePriceItemUi(
 fun PriceTrackerScreen(
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
-    onPlayerClick: (PlayerDto) -> Unit
+    onPlayerClick: (PlayerDto) -> Unit,
+    onPlayersUpdated: ((List<PlayerDto>) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
 
-    // قائمة حية قابلة للتحديث اللحظي من السيرفر مباشرة
-    var livePlayers by remember(players) { mutableStateOf(players) }
-    var isRefreshing by remember { mutableStateOf(false) }
-    var lastSyncTime by remember {
-        mutableStateOf(SimpleDateFormat("hh:mm:ss a", Locale.ENGLISH).format(Date()))
+    // الاحتفاظ بالتحديث اليدوي وعدم مسحه عند إعادة التركيب إلا إذا وصلت بيانات أحدث من الأب
+    var upstreamSnapshot by remember { mutableStateOf(players) }
+    var manualPlayers by remember { mutableStateOf<List<PlayerDto>?>(null) }
+
+    LaunchedEffect(players) {
+        if (players !== upstreamSnapshot && players != upstreamSnapshot) {
+            upstreamSnapshot = players
+            manualPlayers = null
+        }
     }
 
-    // 0 = Expected Tonight (Live Predictor), 1 = GW Risers, 2 = GW Fallers
+    val activePlayers = manualPlayers ?: players
+
+    var isRefreshing by remember { mutableStateOf(false) }
+    var lastSyncTime by remember {
+        mutableStateOf(SimpleDateFormat("hh:mm:ss a", Locale.US).format(Date()))
+    }
+
+    // 0 = Live Target %, 1 = GW Risers, 2 = GW Fallers
     val pagerState = rememberPagerState(pageCount = { 3 })
     val selectedMode = pagerState.currentPage
 
@@ -112,36 +128,45 @@ fun PriceTrackerScreen(
                     RetrofitClient.api.getBootstrap().elements
                 }
                 if (freshList.isNotEmpty()) {
-                    livePlayers = freshList
-                    lastSyncTime = SimpleDateFormat("hh:mm:ss a", Locale.ENGLISH).format(Date())
+                    manualPlayers = freshList
+                    lastSyncTime = SimpleDateFormat("hh:mm:ss a", Locale.US).format(Date())
+                    onPlayersUpdated?.invoke(freshList)
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.e("PriceTracker", "Failed to sync live prices", e)
             } finally {
                 isRefreshing = false
             }
         }
     }
 
+    fun matchesQuery(player: PlayerDto, trimmedQuery: String): Boolean {
+        if (trimmedQuery.isEmpty()) return true
+        if (player.name.contains(trimmedQuery, ignoreCase = true)) return true
+        val team = teamsMap[player.teamId] ?: return false
+        return team.name.contains(trimmedQuery, ignoreCase = true) ||
+                team.shortName.contains(trimmedQuery, ignoreCase = true)
+    }
+
     // حساب خوارزمية التقدم اللحظي نحو تغير السعر (Target %)
-    val predictedItems = remember(livePlayers, predictorSubFilter, searchQuery) {
-        if (livePlayers.isEmpty()) emptyList()
-        else {
-            val maxNetRise = livePlayers
+    val predictedItems = remember(activePlayers, predictorSubFilter, searchQuery, teamsMap) {
+        if (activePlayers.isEmpty()) {
+            emptyList()
+        } else {
+            val trimmed = searchQuery.trim()
+            val maxNetRise = activePlayers
                 .maxOfOrNull { (it.transfersInEvent - it.transfersOutEvent).coerceAtLeast(1) }
                 ?.coerceAtLeast(45_000) ?: 60_000
 
-            val maxNetFall = livePlayers
+            val maxNetFall = activePlayers
                 .maxOfOrNull { (it.transfersOutEvent - it.transfersInEvent).coerceAtLeast(1) }
                 ?.coerceAtLeast(35_000) ?: 50_000
 
-            livePlayers
+            activePlayers
                 .asSequence()
-                .filter { p ->
-                    searchQuery.isBlank() || p.name.contains(searchQuery.trim(), ignoreCase = true)
-                }
+                .filter { matchesQuery(it, trimmed) }
                 .map { p ->
                     val net = p.transfersInEvent - p.transfersOutEvent
                     val own = (p.ownership.toDoubleOrNull() ?: 1.0).coerceAtLeast(0.5)
@@ -166,7 +191,7 @@ fun PriceTrackerScreen(
                     when (predictorSubFilter) {
                         1 -> item.isRising && item.targetPercent >= 18.0
                         2 -> !item.isRising && item.targetPercent <= -18.0
-                        else -> abs(item.targetPercent) >= 22.0 || searchQuery.isNotBlank()
+                        else -> abs(item.targetPercent) >= 22.0 || trimmed.isNotEmpty()
                     }
                 }
                 .sortedByDescending { abs(it.targetPercent) }
@@ -176,13 +201,10 @@ fun PriceTrackerScreen(
     }
 
     // تجهيز قائمة الارتفاعات الرسمية (Page 1)
-    val gwRisersList = remember(livePlayers, searchQuery) {
-        livePlayers
-            .filter { p ->
-                val matchesSearch = searchQuery.isBlank() ||
-                        p.name.contains(searchQuery.trim(), ignoreCase = true)
-                matchesSearch && p.priceChangeEvent > 0
-            }
+    val gwRisersList = remember(activePlayers, searchQuery, teamsMap) {
+        val trimmed = searchQuery.trim()
+        activePlayers
+            .filter { p -> matchesQuery(p, trimmed) && p.priceChangeEvent > 0 }
             .sortedWith(
                 compareByDescending<PlayerDto> { abs(it.priceChangeEvent) }
                     .thenByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
@@ -190,13 +212,10 @@ fun PriceTrackerScreen(
     }
 
     // تجهيز قائمة الانخفاضات الرسمية (Page 2)
-    val gwFallersList = remember(livePlayers, searchQuery) {
-        livePlayers
-            .filter { p ->
-                val matchesSearch = searchQuery.isBlank() ||
-                        p.name.contains(searchQuery.trim(), ignoreCase = true)
-                matchesSearch && p.priceChangeEvent < 0
-            }
+    val gwFallersList = remember(activePlayers, searchQuery, teamsMap) {
+        val trimmed = searchQuery.trim()
+        activePlayers
+            .filter { p -> matchesQuery(p, trimmed) && p.priceChangeEvent < 0 }
             .sortedWith(
                 compareByDescending<PlayerDto> { abs(it.priceChangeEvent) }
                     .thenByDescending { abs(it.transfersInEvent - it.transfersOutEvent) }
@@ -208,122 +227,19 @@ fun PriceTrackerScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        // 1. بانر الرادار اللحظي العلوي + زر المزامنة الحية
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = FplSurface),
-            border = BorderStroke(1.dp, FplCyan.copy(alpha = 0.3f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isRefreshing) FplCyan else FplGreen)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Live Price Predictor",
-                                color = FplText,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp
-                            )
-                        }
-                        Text(
-                            text = "Last live sync: $lastSyncTime • Target ±100%",
-                            color = FplText.copy(alpha = 0.6f),
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { refreshLiveTransferData() },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(FplDarkBg)
-                            .border(1.dp, FplCyan.copy(alpha = 0.4f), CircleShape)
-                    ) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                color = FplCyan,
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Sync Live Prices",
-                                tint = FplCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        PricePredictorHeaderCard(
+            isRefreshing = isRefreshing,
+            lastSyncTime = lastSyncTime,
+            onRefresh = { refreshLiveTransferData() }
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 2. أزرار التبديل بين (التوقعات اللحظية / الارتفاعات الرسمية / الانخفاضات الرسمية)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(FplSurface)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val modes = listOf("🔥 Live Target %", "📈 GW Risers", "📉 GW Fallers")
-            modes.forEachIndexed { idx, title ->
-                val isSelected = selectedMode == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(
-                            when {
-                                !isSelected -> Color.Transparent
-                                idx == 0 -> FplCyan
-                                idx == 1 -> FplGreen
-                                else -> FplPink
-                            }
-                        )
-                        .clickable {
-                            scope.launch { pagerState.animateScrollToPage(idx) }
-                        }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        color = when {
-                            !isSelected -> FplText
-                            idx == 2 -> Color.White
-                            else -> FplPurple
-                        },
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        PriceTrackerModeTabs(
+            selectedMode = selectedMode,
+            onSelectMode = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } }
+        )
 
-        // فلاتر فرعية لوضع التوقعات اللحظية (All / Rising / Falling) + بحث سريع
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
@@ -336,7 +252,7 @@ fun PriceTrackerScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        text = "Search player...",
+                        text = "Search player or club...",
                         color = FplText.copy(alpha = 0.45f),
                         fontSize = 12.sp
                     )
@@ -349,6 +265,18 @@ fun PriceTrackerScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                tint = FplText.copy(alpha = 0.6f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -407,7 +335,6 @@ fun PriceTrackerScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 3. قائمة اللاعبين مع السحب الأفقي بين التابات
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -482,6 +409,123 @@ fun PriceTrackerScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PricePredictorHeaderCard(
+    isRefreshing: Boolean,
+    lastSyncTime: String,
+    onRefresh: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = FplSurface),
+        border = BorderStroke(1.dp, FplCyan.copy(alpha = 0.3f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isRefreshing) FplCyan else FplGreen)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Live Price Predictor",
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp
+                    )
+                }
+                Text(
+                    text = "Last live sync: $lastSyncTime • Target ±100%",
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 11.sp
+                )
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(FplDarkBg)
+                    .border(1.dp, FplCyan.copy(alpha = 0.4f), CircleShape)
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        color = FplCyan,
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Sync Live Prices",
+                        tint = FplCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriceTrackerModeTabs(
+    selectedMode: Int,
+    onSelectMode: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FplSurface)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        val modes = listOf("🔥 Live Target %", "📈 GW Risers", "📉 GW Fallers")
+        modes.forEachIndexed { idx, title ->
+            val isSelected = selectedMode == idx
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(
+                        when {
+                            !isSelected -> Color.Transparent
+                            idx == 0 -> FplCyan
+                            idx == 1 -> FplGreen
+                            else -> FplPink
+                        }
+                    )
+                    .clickable { onSelectMode(idx) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    color = when {
+                        !isSelected -> FplText
+                        idx == 2 -> Color.White
+                        else -> FplPurple
+                    },
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -593,13 +637,13 @@ private fun LivePredictorCard(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "£${String.format(Locale.ENGLISH, "%.1f", player.price)}m",
+                        text = "£${String.format(Locale.US, "%.1f", player.price)}m",
                         color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "→ £${String.format(Locale.ENGLISH, "%.1f", nextExpectedPrice)}m",
+                        text = "→ £${String.format(Locale.US, "%.1f", nextExpectedPrice)}m",
                         color = accentColor,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 10.sp
@@ -624,7 +668,7 @@ private fun LivePredictorCard(
 
                 val sign = if (item.targetPercent >= 0) "+" else ""
                 Text(
-                    text = "$sign${String.format(Locale.ENGLISH, "%.1f", item.targetPercent)}%",
+                    text = "$sign${String.format(Locale.US, "%.1f", item.targetPercent)}%",
                     color = accentColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -694,7 +738,7 @@ private fun OfficialPriceChangeCard(
             ) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "£${String.format(Locale.ENGLISH, "%.1f", player.price)}m",
+                        text = "£${String.format(Locale.US, "%.1f", player.price)}m",
                         color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp
@@ -721,7 +765,7 @@ private fun OfficialPriceChangeCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "$sign${String.format(Locale.ENGLISH, "%.1f", changeInMillions)}m",
+                        text = "$sign${String.format(Locale.US, "%.1f", changeInMillions)}m",
                         color = accentColor,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
@@ -735,8 +779,8 @@ private fun OfficialPriceChangeCard(
 private fun formatCompactNumber(number: Int): String {
     val absNum = abs(number)
     return when {
-        absNum >= 1_000_000 -> String.format(Locale.ENGLISH, "%.1fM", absNum / 1_000_000.0)
-        absNum >= 1_000 -> String.format(Locale.ENGLISH, "%.1fK", absNum / 1_000.0)
+        absNum >= 1_000_000 -> String.format(Locale.US, "%.1fM", absNum / 1_000_000.0)
+        absNum >= 1_000 -> String.format(Locale.US, "%.1fK", absNum / 1_000.0)
         else -> absNum.toString()
     }
 }

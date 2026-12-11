@@ -8,12 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.SubcomposeAsyncImage
 
-/**
- * USE_SAFE_MODE = true  -> نفس الـkit الحالي بالظبط (TeamKitIcon).
- * USE_SAFE_MODE = false -> صورة اللاعب الرسمية من موارد PL (PNG شفاف، مسار opta: p{code})، وأثناء التحميل أو لو فشلت
- *                          أو لو الكود غير متوفر يظهر الـkit.
- * playerCode = PlayerDto.code (حقل "code" في FPL bootstrap-static، مش الـid).
- */
 @Composable
 fun PlayerKitOrPhoto(
     playerCode: Int?,

@@ -1,9 +1,7 @@
 package com.example.fawrikapl.features.hub.threats
 
-
-import android.annotation.SuppressLint
 import android.content.Context
-import androidx.compose.foundation.Canvas
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,18 +41,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.network.RetrofitClient
@@ -65,13 +63,15 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
+private const val DEFAULT_FALLBACK_RANK = 1_500_000
 
 private data class MyThreatContext(
     val playerIds: Set<Int> = emptySet(),
-    val overallRank: Int = 1_500_000
+    val overallRank: Int = DEFAULT_FALLBACK_RANK
 )
 
 // ==============================================
@@ -83,37 +83,62 @@ fun RankThreatsTabScreen(
     teamsMap: Map<Int, TeamDto>,
     managerInfo: ManagerDto?,
     onGoToAccount: () -> Unit,
-    onPlayerClick: (PlayerDto) -> Unit
+    onPlayerClick: (PlayerDto) -> Unit,
+    managerPicks: List<PickDto> = emptyList()
 ) {
     val context = LocalContext.current
-    var isLoading by remember { mutableStateOf(true) }
-    var myPlayerIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var myOverallRank by remember { mutableIntStateOf(1_500_000) }
+    var isLoading by remember { mutableStateOf(false) }
+    var fetchedContext by remember { mutableStateOf<MyThreatContext?>(null) }
 
     val pagerState = rememberPagerState(pageCount = { 2 })
     val coroutineScope = rememberCoroutineScope()
 
     val effectiveManagerId = remember(managerInfo) {
-        managerInfo?.id?.takeIf { it > 0 } ?: getSafeSavedId(context)
+        managerInfo?.id?.takeIf { it > 0 } ?: UserPrefs(context).savedManagerId
     }
 
-    LaunchedEffect(effectiveManagerId) {
+    val preloadedPlayerIds = remember(managerPicks) {
+        managerPicks.map { it.playerId }.toSet()
+    }
+
+    LaunchedEffect(effectiveManagerId, preloadedPlayerIds, managerInfo) {
         if (effectiveManagerId == null || effectiveManagerId <= 0) {
-            myPlayerIds = emptySet()
-            myOverallRank = 1_500_000
+            fetchedContext = null
             isLoading = false
             return@LaunchedEffect
         }
+
+        // استخدام التشكيلة المحمّلة مسبقاً دون إعادة طلب الشبكة
+        if (preloadedPlayerIds.isNotEmpty()) {
+            fetchedContext = null
+            isLoading = false
+            return@LaunchedEffect
+        }
+
         isLoading = true
-        val threatCtx = fetchMyThreatContext(effectiveManagerId)
-        myPlayerIds = threatCtx.playerIds
-        myOverallRank = threatCtx.overallRank
+        fetchedContext = fetchMyThreatContext(
+            managerId = effectiveManagerId,
+            knownManagerInfo = managerInfo?.takeIf { it.id == effectiveManagerId }
+        )
         isLoading = false
+    }
+
+    val myPlayerIds = if (preloadedPlayerIds.isNotEmpty()) {
+        preloadedPlayerIds
+    } else {
+        fetchedContext?.playerIds.orEmpty()
+    }
+
+    val myOverallRank = remember(managerInfo, fetchedContext) {
+        managerInfo?.overallRank?.takeIf { it > 0 }
+            ?: fetchedContext?.overallRank?.takeIf { it > 0 }
+            ?: DEFAULT_FALLBACK_RANK
     }
 
     // تجهيز قائمة التاب الأول (Highest Ownership)
     val highestOwnershipPlayers = remember(players, myPlayerIds) {
         players
+            .asSequence()
             .filter { it.id !in myPlayerIds }
             .filter { (it.ownership.toDoubleOrNull() ?: 0.0) >= 12.0 }
             .sortedWith(
@@ -121,11 +146,13 @@ fun RankThreatsTabScreen(
                     .thenByDescending { it.gwPoints }
             )
             .take(30)
+            .toList()
     }
 
     // تجهيز قائمة التاب الثاني (Scoring Big This GW)
     val scoringBigPlayers = remember(players, myPlayerIds) {
         players
+            .asSequence()
             .filter { it.id !in myPlayerIds }
             .filter { player ->
                 val own = player.ownership.toDoubleOrNull() ?: 0.0
@@ -136,6 +163,7 @@ fun RankThreatsTabScreen(
                     .thenByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }
             )
             .take(30)
+            .toList()
     }
 
     Column(
@@ -143,102 +171,13 @@ fun RankThreatsTabScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(FplSurface)
-                .border(1.dp, FplPink.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "⚠️ Rank Threat Radar",
-                        color = FplPink,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        text = if (myPlayerIds.isNotEmpty())
-                            "Players NOT in your squad &\nestimated rank impact"
-                        else
-                            "Most owned FPL players\ncapable of dropping your rank",
-                        color = FplText.copy(alpha = 0.65f),
-                        fontSize = 11.sp
-                    )
-                }
-
-                if (effectiveManagerId == null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(FplGreen)
-                            .clickable { onGoToAccount() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "Link ID",
-                            color = FplPurple,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(FplDarkBg)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (pagerState.currentPage == 0) FplPink else Color.Transparent)
-                        .clickable {
-                            coroutineScope.launch { pagerState.animateScrollToPage(0) }
-                        }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Highest Ownership",
-                        color = if (pagerState.currentPage == 0) Color.White else FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (pagerState.currentPage == 1) FplGreen else Color.Transparent)
-                        .clickable {
-                            coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                        }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Scoring Big This GW 🔥",
-                        color = if (pagerState.currentPage == 1) FplPurple else FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-        }
+        RankThreatsHeader(
+            hasSquadLoaded = myPlayerIds.isNotEmpty(),
+            isManagerLinked = effectiveManagerId != null && effectiveManagerId > 0,
+            selectedPage = pagerState.currentPage,
+            onSelectPage = { page -> coroutineScope.launch { pagerState.animateScrollToPage(page) } },
+            onGoToAccount = onGoToAccount
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -281,7 +220,109 @@ fun RankThreatsTabScreen(
     }
 }
 
-@SuppressLint("DefaultLocale")
+@Composable
+private fun RankThreatsHeader(
+    hasSquadLoaded: Boolean,
+    isManagerLinked: Boolean,
+    selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
+    onGoToAccount: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(FplSurface)
+            .border(1.dp, FplPink.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "⚠️ Rank Threat Radar",
+                    color = FplPink,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = if (hasSquadLoaded) {
+                        "Players NOT in your squad &\nestimated rank impact"
+                    } else {
+                        "Most owned FPL players\ncapable of dropping your rank"
+                    },
+                    color = FplText.copy(alpha = 0.65f),
+                    fontSize = 11.sp
+                )
+            }
+
+            if (!isManagerLinked) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FplGreen)
+                        .clickable { onGoToAccount() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Link ID",
+                        color = FplPurple,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(FplDarkBg)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selectedPage == 0) FplPink else Color.Transparent)
+                    .clickable { onSelectPage(0) }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Highest Ownership",
+                    color = if (selectedPage == 0) Color.White else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selectedPage == 1) FplGreen else Color.Transparent)
+                    .clickable { onSelectPage(1) }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Scoring Big This GW 🔥",
+                    color = if (selectedPage == 1) FplPurple else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun RankThreatPlayerCard(
     rankIndex: Int,
@@ -304,15 +345,9 @@ private fun RankThreatPlayerCard(
         else -> "MEDIUM"
     }
 
-    val rankPainPoints = ((player.gwPoints * ownershipVal) / 100.0)
-
+    val rankPainPoints = (player.gwPoints * ownershipVal) / 100.0
     val placesPerEffectivePoint = remember(userOverallRank) {
-        when {
-            userOverallRank <= 50_000 -> 3_800
-            userOverallRank <= 250_000 -> 14_500
-            userOverallRank <= 1_000_000 -> 42_000
-            else -> 75_000
-        }
+        estimatePlacesPerEffectivePoint(userOverallRank)
     }
     val estimatedPlacesLost = (rankPainPoints * placesPerEffectivePoint).toInt()
 
@@ -356,10 +391,10 @@ private fun RankThreatPlayerCard(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                ClubShirtImage(
-                    teamCode = player.teamCode.takeIf { it > 0 } ?: (team?.code ?: 0),
+                TeamKitIcon(
+                    teamCode = (player.teamCode.takeIf { it > 0 } ?: (team?.code ?: 0)).takeIf { it > 0 },
+                    teamShort = team?.shortName ?: "FPL",
                     isGoalkeeper = player.position == 1,
-                    teamShortName = team?.shortName ?: "FPL",
                     modifier = Modifier.size(42.dp)
                 )
 
@@ -393,8 +428,9 @@ private fun RankThreatPlayerCard(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
+                    val formattedPrice = String.format(Locale.US, "£%.1fm", player.price)
                     Text(
-                        text = "${team?.shortName ?: ""} • ${player.positionName} • £${player.price}m • Form ${player.form}",
+                        text = "${team?.shortName ?: ""} • ${player.positionName} • $formattedPrice • Form ${player.form}",
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -448,7 +484,7 @@ private fun RankThreatPlayerCard(
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "Loss: -${String.format("%.1f", rankPainPoints)} P",
+                    text = "Loss: -${String.format(Locale.US, "%.1f", rankPainPoints)} P",
                     color = FplText.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -463,10 +499,11 @@ private fun RankThreatPlayerCard(
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (estimatedPlacesLost > 0)
+                        text = if (estimatedPlacesLost > 0) {
                             "▼ -${formatRankPlaces(estimatedPlacesLost)}"
-                        else
-                            "0 ranks",
+                        } else {
+                            "0 ranks"
+                        },
                         color = if (estimatedPlacesLost > 0) FplPink else FplText.copy(alpha = 0.5f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -477,81 +514,44 @@ private fun RankThreatPlayerCard(
     }
 }
 
-@Composable
-private fun ClubShirtImage(
-    teamCode: Int,
-    isGoalkeeper: Boolean,
-    teamShortName: String,
-    modifier: Modifier = Modifier
-) {
-    TeamKitIcon(
-        teamCode = teamCode.takeIf { it > 0 },
-        teamShort = teamShortName,
-        isGoalkeeper = isGoalkeeper,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun FallbackClubShirt(teamShortName: String) {
-    val (primary, secondary) = remember(teamShortName) {
-        when (teamShortName.uppercase()) {
-            "ARS" -> Color(0xFFEF0107) to Color.White
-            "AVL" -> Color(0xFF670E36) to Color(0xFF95BFE5)
-            "CHE" -> Color(0xFF034694) to Color.White
-            "LIV" -> Color(0xFFC8102E) to Color(0xFFF6EB61)
-            "MCI" -> Color(0xFF6CABDD) to Color.White
-            "MUN" -> Color(0xFFDA291C) to Color(0xFFFBE122)
-            "NEW" -> Color(0xFF241F20) to Color.White
-            "TOT" -> Color(0xFF132257) to Color.White
-            else -> FplPurple to FplCyan
-        }
-    }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val shirtPath = Path().apply {
-                moveTo(w * 0.28f, h * 0.08f)
-                lineTo(w * 0.72f, h * 0.08f)
-                lineTo(w * 0.96f, h * 0.34f)
-                lineTo(w * 0.78f, h * 0.48f)
-                lineTo(w * 0.72f, h * 0.36f)
-                lineTo(w * 0.72f, h * 0.92f)
-                lineTo(w * 0.28f, h * 0.92f)
-                lineTo(w * 0.28f, h * 0.36f)
-                lineTo(w * 0.22f, h * 0.48f)
-                lineTo(w * 0.04f, h * 0.34f)
-                close()
-            }
-            drawPath(shirtPath, color = primary)
-            drawPath(shirtPath, color = secondary, style = Stroke(width = 2.5f))
-        }
-        Text(
-            text = teamShortName.take(3),
-            color = Color.White,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-    }
-}
-
-@SuppressLint("DefaultLocale")
-private fun formatRankPlaces(places: Int): String {
+/**
+ * استيفاء خطي متصل لعدد المراكز المتأثرة بكل نقطة صافية لتجنب القفزات الحادة عند الحدود.
+ */
+private fun estimatePlacesPerEffectivePoint(overallRank: Int): Double {
+    val rank = overallRank.coerceAtLeast(1).toDouble()
     return when {
-        places >= 1_000_000 -> String.format("%.2fM", places / 1_000_000.0)
-        places >= 1_000 -> String.format("%.1fK", places / 1_000.0)
-        else -> places.toString()
+        rank <= 10_000.0 -> lerp(400.0, 1_800.0, (rank - 1.0) / 9_999.0)
+        rank <= 50_000.0 -> lerp(1_800.0, 5_500.0, (rank - 10_000.0) / 40_000.0)
+        rank <= 250_000.0 -> lerp(5_500.0, 18_000.0, (rank - 50_000.0) / 200_000.0)
+        rank <= 1_000_000.0 -> lerp(18_000.0, 45_000.0, (rank - 250_000.0) / 750_000.0)
+        rank <= 3_000_000.0 -> lerp(45_000.0, 75_000.0, (rank - 1_000_000.0) / 2_000_000.0)
+        else -> 75_000.0
     }
 }
 
-private fun getSafeSavedId(context: Context): Int? =
-    com.example.fawrikapl.core.data.UserPrefs(context).savedManagerId
+private fun lerp(start: Double, stop: Double, fraction: Double): Double =
+    start + (stop - start) * fraction.coerceIn(0.0, 1.0)
 
-private suspend fun fetchMyThreatContext(managerId: Int): MyThreatContext = try {
-    val entry = RetrofitClient.api.getManagerEntry(managerId)
-    val currentEvent = entry.currentEvent.coerceAtLeast(1)
-    val overallRank = entry.overallRank.takeIf { it > 0 } ?: 1_500_000
+private fun formatRankPlaces(places: Int): String = when {
+    places >= 1_000_000 -> String.format(Locale.US, "%.2fM", places / 1_000_000.0)
+    places >= 1_000 -> String.format(Locale.US, "%.1fK", places / 1_000.0)
+    else -> places.toString()
+}
+
+private suspend fun fetchMyThreatContext(
+    managerId: Int,
+    knownManagerInfo: ManagerDto? = null
+): MyThreatContext = try {
+    val currentEvent: Int
+    val overallRank: Int
+    if (knownManagerInfo != null && knownManagerInfo.currentEvent > 0) {
+        currentEvent = knownManagerInfo.currentEvent
+        overallRank = knownManagerInfo.overallRank.takeIf { it > 0 } ?: DEFAULT_FALLBACK_RANK
+    } else {
+        val entry = RetrofitClient.api.getManagerEntry(managerId)
+        currentEvent = entry.currentEvent.coerceAtLeast(1)
+        overallRank = entry.overallRank.takeIf { it > 0 } ?: DEFAULT_FALLBACK_RANK
+    }
 
     val picks = RetrofitClient.api.getManagerPicks(managerId, currentEvent)
     MyThreatContext(
@@ -561,6 +561,6 @@ private suspend fun fetchMyThreatContext(managerId: Int): MyThreatContext = try 
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    android.util.Log.e("Threats", "failed to load threat context", e)
+    Log.e("Threats", "failed to load threat context", e)
     MyThreatContext()
 }

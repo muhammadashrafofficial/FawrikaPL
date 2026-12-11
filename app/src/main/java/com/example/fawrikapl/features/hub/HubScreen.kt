@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,7 +67,14 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import java.util.Locale
 
+private enum class HubSection(val title: String, val weight: Float) {
+    PRICES("Prices", 1f),
+    LEAGUES("Leagues", 1f),
+    THREATS("Threats", 1f),
+    FDR("FDR", 0.85f)
+}
 
 private data class FdrCellUi(
     val event: Int,
@@ -83,6 +89,10 @@ private data class TeamFdrRowUi(
     val avgDifficulty: Double
 )
 
+private val FdrCellWidth = 58.dp
+private val FdrCellHeight = 42.dp
+private val FdrClubColumnWidth = 105.dp
+
 @Composable
 fun HubScreen(
     players: List<PlayerDto>,
@@ -93,7 +103,7 @@ fun HubScreen(
     onLeagueClick: (Int) -> Unit,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
-    var selectedSection by remember { mutableIntStateOf(0) }
+    var selectedSection by remember { mutableStateOf(HubSection.PRICES) }
     var selectedTeamForProfile by remember { mutableStateOf<TeamDto?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -107,54 +117,38 @@ fun HubScreen(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            HubSectionButton(
-                title = "Prices",
-                isSelected = selectedSection == 0,
-                onClick = { selectedSection = 0 },
-                modifier = Modifier.weight(1f)
-            )
-            HubSectionButton(
-                title = "Leagues",
-                isSelected = selectedSection == 1,
-                onClick = { selectedSection = 1 },
-                modifier = Modifier.weight(1f)
-            )
-            HubSectionButton(
-                title = "Threats",
-                isSelected = selectedSection == 2,
-                onClick = { selectedSection = 2 },
-                modifier = Modifier.weight(1f)
-            )
-            HubSectionButton(
-                title = "FDR",
-                isSelected = selectedSection == 3,
-                onClick = { selectedSection = 3 },
-                modifier = Modifier.weight(0.85f)
-            )
+            HubSection.entries.forEach { section ->
+                HubSectionButton(
+                    title = section.title,
+                    isSelected = selectedSection == section,
+                    onClick = { selectedSection = section },
+                    modifier = Modifier.weight(section.weight)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
 
         Box(modifier = Modifier.fillMaxSize()) {
             when (selectedSection) {
-                0 -> PriceTrackerScreen(
+                HubSection.PRICES -> PriceTrackerScreen(
                     players = players,
                     teamsMap = teamsMap,
                     onPlayerClick = onPlayerClick
                 )
-                1 -> LeaguesScreen(
+                HubSection.LEAGUES -> LeaguesScreen(
                     managerInfo = managerInfo,
                     onGoToAccount = onGoToAccount,
                     onManagerClick = onLeagueClick
                 )
-                2 -> RankThreatsTabScreen(
+                HubSection.THREATS -> RankThreatsTabScreen(
                     players = players,
                     teamsMap = teamsMap,
                     managerInfo = managerInfo,
                     onGoToAccount = onGoToAccount,
                     onPlayerClick = onPlayerClick
                 )
-                3 -> FdrMatrixSection(
+                HubSection.FDR -> FdrMatrixSection(
                     teamsMap = teamsMap,
                     upcomingFixtures = upcomingFixtures,
                     onTeamClick = { clickedTeam ->
@@ -220,51 +214,52 @@ private fun FdrMatrixSection(
     onTeamClick: (TeamDto) -> Unit = {}
 ) {
     var sortByEasiest by remember { mutableStateOf(true) }
-
     val horizontalScrollState = rememberScrollState()
 
-    val allUpcomingGws = remember(upcomingFixtures) {
+    val fixturesByEvent = remember(upcomingFixtures) {
         upcomingFixtures
-            .mapNotNull { it.event }
-            .distinct()
-            .sorted()
+            .filter { it.event != null }
+            .groupBy { it.event!! }
     }
 
-    val teamSchedules = remember(teamsMap, upcomingFixtures, allUpcomingGws, sortByEasiest) {
-        if (teamsMap.isEmpty() || allUpcomingGws.isEmpty()) emptyList()
-        else {
-            val gwSet = allUpcomingGws.toSet()
-            val relevantFixtures = upcomingFixtures.filter { it.event in gwSet }
-            val next5Set = allUpcomingGws.take(5).toSet()
+    val allUpcomingGws = remember(fixturesByEvent) {
+        fixturesByEvent.keys.sorted()
+    }
+
+    val teamSchedules = remember(teamsMap, fixturesByEvent, allUpcomingGws, sortByEasiest) {
+        if (teamsMap.isEmpty() || allUpcomingGws.isEmpty()) {
+            emptyList()
+        } else {
+            val next5Gws = allUpcomingGws.take(5)
 
             val rows = teamsMap.values.map { team ->
-                val byGw = mutableMapOf<Int, MutableList<FdrCellUi>>()
-                relevantFixtures.forEach { fix ->
-                    val gw = fix.event ?: return@forEach
-                    if (fix.teamH == team.id) {
-                        val oppShort = teamsMap[fix.teamA]?.shortName ?: "OPP"
-                        byGw.getOrPut(gw) { mutableListOf() }.add(
-                            FdrCellUi(
+                val byGw = LinkedHashMap<Int, List<FdrCellUi>>(allUpcomingGws.size)
+
+                allUpcomingGws.forEach { gw ->
+                    val gwMatches = fixturesByEvent[gw].orEmpty()
+                    val cells = gwMatches.mapNotNull { fix ->
+                        when (team.id) {
+                            fix.teamH -> FdrCellUi(
                                 event = gw,
-                                opponentShort = oppShort,
+                                opponentShort = teamsMap[fix.teamA]?.shortName ?: "OPP",
                                 isHome = true,
                                 difficulty = fix.teamHDifficulty
                             )
-                        )
-                    } else if (fix.teamA == team.id) {
-                        val oppShort = teamsMap[fix.teamH]?.shortName ?: "OPP"
-                        byGw.getOrPut(gw) { mutableListOf() }.add(
-                            FdrCellUi(
+                            fix.teamA -> FdrCellUi(
                                 event = gw,
-                                opponentShort = oppShort,
+                                opponentShort = teamsMap[fix.teamH]?.shortName ?: "OPP",
                                 isHome = false,
                                 difficulty = fix.teamADifficulty
                             )
-                        )
+                            else -> null
+                        }
+                    }
+                    if (cells.isNotEmpty()) {
+                        byGw[gw] = cells
                     }
                 }
 
-                val next5Diffs = byGw.filterKeys { it in next5Set }.values.flatten().map { it.difficulty }
+                val next5Diffs = next5Gws.flatMap { gw -> byGw[gw].orEmpty() }.map { it.difficulty }
                 val allDiffs = byGw.values.flatten().map { it.difficulty }
                 val avg = when {
                     next5Diffs.isNotEmpty() -> next5Diffs.average()
@@ -292,100 +287,19 @@ private fun FdrMatrixSection(
             .fillMaxSize()
             .padding(horizontal = 12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(FplSurface)
-                .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "FDR (${allUpcomingGws.size} GWs):",
-                    color = FplText.copy(alpha = 0.7f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                (1..5).forEach { diff ->
-                    val bg = FdrPalette.bg(diff)
-                    val txt = FdrPalette.text(diff)
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(bg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$diff",
-                            color = txt,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(FplDarkBg)
-                    .border(1.dp, FplGreen.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .clickable { sortByEasiest = !sortByEasiest }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = if (sortByEasiest) "Sort: Easiest ⚡" else "Sort: A-Z 🔤",
-                    color = FplGreen,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
-        }
+        FdrLegendAndSortHeader(
+            gwCount = allUpcomingGws.size,
+            sortByEasiest = sortByEasiest,
+            onToggleSort = { sortByEasiest = !sortByEasiest }
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         if (allUpcomingGws.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(FplDarkBg)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "CLUB",
-                    color = FplCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.width(105.dp)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(horizontalScrollState),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    allUpcomingGws.forEach { gw ->
-                        Text(
-                            text = "GW$gw",
-                            color = FplText.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.width(56.dp)
-                        )
-                    }
-                }
-            }
+            FdrStickyGwHeader(
+                allUpcomingGws = allUpcomingGws,
+                scrollState = horizontalScrollState
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -414,12 +328,121 @@ private fun FdrMatrixSection(
 }
 
 @Composable
+private fun FdrLegendAndSortHeader(
+    gwCount: Int,
+    sortByEasiest: Boolean,
+    onToggleSort: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(FplSurface)
+            .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "FDR ($gwCount GWs):",
+                color = FplText.copy(alpha = 0.7f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            (1..5).forEach { diff ->
+                val bg = FdrPalette.bg(diff)
+                val txt = FdrPalette.text(diff)
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(bg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$diff",
+                        color = txt,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(FplDarkBg)
+                .border(1.dp, FplGreen.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                .clickable { onToggleSort() }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = if (sortByEasiest) "Sort: Easiest ⚡" else "Sort: A-Z 🔤",
+                color = FplGreen,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun FdrStickyGwHeader(
+    allUpcomingGws: List<Int>,
+    scrollState: ScrollState
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(FplDarkBg)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "CLUB",
+            color = FplCyan,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.width(FdrClubColumnWidth)
+        )
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            allUpcomingGws.forEach { gw ->
+                Text(
+                    text = "GW$gw",
+                    color = FplText.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(FdrCellWidth)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FdrTeamScheduleRow(
     row: TeamFdrRowUi,
     allUpcomingGws: List<Int>,
     scrollState: ScrollState,
     onTeamClick: () -> Unit = {}
 ) {
+    val avgFormatted = remember(row.avgDifficulty) {
+        String.format(Locale.US, "%.1f", row.avgDifficulty)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -430,7 +453,7 @@ private fun FdrTeamScheduleRow(
     ) {
         Row(
             modifier = Modifier
-                .width(105.dp)
+                .width(FdrClubColumnWidth)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onTeamClick() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
@@ -451,7 +474,7 @@ private fun FdrTeamScheduleRow(
                     maxLines = 1
                 )
                 Text(
-                    text = "Avg ${String.format("%.1f", row.avgDifficulty)}",
+                    text = "Avg $avgFormatted",
                     color = when {
                         row.avgDifficulty <= 2.6 -> FplGreen
                         row.avgDifficulty >= 3.6 -> FplPink
@@ -470,57 +493,120 @@ private fun FdrTeamScheduleRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             allUpcomingGws.forEach { gw ->
-                val cellList = row.fixturesByGw[gw].orEmpty()
+                FdrScheduleCell(
+                    fixtures = row.fixturesByGw[gw].orEmpty(),
+                    modifier = Modifier.width(FdrCellWidth)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FdrScheduleCell(
+    fixtures: List<FdrCellUi>,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            fixtures.isEmpty() -> {
                 Box(
-                    modifier = Modifier.width(56.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(FdrCellHeight)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(FplDarkBg.copy(alpha = 0.65f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (cellList.isEmpty()) {
-                        Box(
+                    Text(
+                        text = "BGW",
+                        color = FplText.copy(alpha = 0.35f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            fixtures.size == 1 -> {
+                val fix = fixtures.first()
+                val bg = FdrPalette.bg(fix.difficulty)
+                val txt = FdrPalette.text(fix.difficulty)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(FdrCellHeight)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(bg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${fix.opponentShort}(${if (fix.isHome) "H" else "A"})",
+                        color = txt,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (FdrPalette.showNumbers) {
+                        Text(
+                            text = "${fix.difficulty}",
+                            color = txt.copy(alpha = 0.85f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(FplDarkBg.copy(alpha = 0.65f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "BGW",
-                                color = FplText.copy(alpha = 0.35f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    } else {
-                        val firstFix = cellList.first()
-                        val bg = FdrPalette.bg(firstFix.difficulty)
-                        val txt = FdrPalette.text(firstFix.difficulty)
+                                .align(Alignment.TopEnd)
+                                .padding(end = 3.dp, top = 1.dp)
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(FdrCellHeight)
+                        .clip(RoundedCornerShape(7.dp)),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    fixtures.take(3).forEach { fix ->
+                        val bg = FdrPalette.bg(fix.difficulty)
+                        val txt = FdrPalette.text(fix.difficulty)
+                        val label = "${fix.opponentShort}(${if (fix.isHome) "H" else "A"})"
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(bg),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
+                                .background(bg)
+                                .padding(horizontal = 3.dp),
+                            contentAlignment = if (FdrPalette.showNumbers) {
+                                Alignment.CenterStart
+                            } else {
+                                Alignment.Center
+                            }
                         ) {
                             Text(
-                                text = firstFix.opponentShort + if (cellList.size > 1) "DGW (${cellList.size})"
-                                else if (firstFix.isHome) "(H)" else "(A)",
+                                text = label,
                                 color = txt,
-                                fontSize = 11.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
+                                lineHeight = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             if (FdrPalette.showNumbers) {
                                 Text(
-                                    text = "${firstFix.difficulty}",
+                                    text = "${fix.difficulty}",
                                     color = txt.copy(alpha = 0.85f),
-                                    fontSize = 10.sp,
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Black,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(end = 3.dp)
+                                    lineHeight = 9.sp,
+                                    modifier = Modifier.align(Alignment.CenterEnd)
                                 )
                             }
                         }
@@ -566,7 +652,7 @@ private fun ClubLogoImage(
 @Composable
 private fun FallbackClubShield(teamShortName: String) {
     val (primary, secondary) = remember(teamShortName) {
-        when (teamShortName.uppercase()) {
+        when (teamShortName.uppercase(Locale.US)) {
             "ARS" -> Color(0xFFEF0107) to Color.White
             "AVL" -> Color(0xFF670E36) to Color(0xFF95BFE5)
             "CHE" -> Color(0xFF034694) to Color.White

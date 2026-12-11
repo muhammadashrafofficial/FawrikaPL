@@ -14,6 +14,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 object RetrofitClient {
     private const val BASE_URL = "https://fantasy.premierleague.com/"
@@ -121,3 +122,13 @@ private class LoggingInterceptor(private val enabled: () -> Boolean) : Intercept
         const val TAG = "FplHttp"
     }
 }
+
+suspend fun <T> safeApiCall(tag: String, block: suspend () -> T): T? =
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SafeApiCall", "$tag failed", e)
+        null
+    }

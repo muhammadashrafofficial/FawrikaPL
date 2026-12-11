@@ -1,26 +1,11 @@
-// ==========================================
-// File: FplMainScreen.kt
-// ==========================================
-
 package com.example.fawrikapl.main_activity
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -35,30 +20,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fawrikapl.core.designsystem.ErrorView
-import com.example.fawrikapl.core.designsystem.StandardBottomNavigationBar
 import com.example.fawrikapl.core.designsystem.FplCompactTopAppBar
-import com.example.fawrikapl.core.designsystem.FplDimens
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.FplTopAppBar
 import com.example.fawrikapl.core.designsystem.NavTab
 import com.example.fawrikapl.core.designsystem.PlayerDetailDialog
+import com.example.fawrikapl.core.designsystem.StandardBottomNavigationBar
 import com.example.fawrikapl.core.localization.AppLanguage
-import com.example.fawrikapl.core.model.GameweekDto
-import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.model.FAVORITES_BOARD_ID
+import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.network.FplNativeNetwork
+import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.alanejila.AlaNejilaScreen
 import com.example.fawrikapl.features.boards.BoardsScreen
@@ -69,8 +50,6 @@ import com.example.fawrikapl.features.market.MarketScreen
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import kotlinx.coroutines.flow.merge
-import android.app.AlarmManager
-import android.net.Uri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,12 +60,11 @@ fun FplMainScreen(
     userVm: UserDataViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
     val main by mainVm.state.collectAsStateWithLifecycle()
     val user by userVm.state.collectAsStateWithLifecycle()
     val playersById = remember(main.players) { main.players.associateBy { it.id } }
+    val permissionController = rememberNotificationPermissionController(userVm)
 
-    // --- UI-only state (بيتحفظ مع الـ Rotation وقتل العملية) ---
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var showHomeSquadsPage by rememberSaveable { mutableStateOf(false) }
     var activeMode by rememberSaveable { mutableStateOf(SquadDisplayMode.MY_TEAM) }
@@ -94,7 +72,6 @@ fun FplMainScreen(
     var selectedPlayerBoardId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedExternalManagerId by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // Keep the resolved next deadline above the tab switch. Home is disposed off-tab.
     var upcomingDeadlineGwId by rememberSaveable { mutableStateOf<Int?>(null) }
     var upcomingDeadlineIso by rememberSaveable { mutableStateOf<String?>(null) }
     val savedDeadlineGwId = upcomingDeadlineGwId
@@ -119,7 +96,6 @@ fun FplMainScreen(
         selectedPlayerBoardId = null
     }
 
-    // --- تحديث اللايف تلقائياً طول ما التطبيق ظاهر (بيوقف في الخلفية) ---
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, mainVm) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -127,19 +103,15 @@ fun FplMainScreen(
         }
     }
 
-    // --- أحداث الـ ViewModels (Toast / تنقل) ---
     LaunchedEffect(Unit) {
         merge(mainVm.events, userVm.events).collect { event ->
             when (event) {
-                is UiEvent.Toast ->
-                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
-
+                is UiEvent.Toast -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 UiEvent.NavigateHome -> currentTab = NavTab.HOME
             }
         }
     }
 
-    // --- مزامنة إشعارات لاعبي فريقك تلقائياً مع FCM ---
     LaunchedEffect(main.managerPicks, main.savedManagerId) {
         if (main.savedManagerId == null) {
             userVm.clearManagerAlerts()
@@ -148,61 +120,11 @@ fun FplMainScreen(
         }
     }
 
-    // --- صلاحية الإشعارات محفوظة في الـ ViewModel + فتح الإعدادات عند الرفض النهائي ---
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            userVm.consumePendingNotificationAction()
-        } else {
-            userVm.setPendingNotificationAction(null)
-            val permanentlyDenied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    activity != null &&
-                    !ActivityCompat.shouldShowRequestPermissionRationale(
-                        activity,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    )
-
-            if (permanentlyDenied) {
-                Toast.makeText(
-                    context,
-                    "تم رفض إذن الإشعارات نهائياً. يرجى تفعيله من إعدادات التطبيق",
-                    Toast.LENGTH_LONG
-                ).show()
-                openAppNotificationSettings(context)
-            } else {
-                Toast.makeText(
-                    context,
-                    "⚠️ يجب السماح بإذن الإشعارات لتفعيل التنبيهات",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-    }
-
-    fun runWithNotificationPermission(
-        isCurrentlyEnabled: Boolean = false,
-        pendingAction: PendingNotificationAction,
-        executeImmediately: () -> Unit
-    ) {
-        val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-
-        if (isCurrentlyEnabled || hasPermission) {
-            executeImmediately()
-        } else {
-            userVm.setPendingNotificationAction(pendingAction)
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    // القائمة المدمجة (المفضلة + قوائم المستخدم)
     val combinedBoards = remember(user.favoriteIds, user.boards) {
         listOf(
             PlayerBoardDto(
                 id = FAVORITES_BOARD_ID,
-                name = "Favorite Players \u2764\uFE0F",
+                name = "Favorite Players ❤️",
                 playerIds = user.favoriteIds.toList()
             )
         ) + user.boards
@@ -220,8 +142,7 @@ fun FplMainScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-
-val gwName = main.currentGw?.name ?: "FPL Hub"
+            val gwName = main.currentGw?.name ?: "FPL Hub"
             if (currentTab == NavTab.HOME) {
                 if (!showHomeSquadsPage) {
                     FplTopAppBar(currentGwName = gwName)
@@ -229,6 +150,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
             } else {
                 FplCompactTopAppBar(title = currentTab.title, currentGwName = gwName)
             }
+
             if (main.isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FplHomeSkeleton()
@@ -237,7 +159,6 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                 ErrorView(message = error, onRetry = mainVm::loadInitialData)
             } else {
                 Box(modifier = Modifier.weight(1f)) {
-
                     BackHandler(enabled = currentTab == NavTab.MARKET) {
                         currentTab = NavTab.HOME
                     }
@@ -279,9 +200,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 managerInfo = main.managerInfo,
                                 onGoToAccount = { currentTab = NavTab.LOGIN },
                                 onLeagueClick = { clickedManagerId ->
-                                    if (clickedManagerId > 0) {
-                                        selectedExternalManagerId = clickedManagerId
-                                    }
+                                    if (clickedManagerId > 0) selectedExternalManagerId = clickedManagerId
                                 },
                                 onPlayerClick = { openPlayer(it) }
                             )
@@ -297,11 +216,8 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                     if (boardId != FAVORITES_BOARD_ID) userVm.deleteBoard(boardId)
                                 },
                                 onTogglePlayerInBoard = { boardId, playerId ->
-                                    if (boardId == FAVORITES_BOARD_ID) {
-                                        userVm.toggleFav(playerId)
-                                    } else {
-                                        userVm.togglePlayerInBoard(boardId, playerId)
-                                    }
+                                    if (boardId == FAVORITES_BOARD_ID) userVm.toggleFav(playerId)
+                                    else userVm.togglePlayerInBoard(boardId, playerId)
                                 },
                                 onPlayerClick = { clickedPlayer, boardId ->
                                     openPlayer(clickedPlayer, boardId)
@@ -322,7 +238,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 teamsMap = main.teamsMap,
                                 watchedPlayerIds = user.watchedPlayerIds,
                                 onToggleWatchPlayer = { player ->
-                                    runWithNotificationPermission(
+                                    permissionController.runWithPermission(
                                         isCurrentlyEnabled = player.id in user.watchedPlayerIds,
                                         pendingAction = PendingNotificationAction.ToggleWatchPlayer(
                                             player = player,
@@ -336,9 +252,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 managerInfo = main.managerInfo,
                                 isManagerLoading = main.isManagerLoading,
                                 managerError = main.managerError,
-                                onLoadManager = { code ->
-                                    mainVm.loadManager(code, navigateHomeOnSuccess = true)
-                                },
+                                onLoadManager = { code -> mainVm.loadManager(code, navigateHomeOnSuccess = true) },
                                 onClearManager = {
                                     userVm.clearManagerAlerts()
                                     mainVm.clearSavedManager()
@@ -347,7 +261,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 myTeamNotificationsEnabled = user.myTeamNotifications,
                                 onToggleMyTeamNotifications = {
                                     val gwId = main.currentGw?.id ?: 1
-                                    runWithNotificationPermission(
+                                    permissionController.runWithPermission(
                                         isCurrentlyEnabled = user.myTeamNotifications,
                                         pendingAction = PendingNotificationAction.ToggleMyTeam(
                                             allPlayers = main.players,
@@ -366,7 +280,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 },
                                 priceAlertsEnabled = user.allPricesNotifications,
                                 onTogglePriceAlerts = {
-                                    runWithNotificationPermission(
+                                    permissionController.runWithPermission(
                                         isCurrentlyEnabled = user.allPricesNotifications,
                                         pendingAction = PendingNotificationAction.ToggleAllPrices
                                     ) {
@@ -375,7 +289,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
                                 },
                                 deadlineAlertsEnabled = user.deadlineNotifications,
                                 onToggleDeadlineAlerts = {
-                                    runWithNotificationPermission(
+                                    permissionController.runWithPermission(
                                         isCurrentlyEnabled = user.deadlineNotifications,
                                         pendingAction = PendingNotificationAction.ToggleDeadline
                                     ) {
@@ -416,7 +330,6 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
         )
     }
 
-    // --- Sheets and Dialogs ---
     selectedPlayer?.let { p ->
         val upcoming = remember(p.teamId, main.upcomingFixtures, main.teamsMap) {
             FplNativeNetwork.getNextFixturesForTeam(p.teamId, main.upcomingFixtures, main.teamsMap)
@@ -432,7 +345,7 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
             onTogglePlayerInBoard = userVm::togglePlayerInBoard,
             onToggleFavorite = { userVm.toggleFav(p.id) },
             onToggleNotification = {
-                runWithNotificationPermission(
+                permissionController.runWithPermission(
                     isCurrentlyEnabled = p.id in user.watchedPlayerIds,
                     pendingAction = PendingNotificationAction.ToggleWatchPlayer(
                         player = p,
@@ -444,11 +357,8 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
             },
             onRemoveFromBoard = selectedPlayerBoardId?.let { boardId ->
                 {
-                    if (boardId == FAVORITES_BOARD_ID) {
-                        userVm.toggleFav(p.id)
-                    } else {
-                        userVm.togglePlayerInBoard(boardId, p.id)
-                    }
+                    if (boardId == FAVORITES_BOARD_ID) userVm.toggleFav(p.id)
+                    else userVm.togglePlayerInBoard(boardId, p.id)
                 }
             },
             onDismiss = ::closePlayer
@@ -465,34 +375,6 @@ val gwName = main.currentGw?.name ?: "FPL Hub"
             teamStatuses = main.teamStatuses,
             onDismiss = { selectedExternalManagerId = null },
             onPlayerClick = { openPlayer(it) }
-        )
-    }
-}
-
-private fun openAppNotificationSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    }
-    context.startActivity(intent)
-}
-
-
-private fun ensureExactAlarmPermission(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    if (am.canScheduleExactAlarms()) return
-    Toast.makeText(
-        context,
-        "فعّل المنبهات والتذكيرات عشان تنبيه الديدلاين ييجي في وقته",
-        Toast.LENGTH_LONG
-    ).show()
-    runCatching {
-        context.startActivity(
-            Intent(
-                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
 }

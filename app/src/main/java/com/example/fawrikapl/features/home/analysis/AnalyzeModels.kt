@@ -4,7 +4,14 @@ enum class AnalyzeTab(val title: String) {
     OVERVIEW("Overview"),
     HEALTH("Health"),
     RANK_HISTORY("Rank History"),
-    SHARE_CARD("Share Card")
+    SHARE_CARD("Share Card");
+
+    fun localizedTitle(isArabic: Boolean): String = if (!isArabic) title else when (this) {
+        OVERVIEW -> "نظرة عامة"
+        HEALTH -> "الصحة والمالية"
+        RANK_HISTORY -> "سجل الترتيب"
+        SHARE_CARD -> "بطاقة المشاركة"
+    }
 }
 
 enum class AlertSeverity { WARNING, DANGER }
@@ -27,38 +34,41 @@ data class GwRankPoint(
     val gw: Int,
     val overallRank: Int,
     val gwPoints: Int,
-    val rankDelta: Int, // موجب = سهم أخضر (صعود)، سالب = سهم أحمر (هبوط)
-    val chipUsed: String? = null, // "WC", "TC", "BB", "FH"
+    val rankDelta: Int,
+    val chipUsed: String? = null,
     val subNote: String = ""
 )
+
+sealed interface AnalyzeScreenState {
+    data object Loading : AnalyzeScreenState
+    data class Error(val message: String) : AnalyzeScreenState
+    data class Success(val data: AnalyzeUiState) : AnalyzeScreenState
+}
 
 data class AnalyzeUiState(
     val teamName: String = "Fawrika FC",
     val managerId: Int = 0,
-    val currentGw: Int = 14,
-    val gwPoints: Int = 74,
-    val overallRank: Int = 303_132,
-    val rankDelta: Int = 120_205,
-    val peakRank: Int = 142_000,
-    // Squad Health & Financials
-    val healthScore: Int = 88,
+    val currentGw: Int = 1,
+    val gwPoints: Int = 0,
+    val overallRank: Int = 0,
+    val rankDelta: Int = 0,
+    val peakRank: Int = 0,
+    val healthScore: Int = 100,
     val healthLabel: String = "Optimal",
-    val teamValue: Double = 103.4,
-    val sellValue: Double = 101.8,
-    val inBank: Double = 1.6,
+    val teamValue: Double = 100.0,
+    val sellValue: Double = 100.0,
+    val inBank: Double = 0.0,
     val alerts: List<SquadAlert> = emptyList(),
     val clubExposure: List<ClubExposure> = emptyList(),
-    // Season Rank & Captaincy
     val rankHistory: List<GwRankPoint> = emptyList(),
-    val captainPointsTotal: Int = 142,
-    val optimalCaptainPointsTotal: Int = 178,
-    // Share Card Summary
-    val mvpName: String = "Wirtz",
-    val mvpPoints: Int = 16,
-    val mvpNote: String = "Goal + Assist",
-    val captainName: String = "Salah",
-    val captainGwPoints: Int = 14,
-    val benchPoints: Int = 11
+    val captainPointsTotal: Int = 0,
+    val optimalCaptainPointsTotal: Int = 0,
+    val mvpName: String = "-",
+    val mvpPoints: Int = 0,
+    val mvpNote: String = "",
+    val captainName: String = "-",
+    val captainGwPoints: Int = 0,
+    val benchPoints: Int = 0
 ) {
     val captainEfficiency: Float
         get() = if (optimalCaptainPointsTotal > 0) {

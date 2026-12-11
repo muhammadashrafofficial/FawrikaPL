@@ -54,6 +54,7 @@ import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.isFinished
+import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGradientTop
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplOrange
@@ -541,7 +542,7 @@ fun ManagerPickerDialog(
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("إغلاق", color = FplPurple, fontWeight = FontWeight.Bold)
+                    Text("إغلاق", color = FplCyan, fontWeight = FontWeight.Bold)
                 }
             }
         }

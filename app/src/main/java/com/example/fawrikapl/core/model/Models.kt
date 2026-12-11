@@ -23,3 +23,9 @@ fun calculateSquadPoints(picks: List<PickDto>, pointsByPlayerId: Map<Int, Int>):
 
 /** Return only real, positive manager IDs; useful for persistence adapters and tests. */
 fun validManagerId(value: Int): Int? = value.takeIf { it > 0 }
+
+enum class SquadDisplayMode(val title: String) {
+    MY_TEAM("My team"),
+    TEAM_OF_THE_WEEK("GW team"),
+    DREAM_TEAM("Dream team")
+}

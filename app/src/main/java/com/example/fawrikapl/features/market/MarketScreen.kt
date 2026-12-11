@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Search
@@ -40,11 +41,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,8 +62,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.FixturesRepository
+import com.example.fawrikapl.core.designsystem.FdrPalette
 import com.example.fawrikapl.core.designsystem.PlayerListItem
-import com.example.fawrikapl.core.designsystem.SafeVectorClubBadge
+import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
 import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.model.FixtureDto
@@ -75,10 +80,47 @@ import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import androidx.compose.runtime.LaunchedEffect
-import com.example.fawrikapl.core.data.FixturesRepository
-import com.example.fawrikapl.core.designsystem.TeamBadgeIcon
+import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 
+private data class PositionFilterOption(
+    val id: Int,
+    val menuLabel: String,
+    val chipLabel: String
+)
+
+private data class ComparisonMetric(
+    val label: String,
+    val valA: Double,
+    val valB: Double,
+    val displayA: String,
+    val displayB: String,
+    val lowerIsBetter: Boolean = false
+)
+
+private val PositionOptions = listOf(
+    PositionFilterOption(0, "All Positions", "Position: All"),
+    PositionFilterOption(1, "Goalkeepers", "Pos: GKP"),
+    PositionFilterOption(2, "Defenders", "Pos: DEF"),
+    PositionFilterOption(3, "Midfielders", "Pos: MID"),
+    PositionFilterOption(4, "Forwards", "Pos: FWD")
+)
+
+private fun formatPlayerPrice(price: Double): String =
+    String.format(Locale.US, "£%.1fm", price)
+
+private fun matchesPlayerQuery(
+    player: PlayerDto,
+    query: String,
+    teamsMap: Map<Int, TeamDto>
+): Boolean {
+    if (query.isBlank()) return true
+    if (player.name.contains(query, ignoreCase = true)) return true
+    val team = teamsMap[player.teamId] ?: return false
+    return team.name.contains(query, ignoreCase = true) ||
+            team.shortName.contains(query, ignoreCase = true)
+}
 
 @Composable
 fun MarketScreen(
@@ -92,33 +134,17 @@ fun MarketScreen(
     var selectedTeamFilter by remember { mutableIntStateOf(0) }     // 0 = All Teams, -1 = Sort A-Z by Team, >0 = Specific Team ID
     var showCompareModal by remember { mutableStateOf(false) }
 
-    var positionMenuExpanded by remember { mutableStateOf(false) }
-    var teamMenuExpanded by remember { mutableStateOf(false) }
-
-    val positions = remember {
-        listOf(
-            0 to "All Positions",
-            1 to "Goalkeepers",
-            2 to "Defenders",
-            3 to "Midfielders",
-            4 to "Forwards"
-        )
-    }
-
     val sortedTeams = remember(teamsMap) {
         teamsMap.values.sortedBy { it.name }
     }
 
     val filteredPlayers = remember(players, searchQuery, selectedPositionFilter, selectedTeamFilter, teamsMap) {
+        val trimmedQuery = searchQuery.trim()
         val baseSequence = players
             .asSequence()
             .filter { selectedPositionFilter == 0 || it.position == selectedPositionFilter }
             .filter { selectedTeamFilter <= 0 || it.teamId == selectedTeamFilter }
-            .filter {
-                searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) ||
-                        (teamsMap[it.teamId]?.name?.contains(searchQuery, ignoreCase = true) == true) ||
-                        (teamsMap[it.teamId]?.shortName?.contains(searchQuery, ignoreCase = true) == true)
-            }
+            .filter { matchesPlayerQuery(it, trimmedQuery, teamsMap) }
 
         val sortedSequence = if (selectedTeamFilter == -1) {
             baseSequence.sortedWith(
@@ -143,7 +169,7 @@ fun MarketScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Players Market",
                     color = FplText,
@@ -151,11 +177,13 @@ fun MarketScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Search stats or compare\n2 players head-to-head",
+                    text = "Search stats or compare 2 players head-to-head",
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Button(
                 onClick = { showCompareModal = true },
@@ -186,6 +214,18 @@ fun MarketScreen(
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = FplText.copy(alpha = 0.6f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else null,
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = FplText,
@@ -201,208 +241,24 @@ fun MarketScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // صف الزرين: زر واحد للمراكز (Position) + زر واحد للفرق (Team / Sort by Team)
+        // صف الفلترة: المراكز (Position) + الأندية (Team / Sort by Team)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. زر اختيار المركز (Position)
-            Box(modifier = Modifier.weight(1f)) {
-                val activePosLabel = when (selectedPositionFilter) {
-                    1 -> "Pos: GKP"
-                    2 -> "Pos: DEF"
-                    3 -> "Pos: MID"
-                    4 -> "Pos: FWD"
-                    else -> "Position: All"
-                }
-                val isPosFiltered = selectedPositionFilter != 0
+            PositionFilterDropdown(
+                selectedPosition = selectedPositionFilter,
+                onSelectPosition = { selectedPositionFilter = it },
+                modifier = Modifier.weight(1f)
+            )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isPosFiltered) FplGreen else FplSurface)
-                        .border(
-                            width = 1.dp,
-                            color = if (isPosFiltered) FplGreen else FplText.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { positionMenuExpanded = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.FilterList,
-                            contentDescription = null,
-                            tint = if (isPosFiltered) FplPurple else FplGreen,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = activePosLabel,
-                            color = if (isPosFiltered) FplPurple else FplText,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = if (isPosFiltered) FplPurple else FplText.copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = positionMenuExpanded,
-                    onDismissRequest = { positionMenuExpanded = false },
-                    modifier = Modifier.background(FplSurface)
-                ) {
-                    positions.forEach { (posId, label) ->
-                        val isSelected = selectedPositionFilter == posId
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) FplGreen else FplText,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    fontSize = 13.sp
-                                )
-                            },
-                            onClick = {
-                                selectedPositionFilter = posId
-                                positionMenuExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // 2. زر الفلترة والترتيب حسب الفريق (Sort / Filter by Team) بشعار النادي
-            Box(modifier = Modifier.weight(1f)) {
-                val selectedTeamObj = teamsMap[selectedTeamFilter]
-                val activeTeamLabel = when {
-                    selectedTeamFilter == 0 -> "Team: All"
-                    selectedTeamFilter == -1 -> "Sorted by Team"
-                    else -> "Club: ${selectedTeamObj?.shortName ?: "Team"}"
-                }
-                val isTeamActive = selectedTeamFilter != 0
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isTeamActive) FplCyan else FplSurface)
-                        .border(
-                            width = 1.dp,
-                            color = if (isTeamActive) FplCyan else FplText.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { teamMenuExpanded = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selectedTeamObj != null) {
-                            TeamBadgeIcon(
-                                teamCode = selectedTeamObj.code,
-                                teamShort = selectedTeamObj.shortName,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = null,
-                                tint = if (isTeamActive) FplPurple else FplCyan,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = activeTeamLabel,
-                            color = if (isTeamActive) FplPurple else FplText,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = if (isTeamActive) FplPurple else FplText.copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = teamMenuExpanded,
-                    onDismissRequest = { teamMenuExpanded = false },
-                    modifier = Modifier
-                        .background(FplSurface)
-                        .heightIn(max = 360.dp)
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "All Teams (By Points)",
-                                color = if (selectedTeamFilter == 0) FplGreen else FplText,
-                                fontWeight = if (selectedTeamFilter == 0) FontWeight.ExtraBold else FontWeight.Medium,
-                                fontSize = 13.sp
-                            )
-                        },
-                        onClick = {
-                            selectedTeamFilter = 0
-                            teamMenuExpanded = false
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Sort All by Team (A - Z)",
-                                color = if (selectedTeamFilter == -1) FplCyan else FplText,
-                                fontWeight = if (selectedTeamFilter == -1) FontWeight.ExtraBold else FontWeight.Medium,
-                                fontSize = 13.sp
-                            )
-                        },
-                        onClick = {
-                            selectedTeamFilter = -1
-                            teamMenuExpanded = false
-                        }
-                    )
-
-                    sortedTeams.forEach { team ->
-                        val isSelected = selectedTeamFilter == team.id
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                TeamBadgeIcon(
-                                    teamCode = team.code,
-                                    teamShort = team.shortName,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            },
-                            text = {
-                                Text(
-                                    text = team.name,
-                                    color = if (isSelected) FplGreen else FplText,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    fontSize = 13.sp
-                                )
-                            },
-                            onClick = {
-                                selectedTeamFilter = team.id
-                                teamMenuExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
+            TeamFilterDropdown(
+                selectedTeamFilter = selectedTeamFilter,
+                teamsMap = teamsMap,
+                sortedTeams = sortedTeams,
+                onSelectTeamFilter = { selectedTeamFilter = it },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -435,24 +291,239 @@ fun MarketScreen(
 }
 
 @Composable
+private fun PositionFilterDropdown(
+    selectedPosition: Int,
+    onSelectPosition: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val activeOption = remember(selectedPosition) {
+        PositionOptions.find { it.id == selectedPosition } ?: PositionOptions.first()
+    }
+    val isFiltered = selectedPosition != 0
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isFiltered) FplGreen else FplSurface)
+                .border(
+                    width = 1.dp,
+                    color = if (isFiltered) FplGreen else FplText.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .clickable { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FilterList,
+                    contentDescription = null,
+                    tint = if (isFiltered) FplPurple else FplGreen,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = activeOption.chipLabel,
+                    color = if (isFiltered) FplPurple else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = if (isFiltered) FplPurple else FplText.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(FplSurface)
+        ) {
+            PositionOptions.forEach { option ->
+                val isSelected = selectedPosition == option.id
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option.menuLabel,
+                            color = if (isSelected) FplGreen else FplText,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontSize = 13.sp
+                        )
+                    },
+                    onClick = {
+                        onSelectPosition(option.id)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamFilterDropdown(
+    selectedTeamFilter: Int,
+    teamsMap: Map<Int, TeamDto>,
+    sortedTeams: List<TeamDto>,
+    onSelectTeamFilter: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedTeamObj = teamsMap[selectedTeamFilter]
+    val activeTeamLabel = when {
+        selectedTeamFilter == 0 -> "Team: All"
+        selectedTeamFilter == -1 -> "Sorted by Team"
+        else -> "Club: ${selectedTeamObj?.shortName ?: "Team"}"
+    }
+    val isTeamActive = selectedTeamFilter != 0
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isTeamActive) FplCyan else FplSurface)
+                .border(
+                    width = 1.dp,
+                    color = if (isTeamActive) FplCyan else FplText.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .clickable { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (selectedTeamObj != null) {
+                    TeamBadgeIcon(
+                        teamCode = selectedTeamObj.code,
+                        teamShort = selectedTeamObj.shortName,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Groups,
+                        contentDescription = null,
+                        tint = if (isTeamActive) FplPurple else FplCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = activeTeamLabel,
+                    color = if (isTeamActive) FplPurple else FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = if (isTeamActive) FplPurple else FplText.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .background(FplSurface)
+                .heightIn(max = 360.dp)
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "All Teams (By Points)",
+                        color = if (selectedTeamFilter == 0) FplGreen else FplText,
+                        fontWeight = if (selectedTeamFilter == 0) FontWeight.ExtraBold else FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                },
+                onClick = {
+                    onSelectTeamFilter(0)
+                    expanded = false
+                }
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Sort All by Team (A - Z)",
+                        color = if (selectedTeamFilter == -1) FplCyan else FplText,
+                        fontWeight = if (selectedTeamFilter == -1) FontWeight.ExtraBold else FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                },
+                onClick = {
+                    onSelectTeamFilter(-1)
+                    expanded = false
+                }
+            )
+
+            sortedTeams.forEach { team ->
+                val isSelected = selectedTeamFilter == team.id
+                DropdownMenuItem(
+                    leadingIcon = {
+                        TeamBadgeIcon(
+                            teamCode = team.code,
+                            teamShort = team.shortName,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = team.name,
+                            color = if (isSelected) FplGreen else FplText,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontSize = 13.sp
+                        )
+                    },
+                    onClick = {
+                        onSelectTeamFilter(team.id)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun PlayerVsPlayerDialog(
     allPlayers: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     fixtures: List<FixtureDto> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    val playersById = remember(allPlayers) { allPlayers.associateBy { it.id } }
     val sortedTop = remember(allPlayers) { allPlayers.sortedByDescending { it.totalPoints } }
 
     var selectedPlayerAId by remember { mutableStateOf<Int?>(null) }
     var selectedPlayerBId by remember { mutableStateOf<Int?>(null) }
 
-    val playerA = remember(allPlayers, selectedPlayerAId) {
-        if (selectedPlayerAId != null) allPlayers.find { it.id == selectedPlayerAId }
-        else sortedTop.getOrNull(0)
+    val playerA = remember(playersById, sortedTop, selectedPlayerAId) {
+        selectedPlayerAId?.let { playersById[it] } ?: sortedTop.getOrNull(0)
     }
-    val playerB = remember(allPlayers, selectedPlayerBId) {
-        if (selectedPlayerBId != null) allPlayers.find { it.id == selectedPlayerBId }
-        else sortedTop.getOrNull(1)
+    val playerB = remember(playersById, sortedTop, selectedPlayerBId) {
+        selectedPlayerBId?.let { playersById[it] } ?: sortedTop.getOrNull(1)
     }
 
     var pickingSlot by remember { mutableIntStateOf(0) }
@@ -460,92 +531,45 @@ fun PlayerVsPlayerDialog(
 
     var loadedFixtures by remember(fixtures) { mutableStateOf(fixtures) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(fixtures.isEmpty()) {
         if (loadedFixtures.isEmpty()) {
             try {
                 loadedFixtures = FixturesRepository.getSeason()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             }
         }
     }
 
-
     if (pickingSlot != 0) {
-        val searchResults = remember(allPlayers, pickerQuery) {
-            if (pickerQuery.isBlank()) sortedTop.take(50)
-            else allPlayers.filter { it.name.contains(pickerQuery, ignoreCase = true) }.take(50)
-        }
-
-        AlertDialog(
-            onDismissRequest = { pickingSlot = 0 },
-            containerColor = FplSurface,
-            title = {
-                Text(
-                    text = "Select Player $pickingSlot",
-                    color = FplText,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            },
-            text = {
-                Column(modifier = Modifier.height(360.dp)) {
-                    OutlinedTextField(
-                        value = pickerQuery,
-                        onValueChange = { pickerQuery = it },
-                        placeholder = { Text("Search player...", color = FplText.copy(alpha = 0.5f)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = FplText,
-                            unfocusedTextColor = FplText,
-                            focusedBorderColor = FplGreen,
-                            unfocusedBorderColor = FplText.copy(alpha = 0.2f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(searchResults, key = { it.id }) { p ->
-                            val team = teamsMap[p.teamId]
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(FplDarkBg.copy(alpha = 0.65f))
-                                    .clickable {
-                                        if (pickingSlot == 1) selectedPlayerAId = p.id else selectedPlayerBId = p.id
-                                        pickingSlot = 0
-                                        pickerQuery = ""
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TeamKitIcon(
-                                        teamCode = team?.code,
-                                        teamShort = team?.shortName ?: "PL",
-                                        isGoalkeeper = p.position == 1,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(p.name, color = FplText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text("${team?.shortName ?: "PL"} • £${p.price}m", color = FplText.copy(alpha = 0.6f), fontSize = 10.sp)
-                                    }
-                                }
-                                Text("${p.totalPoints} pts", color = FplGreen, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                            }
-                        }
-                    }
+        PlayerComparePickerDialog(
+            slotNumber = pickingSlot,
+            sortedPlayers = sortedTop,
+            teamsMap = teamsMap,
+            query = pickerQuery,
+            onQueryChange = { pickerQuery = it },
+            onSelectPlayer = { chosenPlayer ->
+                if (pickingSlot == 1) {
+                    selectedPlayerAId = chosenPlayer.id
+                } else {
+                    selectedPlayerBId = chosenPlayer.id
                 }
+                pickingSlot = 0
+                pickerQuery = ""
             },
-            confirmButton = {
-                TextButton(onClick = { pickingSlot = 0 }) {
-                    Text("Back", color = FplCyan)
-                }
+            onBack = {
+                pickingSlot = 0
+                pickerQuery = ""
             }
         )
         return
+    }
+
+    val comparisonMetrics = remember(playerA, playerB) {
+        val pA = playerA ?: return@remember emptyList()
+        val pB = playerB ?: return@remember emptyList()
+        buildComparisonMetrics(pA, pB)
     }
 
     AlertDialog(
@@ -618,113 +642,9 @@ fun PlayerVsPlayerDialog(
                         }
                     }
 
-                    ComparisonStatBar(
-                        label = "Total Points",
-                        valA = pA.totalPoints.toDouble(),
-                        valB = pB.totalPoints.toDouble(),
-                        displayA = "${pA.totalPoints}",
-                        displayB = "${pB.totalPoints}"
-                    )
-                    ComparisonStatBar(
-                        label = "GW Points",
-                        valA = pA.gwPoints.toDouble(),
-                        valB = pB.gwPoints.toDouble(),
-                        displayA = "${pA.gwPoints}",
-                        displayB = "${pB.gwPoints}"
-                    )
-                    ComparisonStatBar(
-                        label = "Points / Game",
-                        valA = pA.pointsPerGame.toDoubleOrNull() ?: 0.0,
-                        valB = pB.pointsPerGame.toDoubleOrNull() ?: 0.0,
-                        displayA = pA.pointsPerGame,
-                        displayB = pB.pointsPerGame
-                    )
-                    ComparisonStatBar(
-                        label = "Form",
-                        valA = pA.form.toDoubleOrNull() ?: 0.0,
-                        valB = pB.form.toDoubleOrNull() ?: 0.0,
-                        displayA = pA.form,
-                        displayB = pB.form
-                    )
-                    ComparisonStatBar(
-                        label = "Goals Scored",
-                        valA = pA.goalsScored.toDouble(),
-                        valB = pB.goalsScored.toDouble(),
-                        displayA = "${pA.goalsScored}",
-                        displayB = "${pB.goalsScored}"
-                    )
-                    ComparisonStatBar(
-                        label = "xG (Expected Goals)",
-                        valA = pA.expectedGoals.toDoubleOrNull() ?: 0.0,
-                        valB = pB.expectedGoals.toDoubleOrNull() ?: 0.0,
-                        displayA = pA.expectedGoals,
-                        displayB = pB.expectedGoals
-                    )
-                    ComparisonStatBar(
-                        label = "Assists",
-                        valA = pA.assists.toDouble(),
-                        valB = pB.assists.toDouble(),
-                        displayA = "${pA.assists}",
-                        displayB = "${pB.assists}"
-                    )
-                    ComparisonStatBar(
-                        label = "xA (Expected Assists)",
-                        valA = pA.expectedAssists.toDoubleOrNull() ?: 0.0,
-                        valB = pB.expectedAssists.toDoubleOrNull() ?: 0.0,
-                        displayA = pA.expectedAssists,
-                        displayB = pB.expectedAssists
-                    )
-                    ComparisonStatBar(
-                        label = "ICT Index",
-                        valA = pA.ictIndex.toDoubleOrNull() ?: 0.0,
-                        valB = pB.ictIndex.toDoubleOrNull() ?: 0.0,
-                        displayA = pA.ictIndex,
-                        displayB = pB.ictIndex
-                    )
-                    ComparisonStatBar(
-                        label = "Bonus Points",
-                        valA = pA.bonus.toDouble(),
-                        valB = pB.bonus.toDouble(),
-                        displayA = "${pA.bonus}",
-                        displayB = "${pB.bonus}"
-                    )
-                    ComparisonStatBar(
-                        label = "Price (£m)",
-                        valA = pA.price,
-                        valB = pB.price,
-                        displayA = "£${pA.price}m",
-                        displayB = "£${pB.price}m",
-                        lowerIsBetter = true
-                    )
-                    ComparisonStatBar(
-                        label = "Starts",
-                        valA = pA.starts.toDouble(),
-                        valB = pB.starts.toDouble(),
-                        displayA = "${pA.starts}",
-                        displayB = "${pB.starts}"
-                    )
-                    ComparisonStatBar(
-                        label = "Minutes Played",
-                        valA = pA.minutes.toDouble(),
-                        valB = pB.minutes.toDouble(),
-                        displayA = "${pA.minutes}",
-                        displayB = "${pB.minutes}"
-                    )
-                    ComparisonStatBar(
-                        label = "Clean Sheets",
-                        valA = pA.cleanSheets.toDouble(),
-                        valB = pB.cleanSheets.toDouble(),
-                        displayA = "${pA.cleanSheets}",
-                        displayB = "${pB.cleanSheets}"
-                    )
-                    ComparisonStatBar(
-                        label = "Own Goals",
-                        valA = pA.ownGoals.toDouble(),
-                        valB = pB.ownGoals.toDouble(),
-                        displayA = "${pA.ownGoals}",
-                        displayB = "${pB.ownGoals}",
-                        lowerIsBetter = true
-                    )
+                    comparisonMetrics.forEach { metric ->
+                        ComparisonStatBar(metric = metric)
+                    }
                 }
             }
         },
@@ -738,6 +658,146 @@ fun PlayerVsPlayerDialog(
         }
     )
 }
+
+@Composable
+private fun PlayerComparePickerDialog(
+    slotNumber: Int,
+    sortedPlayers: List<PlayerDto>,
+    teamsMap: Map<Int, TeamDto>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSelectPlayer: (PlayerDto) -> Unit,
+    onBack: () -> Unit
+) {
+    val searchResults = remember(sortedPlayers, query, teamsMap) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
+            sortedPlayers.take(50)
+        } else {
+            sortedPlayers
+                .asSequence()
+                .filter { matchesPlayerQuery(it, trimmed, teamsMap) }
+                .take(50)
+                .toList()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onBack,
+        containerColor = FplSurface,
+        title = {
+            Text(
+                text = "Select Player $slotNumber",
+                color = FplText,
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(modifier = Modifier.height(360.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = FplText.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = FplText,
+                        unfocusedTextColor = FplText,
+                        focusedBorderColor = FplGreen,
+                        unfocusedBorderColor = FplText.copy(alpha = 0.2f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(searchResults, key = { it.id }) { p ->
+                        val team = teamsMap[p.teamId]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FplDarkBg.copy(alpha = 0.65f))
+                                .clickable { onSelectPlayer(p) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                TeamKitIcon(
+                                    teamCode = team?.code,
+                                    teamShort = team?.shortName ?: "PL",
+                                    isGoalkeeper = p.position == 1,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = p.name,
+                                        color = FplText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${team?.shortName ?: "PL"} • ${p.positionName} • ${formatPlayerPrice(p.price)}",
+                                        color = FplText.copy(alpha = 0.6f),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${p.totalPoints} pts",
+                                color = FplGreen,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onBack) {
+                Text("Back", color = FplCyan)
+            }
+        }
+    )
+}
+
+private fun buildComparisonMetrics(pA: PlayerDto, pB: PlayerDto): List<ComparisonMetric> = listOf(
+    ComparisonMetric("Total Points", pA.totalPoints.toDouble(), pB.totalPoints.toDouble(), "${pA.totalPoints}", "${pB.totalPoints}"),
+    ComparisonMetric("GW Points", pA.gwPoints.toDouble(), pB.gwPoints.toDouble(), "${pA.gwPoints}", "${pB.gwPoints}"),
+    ComparisonMetric("Points / Game", pA.pointsPerGame.toDoubleOrNull() ?: 0.0, pB.pointsPerGame.toDoubleOrNull() ?: 0.0, pA.pointsPerGame, pB.pointsPerGame),
+    ComparisonMetric("Form", pA.form.toDoubleOrNull() ?: 0.0, pB.form.toDoubleOrNull() ?: 0.0, pA.form, pB.form),
+    ComparisonMetric("Goals Scored", pA.goalsScored.toDouble(), pB.goalsScored.toDouble(), "${pA.goalsScored}", "${pB.goalsScored}"),
+    ComparisonMetric("xG (Expected Goals)", pA.expectedGoals.toDoubleOrNull() ?: 0.0, pB.expectedGoals.toDoubleOrNull() ?: 0.0, pA.expectedGoals, pB.expectedGoals),
+    ComparisonMetric("Assists", pA.assists.toDouble(), pB.assists.toDouble(), "${pA.assists}", "${pB.assists}"),
+    ComparisonMetric("xA (Expected Assists)", pA.expectedAssists.toDoubleOrNull() ?: 0.0, pB.expectedAssists.toDoubleOrNull() ?: 0.0, pA.expectedAssists, pB.expectedAssists),
+    ComparisonMetric("ICT Index", pA.ictIndex.toDoubleOrNull() ?: 0.0, pB.ictIndex.toDoubleOrNull() ?: 0.0, pA.ictIndex, pB.ictIndex),
+    ComparisonMetric("Bonus Points", pA.bonus.toDouble(), pB.bonus.toDouble(), "${pA.bonus}", "${pB.bonus}"),
+    ComparisonMetric("Price (£m)", pA.price, pB.price, formatPlayerPrice(pA.price), formatPlayerPrice(pB.price), lowerIsBetter = true),
+    ComparisonMetric("Starts", pA.starts.toDouble(), pB.starts.toDouble(), "${pA.starts}", "${pB.starts}"),
+    ComparisonMetric("Minutes Played", pA.minutes.toDouble(), pB.minutes.toDouble(), "${pA.minutes}", "${pB.minutes}"),
+    ComparisonMetric("Clean Sheets", pA.cleanSheets.toDouble(), pB.cleanSheets.toDouble(), "${pA.cleanSheets}", "${pB.cleanSheets}"),
+    ComparisonMetric("Own Goals", pA.ownGoals.toDouble(), pB.ownGoals.toDouble(), "${pA.ownGoals}", "${pB.ownGoals}", lowerIsBetter = true)
+)
 
 private fun resolveNextFixtures(
     teamId: Int,
@@ -762,19 +822,6 @@ private fun resolveNextFixtures(
             )
         }
         .toList()
-}
-
-private fun fdrBgColor(difficulty: Int): Color = when (difficulty) {
-    1 -> Color(0xFF01FC7A)
-    2 -> Color(0xFF00FF87)
-    3 -> Color(0xFFE7E7E7)
-    4 -> Color(0xFFFF1751)
-    else -> Color(0xFF80072D)
-}
-
-private fun fdrTextColor(difficulty: Int): Color = when (difficulty) {
-    1, 2, 3 -> Color(0xFF1A0024)
-    else -> Color.White
 }
 
 @Composable
@@ -824,8 +871,15 @@ private fun Next5FixturesCompareSection(
 
 @Composable
 private fun FixtureDifficultyChip(fixture: UpcomingFixtureUi) {
-    val bg = fdrBgColor(fixture.difficulty)
-    val fg = fdrTextColor(fixture.difficulty)
+    val bg = FdrPalette.bg(fixture.difficulty)
+    val fg = FdrPalette.text(fixture.difficulty)
+    val oppLabel = buildString {
+        append("${fixture.opponentShortName} (${if (fixture.isHome) "H" else "A"})")
+        if (FdrPalette.showNumbers) {
+            append(" ${fixture.difficulty}")
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -842,10 +896,11 @@ private fun FixtureDifficultyChip(fixture: UpcomingFixtureUi) {
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "${fixture.opponentShortName} (${if (fixture.isHome) "H" else "A"})",
+            text = oppLabel,
             color = fg,
             fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
         )
     }
 }
@@ -897,25 +952,18 @@ private fun ComparePlayerHeaderSlot(
 }
 
 @Composable
-private fun ComparisonStatBar(
-    label: String,
-    valA: Double,
-    valB: Double,
-    displayA: String,
-    displayB: String,
-    lowerIsBetter: Boolean = false
-) {
-    val isTie = kotlin.math.abs(valA - valB) < 0.001
-    val aWins = !isTie && (if (lowerIsBetter) valA < valB else valA > valB)
-    val bWins = !isTie && (if (lowerIsBetter) valB < valA else valB > valA)
+private fun ComparisonStatBar(metric: ComparisonMetric) {
+    val isTie = abs(metric.valA - metric.valB) < 0.001
+    val aWins = !isTie && (if (metric.lowerIsBetter) metric.valA < metric.valB else metric.valA > metric.valB)
+    val bWins = !isTie && (if (metric.lowerIsBetter) metric.valB < metric.valA else metric.valB > metric.valA)
 
-    val safeA = valA.coerceAtLeast(0.0)
-    val safeB = valB.coerceAtLeast(0.0)
+    val safeA = metric.valA.coerceAtLeast(0.0)
+    val safeB = metric.valB.coerceAtLeast(0.0)
     val total = safeA + safeB
 
     val ratioA = when {
         isTie || total <= 0.0 -> 0.5f
-        lowerIsBetter -> (safeB / total).toFloat().coerceIn(0.12f, 0.88f)
+        metric.lowerIsBetter -> (safeB / total).toFloat().coerceIn(0.12f, 0.88f)
         else -> (safeA / total).toFloat().coerceIn(0.12f, 0.88f)
     }
 
@@ -926,7 +974,7 @@ private fun ComparisonStatBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = displayA,
+                text = metric.displayA,
                 color = when {
                     aWins -> FplGreen
                     isTie -> FplText
@@ -936,14 +984,14 @@ private fun ComparisonStatBar(
                 fontSize = 12.sp
             )
             Text(
-                text = label,
+                text = metric.label,
                 color = FplText.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = displayB,
+                text = metric.displayB,
                 color = when {
                     bWins -> FplCyan
                     isTie -> FplText

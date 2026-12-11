@@ -1,35 +1,14 @@
 package com.example.fawrikapl.features.home.analysis
 
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +16,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.core.localization.LocalAppLanguage
+import com.example.fawrikapl.ui.theme.FplDarkBg
+import com.example.fawrikapl.ui.theme.FplGreen
+import com.example.fawrikapl.ui.theme.FplPink
+import com.example.fawrikapl.ui.theme.FplSurface
+import com.example.fawrikapl.ui.theme.FplText
 
 @Composable
 fun AnalyzeRoute(
@@ -47,103 +34,101 @@ fun AnalyzeRoute(
     onPlayerClick: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var uiState by remember(managerId, gameweek) { mutableStateOf<AnalyzeUiState?>(null) }
-    var isLoading by remember(managerId, gameweek) { mutableStateOf(true) }
-    var error by remember(managerId, gameweek) { mutableStateOf<String?>(null) }
-    var retryKey by remember { mutableIntStateOf(0) }
+    val viewModel: AnalyzeViewModel = viewModel(
+        key = "analyze_${managerId}_$gameweek",
+        factory = AnalyzeViewModel.Factory(managerId = managerId, gameweek = gameweek)
+    )
+    val screenState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
 
-    LaunchedEffect(managerId, gameweek, retryKey) {
-        isLoading = true
-        error = null
-        try {
-            val bundle = AnalyzeRepository.loadFullAnalysis(
-                managerId = managerId,
-                requestedGameweek = gameweek
+    when (val state = screenState) {
+        is AnalyzeScreenState.Success -> {
+            AnalyzeScreen(
+                state = state.data,
+                onBack = onBack,
+                onPlayerClick = onPlayerClick,
+                modifier = modifier
             )
-            uiState = AnalyzeMapper.toUiState(managerId = managerId, bundle = bundle)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.localizedMessage ?: "Failed to load team analysis"
-        } finally {
-            isLoading = false
+        }
+
+        is AnalyzeScreenState.Loading,
+        is AnalyzeScreenState.Error -> {
+            AnalyzeStatusScaffold(
+                isLoading = state is AnalyzeScreenState.Loading,
+                errorMessage = (state as? AnalyzeScreenState.Error)?.message,
+                isArabic = isArabic,
+                onBack = onBack,
+                onRetry = viewModel::loadAnalysis,
+                modifier = modifier
+            )
         }
     }
+}
 
-    val currentState = uiState
-    if (currentState != null) {
-        AnalyzeScreen(
-            state = currentState,
-            onBack = onBack,
-            onPlayerClick = onPlayerClick,
-            modifier = modifier
-        )
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color(0xFF0A1417))
-                .statusBarsPadding()
-                .padding(16.dp)
+@Composable
+private fun AnalyzeStatusScaffold(
+    isLoading: Boolean,
+    errorMessage: String?,
+    isArabic: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FplDarkBg)
+            .statusBarsPadding()
+            .padding(16.dp)
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(FplSurface)
+                .border(1.dp, FplText.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF111F24))
-                        .border(1.dp, Color(0xFF213840), RoundedCornerShape(12.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = if (isArabic) "رجوع" else "Back",
+                tint = Color.White
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (isLoading) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
+                    CircularProgressIndicator(color = FplGreen)
+                    Text(
+                        text = if (isArabic) "جاري تحليل التشكيلة وسجل الموسم..." else "Analyzing squad & season history...",
+                        color = FplText.copy(alpha = 0.65f),
+                        fontSize = 13.sp
                     )
                 }
-            }
-
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isLoading) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = errorMessage ?: if (isArabic) "تعذر تحميل التحليل" else "Unable to load analysis",
+                        color = FplPink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FplGreen,
+                            contentColor = Color(0xFF052113)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        CircularProgressIndicator(color = Color(0xFF00F07A))
-                        Text(
-                            text = "Analyzing squad & season history...",
-                            color = Color(0xFF8BA3AB),
-                            fontSize = 13.sp
-                        )
-                    }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = error ?: "Unable to load analysis",
-                            color = Color(0xFFFF3B8D),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { retryKey++ },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF00F07A),
-                                contentColor = Color(0xFF052113)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Retry", fontWeight = FontWeight.Bold)
-                        }
+                        Text(if (isArabic) "إعادة المحاولة" else "Retry", fontWeight = FontWeight.Bold)
                     }
                 }
             }

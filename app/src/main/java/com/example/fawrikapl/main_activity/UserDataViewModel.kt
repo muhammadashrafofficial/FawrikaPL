@@ -107,7 +107,11 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     //                             Boards
     // ------------------------------------------------------------------
     fun createBoard(name: String) {
-        saveBoards(_state.value.boards + PlayerBoardDto(id = UUID.randomUUID().toString(), name = name))
+        saveBoards(_state.value.boards + PlayerBoardDto(
+            id = UUID.randomUUID().toString(),
+            name = name
+        )
+        )
     }
 
     fun deleteBoard(boardId: String) {

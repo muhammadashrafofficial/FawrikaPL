@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.PlayerHistoryRawDto
 import com.example.fawrikapl.core.model.TeamDto
@@ -94,6 +93,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.core.content.FileProvider
+import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.ui.theme.FplDarkBg
 import com.example.fawrikapl.ui.theme.FplOrange
 import kotlinx.coroutines.launch

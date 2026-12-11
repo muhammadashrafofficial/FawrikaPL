@@ -1,19 +1,16 @@
 package com.example.fawrikapl.features.home.analysis
 
-
 import kotlin.math.roundToInt
 
 object AnalyzeMapper {
 
     fun toUiState(managerId: Int, bundle: RawAnalysisBundle): AnalyzeUiState {
-        // 1. بناء التنبيهات (الإصابات، الإيقافات، وجولات البلانك القادمة)
-        val alertItems = mutableListOf<Pair<Int, SquadAlert>>() // Pair(penaltyWeight, alert)
+        val alertItems = mutableListOf<Pair<Int, SquadAlert>>()
 
         bundle.squadPlayers.forEach { sp ->
             val player = sp.player
             val isStarting = sp.pick.pitchPosition in 1..11
 
-            // تنبيهات الحالة الطبية / الإيقاف
             if (player.status != "a") {
                 val isDanger = player.status in setOf("i", "s", "u")
                 val badge = when (player.status) {
@@ -41,7 +38,6 @@ object AnalyzeMapper {
                 )
             }
 
-            // تنبيهات البلانك في الجولات الـ 3 القادمة
             val firstBlank = sp.nextThreeFixtures.firstOrNull { it.opponents.isEmpty() }
             if (firstBlank != null) {
                 val weight = if (isStarting) 6 else 3
@@ -62,8 +58,7 @@ object AnalyzeMapper {
             )
             .map { it.second }
 
-        val totalPenalty = alertItems.sumOf { it.first }
-        val healthScore = (100 - totalPenalty).coerceIn(0, 100)
+        val healthScore = (100 - alertItems.sumOf { it.first }).coerceIn(0, 100)
         val healthLabel = when {
             healthScore >= 85 -> "Optimal"
             healthScore >= 70 -> "Good"
@@ -71,30 +66,20 @@ object AnalyzeMapper {
             else -> "Critical"
         }
 
-        // 2. تكدس الأندية (Club Exposure)
         val clubExposure = bundle.squadPlayers
             .groupBy { it.teamShortName }
             .map { (club, list) ->
-                ClubExposure(
-                    clubShortName = club,
-                    count = list.size,
-                    maxLimit = 3
-                )
+                ClubExposure(clubShortName = club, count = list.size, maxLimit = 3)
             }
             .sortedWith(compareByDescending<ClubExposure> { it.count }.thenBy { it.clubShortName })
             .take(5)
 
-        // 3. سجل الترتيب العام عبر الجولات (Rank History)
         var prevRank: Int? = null
         val rankHistory = bundle.rankHistory.map { item ->
             val delta = if (prevRank != null && prevRank!! > 0 && item.overallRank > 0) {
                 prevRank!! - item.overallRank
-            } else {
-                0
-            }
-            if (item.overallRank > 0) {
-                prevRank = item.overallRank
-            }
+            } else 0
+            if (item.overallRank > 0) prevRank = item.overallRank
 
             val chipBadge = when (bundle.usedChips[item.event]) {
                 "wildcard" -> "WC"
@@ -125,12 +110,11 @@ object AnalyzeMapper {
             .minOrNull()
             ?: bundle.overallRank
 
-        // 4. المالية (قيمة الفريق والبيع والبنك)
-        val sellValue = ((bundle.squadValueMillion * 10).roundToInt()) / 10.0
+        // في FPL API حقل value يشمل قيمة التشكيلة + البنك معاً
+        val teamValue = ((bundle.squadValueMillion * 10).roundToInt()) / 10.0
         val inBank = ((bundle.bankMillion * 10).roundToInt()) / 10.0
-        val teamValue = (((sellValue + inBank) * 10).roundToInt()) / 10.0
+        val sellValue = (((teamValue - inBank).coerceAtLeast(0.0) * 10).roundToInt()) / 10.0
 
-        // 5. نجم الجولة والكابتن للبوستر
         val mvp = bundle.squadPlayers
             .filter { it.pick.pitchPosition in 1..11 || it.pick.multiplier > 0 }
             .maxByOrNull { it.liveRawPoints }

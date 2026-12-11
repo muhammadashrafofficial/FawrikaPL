@@ -23,3 +23,6 @@ fun List<GameweekDto>.resolveCurrent(): GameweekDto? =
     firstOrNull { it.isCurrent }
         ?: firstOrNull { it.isPrevious }
         ?: firstOrNull()
+
+fun resolveGwPoints(liveGwPoints: Int?, settledGwPoints: Int): Int =
+    liveGwPoints ?: settledGwPoints

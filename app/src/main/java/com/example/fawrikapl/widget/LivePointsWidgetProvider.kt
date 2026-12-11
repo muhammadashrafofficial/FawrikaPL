@@ -4,8 +4,6 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.widget.RemoteViews
 import com.example.fawrikapl.MainActivity
@@ -13,6 +11,9 @@ import com.example.fawrikapl.R
 import com.example.fawrikapl.core.designsystem.AppThemeMode
 import java.util.Locale
 import kotlin.math.abs
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
 
 // ألوان الودجت من ثيم التطبيق (ui/theme/Color.kt): نفس الدرجات، ونفس الوضع اللي المستخدم مختاره جوه التطبيق
 private class WidgetPalette(
@@ -219,5 +220,13 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
     ) {
         // الودجت مابيحسبش أي رقم بنفسه: بيرسم آخر snapshot التطبيق حفظه
         updateAllWidgets(context)
+    }
+}
+
+class WidgetRefreshReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != LivePointsWidgetProvider.ACTION_REFRESH_WIDGET) return
+        // إعادة رسم من الـsnapshot المحفوظ، مفيش حساب ولا طلب شبكة هنا
+        LivePointsWidgetProvider.updateAllWidgets(context)
     }
 }

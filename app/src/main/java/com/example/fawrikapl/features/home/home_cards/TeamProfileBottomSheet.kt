@@ -546,7 +546,6 @@ private fun TeamUpcomingFixturesSection(
     }
 }
 
-// عدّل الأرقام دي لو قواعد التأهل للموسم اتغيرت
 private const val CL_SPOTS = 4
 private const val EL_SPOTS = 1
 private const val CONF_SPOTS = 1
@@ -924,7 +923,6 @@ private fun computePremierLeagueStandings(
     }
 }
 
-// W = دايرة · D = مربع · L = معين: الشكل بيفرّق حتى لو اللون مش واضح
 private val DiamondShape = GenericShape { size, _ ->
     moveTo(size.width / 2f, 0f)
     lineTo(size.width, size.height / 2f)
@@ -1052,7 +1050,6 @@ private fun NextMatchCard(
     }
 }
 
-// صيغة FPL: 2025-08-15T19:00:00Z (بدون java.time لأن minSdk = 24)
 private fun parseKickoffMillis(iso: String?): Long? {
     if (iso.isNullOrBlank()) return null
     return try {

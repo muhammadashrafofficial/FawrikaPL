@@ -6,7 +6,7 @@
 //   kotlinc -cp gson.jar tests/LogicTests.kt core/model/*.kt \
 //       features/home/home_cards/SquadBuilder.kt features/home/analysis/AnalysisWindows.kt \
 //       features/home/analysis/TeamAnalysisCalculator.kt features/home/analysis/TeamAnalysisRepository.kt \
-//       features/home/chips/ChipsPlannerCalculator.kt features/home/transfers/TransferPlannerCalculator.kt \
+//       features/planner/PlannerModels.kt \
 //       core/localization/*.kt main_activity/MainUiState.kt features/alanejila/AlaNejilaLogic.kt -include-runtime -d tests.jar
 //   java -cp tests.jar:gson.jar com.example.fawrikapl.tests.LogicTestsKt
 //
@@ -14,13 +14,14 @@
 
 package com.example.fawrikapl.tests
 
-import com.example.fawrikapl.core.model.ChipUsageRawDto
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.ManagerPicksResponse
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
+import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.calculateSquadPoints
 import com.example.fawrikapl.core.model.resolveCurrent
 import com.example.fawrikapl.core.model.toPickDto
@@ -33,16 +34,19 @@ import com.example.fawrikapl.features.alanejila.transferHitPoints
 import com.example.fawrikapl.features.home.analysis.AnalysisGameweek
 import com.example.fawrikapl.features.home.analysis.AnalysisMatch
 import com.example.fawrikapl.features.home.analysis.AnalysisWindows
-import com.example.fawrikapl.features.home.chips.ChipType
-import com.example.fawrikapl.features.home.chips.buildChipsPlan
-import com.example.fawrikapl.features.home.chips.chipHalf
-import com.example.fawrikapl.features.home.chips.isChipAvailableInHalf
 import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
-import com.example.fawrikapl.features.home.transfers.CandidateSort
-import com.example.fawrikapl.features.home.transfers.PlannedMove
-import com.example.fawrikapl.features.home.transfers.buildOutlooks
-import com.example.fawrikapl.features.home.transfers.replacementCandidates
-import com.example.fawrikapl.features.home.transfers.summarize
+import com.example.fawrikapl.features.planner.GwUserActions
+import com.example.fawrikapl.features.planner.PlannedTransfer
+import com.example.fawrikapl.features.planner.PlannerCandidateSort
+import com.example.fawrikapl.features.planner.buildPlannerTimeline
+import com.example.fawrikapl.features.planner.findReplacementCandidates
+import com.example.fawrikapl.features.planner.isValidStartingXi
+import com.example.fawrikapl.features.planner.projectPlayerGwPoints
+import com.example.fawrikapl.features.planner.resolveNextDifficulties
+import com.example.fawrikapl.features.planner.resolvePlayerGwFixtures
+import com.example.fawrikapl.features.planner.resolveUpcomingGameweeks
+import com.example.fawrikapl.features.planner.validSwapTargetsFor
+import com.google.gson.Gson
 
 private var passed = 0
 private var failed = 0
@@ -90,6 +94,9 @@ private fun pick(id: Int, position: Int, multiplier: Int = 1, captain: Boolean =
 private fun fixture(id: Int, event: Int?, home: Int, away: Int, hDiff: Int = 3, aDiff: Int = 3) =
     FixtureDto(id = id, event = event, teamH = home, teamA = away, teamHDifficulty = hDiff, teamADifficulty = aDiff)
 
+private fun team(id: Int, shortName: String): TeamDto =
+    Gson().fromJson("""{"id":$id,"code":$id,"name":"Team$id","short_name":"$shortName"}""", TeamDto::class.java)
+
 private fun alaNejilaLogic() {
     val positions = listOf(1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 1, 2, 3, 4)
     val squad: Map<Int, PlayerDto> = (1..15).associateWith { id ->
@@ -127,13 +134,13 @@ fun main() {
     squadPoints()
     managerIdValidation()
     analysisWindows()
-    transferOutlooks()
-    transferCandidates()
-    transferSummary()
+    plannerFixturesAndProjection()
+    plannerFormationAndSwaps()
+    plannerCandidates()
+    plannerTimeline()
     autoSubs()
     benchBoost()
     captainFallback()
-    chips()
     dtoJson()
     alaNejilaLogic()
 
@@ -207,83 +214,199 @@ private fun analysisWindows() {
     check("tiedExtremes on empty list", AnalysisWindows.tiedExtremes(emptyList<Int>()) { it }.first.isEmpty())
 }
 
-private fun transferOutlooks() {
+private fun plannerFixturesAndProjection() {
     val fixtures = listOf(
         fixture(1, 5, home = 1, away = 2, hDiff = 2, aDiff = 4),
-        fixture(2, 6, home = 3, away = 1, hDiff = 3, aDiff = 5),
-        fixture(3, 9, home = 1, away = 4) // outside the lookahead window
+        fixture(2, 6, home = 3, away = 1, hDiff = 3, aDiff = 4),
+        fixture(3, 6, home = 1, away = 4, hDiff = 2, aDiff = 4), // Double GW6 for team 1
+        fixture(4, 7, home = 2, away = 3, hDiff = 3, aDiff = 3),
+        fixture(5, 8, home = 1, away = 5, hDiff = 3, aDiff = 3)
     )
-    val p = player(10, team = 1, form = "4.0", ppg = "4.0")
-    val outlook = buildOutlooks(listOf(p), fixtures, startGw = 5)[10]
-    check("buildOutlooks counts only window fixtures", outlook != null && outlook.upcomingDifficulties == listOf(2, 5),
-        { "got ${outlook?.upcomingDifficulties}" })
-    check("buildOutlooks averages per gameweek", outlook != null && kotlin.math.abs(outlook.xPtsPerGw - 2.0) < 1e-9,
-        { "got ${outlook?.xPtsPerGw}" })
-    check("buildOutlooks blank team has zero xPts",
-        buildOutlooks(listOf(player(11, team = 20)), fixtures, 5)[11]?.xPtsPerGw == 0.0)
+    val teamsMap = mapOf(
+        1 to team(1, "ARS"),
+        2 to team(2, "CHE"),
+        3 to team(3, "LIV"),
+        4 to team(4, "WOL")
+    )
+
+    check("resolveUpcomingGameweeks picks distinct upcoming GWs in order",
+        resolveUpcomingGameweeks(fixtures, currentEventHint = 4, count = 3) == listOf(5, 6, 7))
+    check("resolveUpcomingGameweeks falls back when fixtures are empty",
+        resolveUpcomingGameweeks(emptyList(), currentEventHint = 10, count = 3) == listOf(11, 12, 13))
+
+    val gw5Fix = resolvePlayerGwFixtures(teamId = 1, gw = 5, fixtures = fixtures, teamsMap = teamsMap)
+    check("resolvePlayerGwFixtures maps opponent, home flag & difficulty",
+        gw5Fix.size == 1 && gw5Fix[0].opponentShortName == "CHE" && gw5Fix[0].isHome && gw5Fix[0].difficulty == 2)
+
+    val gw6Fix = resolvePlayerGwFixtures(teamId = 1, gw = 6, fixtures = fixtures, teamsMap = teamsMap)
+    check("resolvePlayerGwFixtures detects Double GW", gw6Fix.size == 2)
+
+    check("resolveNextDifficulties returns upcoming difficulty run",
+        resolveNextDifficulties(teamId = 1, fromGw = 5, fixtures = fixtures, limit = 3) == listOf(2, 4, 2))
+
+    val pAvailable = player(10, team = 1, form = "5.0", ppg = "5.0", status = "a")
+    val pInjured = player(11, team = 1, form = "5.0", ppg = "5.0", status = "i")
+    val pDoubtful = player(12, team = 1, form = "5.0", ppg = "5.0", status = "d")
+
+    val ptsEasyHome = projectPlayerGwPoints(pAvailable, gw5Fix)
+    val ptsHardAway = projectPlayerGwPoints(pAvailable, listOf(gw6Fix[0]))
+    val ptsDoubleGw = projectPlayerGwPoints(pAvailable, gw6Fix)
+
+    check("projectPlayerGwPoints scores easy home fixture higher than hard away",
+        ptsEasyHome > ptsHardAway, { "home=$ptsEasyHome away=$ptsHardAway" })
+    check("projectPlayerGwPoints sums double gameweek fixtures",
+        ptsDoubleGw > ptsEasyHome, { "dgw=$ptsDoubleGw single=$ptsEasyHome" })
+    check("projectPlayerGwPoints returns 0 for blank GW",
+        projectPlayerGwPoints(pAvailable, emptyList()) == 0.0)
+    check("projectPlayerGwPoints returns 0 for injured player",
+        projectPlayerGwPoints(pInjured, gw5Fix) == 0.0)
+    check("projectPlayerGwPoints discounts doubtful player",
+        projectPlayerGwPoints(pDoubtful, gw5Fix) < ptsEasyHome)
 }
 
-private fun transferCandidates() {
-    val out = player(1, team = 2, position = 3, cost = 50)
+private fun plannerFormationAndSwaps() {
+    // 1 GK (1), 4 DEF (2..5), 4 MID (6..9), 2 FWD (10..11) + Bench: 12(GK), 13(DEF), 14(MID), 15(FWD)
+    val positions = listOf(1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 1, 2, 3, 4)
+    val playersById = (1..15).associateWith { id ->
+        player(id, team = id, position = positions[id - 1])
+    }
+    val squadIds = (1..15).toList()
+
+    check("isValidStartingXi accepts legal 4-4-2", isValidStartingXi(squadIds.take(11), playersById))
+    check("isValidStartingXi rejects lineup without goalkeeper",
+        !isValidStartingXi(listOf(13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11), playersById))
+    check("isValidStartingXi rejects fewer than 3 defenders",
+        !isValidStartingXi(listOf(1, 2, 3, 14, 15, 6, 7, 8, 9, 10, 11), playersById))
+
+    check("validSwapTargetsFor allows GK swap only with bench GK",
+        validSwapTargetsFor(1, squadIds, playersById) == setOf(12))
+    check("validSwapTargetsFor allows outfield starter swap with outfield bench",
+        validSwapTargetsFor(10, squadIds, playersById) == setOf(13, 14, 15))
+
+    // تشكيلة 4-5-1 بمهاجم وحيد (10): لا يُسمح بتبديله إلا مع المهاجم الاحتياطي (15)
+    val singleFwdPlayers = playersById.toMutableMap().apply {
+        this[11] = player(11, team = 11, position = 3)
+    }
+    check("validSwapTargetsFor prevents leaving 0 forwards",
+        validSwapTargetsFor(10, squadIds, singleFwdPlayers) == setOf(15))
+}
+
+private fun plannerCandidates() {
+    val out = player(6, team = 2, position = 3, cost = 70)
     val all = listOf(
         out,
-        player(2, team = 3, position = 3, cost = 55),   // within budget (bank 10)
-        player(3, team = 4, position = 3, cost = 65),   // over budget
-        player(4, team = 5, position = 4, cost = 45),   // wrong position
-        player(5, team = 6, position = 3, cost = 40, status = "i"), // injured
-        player(6, team = 7, position = 3, cost = 40),
-        player(7, team = 7, position = 3, cost = 40),
-        player(8, team = 7, position = 3, cost = 40)
+        player(20, team = 3, position = 3, cost = 75, form = "6.5"), // صالح وفي حدود الميزانية (bank 5 + 70 = 75)
+        player(21, team = 4, position = 3, cost = 85, form = "8.0"), // أغلى من الميزانية
+        player(22, team = 5, position = 4, cost = 60, form = "7.0"), // مركز مختلف (مهاجم)
+        player(23, team = 7, position = 3, cost = 50),
+        player(24, team = 7, position = 3, cost = 50),
+        player(25, team = 7, position = 3, cost = 50),
+        player(26, team = 7, position = 3, cost = 50) // رابع لاعب من نفس النادي (team 7)
     )
-    val squad = setOf(1, 6, 7, 8) // 7,8 in squad; team 7 already has 2 in squad after out
-    val result = replacementCandidates(out, all, squad, bankTenths = 10, outlooks = emptyMap(), sort = CandidateSort.PRICE)
-    val ids = result.map { it.id }
-    check("replacementCandidates excludes over-budget", 3 !in ids, { "got $ids" })
-    check("replacementCandidates excludes other positions", 4 !in ids)
-    check("replacementCandidates excludes unavailable", 5 !in ids)
-    check("replacementCandidates excludes squad members", 6 !in ids && 7 !in ids)
-    check("replacementCandidates keeps valid option", 2 in ids, { "got $ids" })
+    val squadIds = listOf(1, 2, 3, 4, 5, 6, 23, 24, 25, 10, 11, 12, 13, 14, 15)
+    val playersById = all.associateBy { it.id }
 
-    val capped = replacementCandidates(
-        player(20, team = 2, position = 3, cost = 50), all, setOf(6, 7, 8),
-        bankTenths = 100, outlooks = emptyMap(), sort = CandidateSort.PRICE
+    val candidates = findReplacementCandidates(
+        outPlayer = out,
+        allPlayers = all,
+        currentSquadIds = squadIds,
+        playersById = playersById,
+        maxBudgetTenths = 75,
+        targetGw = 10,
+        fixtures = emptyList(),
+        teamsMap = emptyMap(),
+        query = "",
+        sort = PlannerCandidateSort.FORM
     ).map { it.id }
-    check("replacementCandidates respects 3-per-club", capped.none { it in setOf(6, 7, 8) }, { "got $capped" })
+
+    check("findReplacementCandidates includes valid within-budget option", 20 in candidates, { "got $candidates" })
+    check("findReplacementCandidates excludes over-budget option", 21 !in candidates)
+    check("findReplacementCandidates excludes wrong position", 22 !in candidates)
+    check("findReplacementCandidates excludes players already in squad", 23 !in candidates)
+    check("findReplacementCandidates enforces max 3 players per club", 26 !in candidates)
 }
 
-private fun transferSummary() {
-    val players = mapOf(
-        1 to player(1, cost = 50), 2 to player(2, cost = 60),
-        3 to player(3, cost = 40), 4 to player(4, cost = 55)
+private fun plannerTimeline() {
+    val positions = listOf(1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 1, 2, 3, 4)
+    val basePlayers = (1..15).map { id ->
+        player(id, team = id, position = positions[id - 1], cost = 50, form = "4.0", ppg = "4.0")
+    }
+    val extraPlayers = listOf(
+        player(20, team = 3, position = 3, cost = 60, form = "7.0", ppg = "7.0"),
+        player(21, team = 4, position = 3, cost = 50, form = "5.0", ppg = "5.0"),
+        player(22, team = 5, position = 3, cost = 120, form = "8.0", ppg = "8.0"),
+        player(23, team = 3, position = 2, cost = 45),
+        player(24, team = 3, position = 4, cost = 45),
+        player(25, team = 3, position = 2, cost = 45)
     )
-    val moves = listOf(PlannedMove(1, 2), PlannedMove(3, 4), PlannedMove(1, null))
-    val s = summarize(moves, players, setOf(1, 3, 9), bankBeforeTenths = 20, freeTransfers = 1, outlooks = emptyMap())
-    check("summarize counts completed moves only", s.completedMoves == 2, { "got ${s.completedMoves}" })
-    check("summarize charges hits above free transfers", s.hitPoints == 4, { "got ${s.hitPoints}" })
-    check("summarize bank math", s.bankAfterTenths == 20 + (50 - 60) + (40 - 55), { "got ${s.bankAfterTenths}" })
-    check("summarize flags over budget", s.overBudget)
+    val playersById = (basePlayers + extraPlayers).associateBy { it.id }
+    val picks = (1..15).map { id -> pick(id, id, captain = id == 10, vice = id == 9) }
+    val fixtures = listOf(
+        fixture(1, 10, home = 3, away = 1, hDiff = 2, aDiff = 3),
+        fixture(2, 11, home = 1, away = 3, hDiff = 3, aDiff = 2),
+        fixture(3, 12, home = 3, away = 2, hDiff = 2, aDiff = 3)
+    )
 
-    val unmatched = summarize(
-        listOf(PlannedMove(1, 2), PlannedMove(7, 8)),
-        mapOf(1 to player(1, cost = 50), 2 to player(2, cost = 60)),
-        setOf(1, 7), bankBeforeTenths = 20, freeTransfers = 1, outlooks = emptyMap()
+    val actions = mapOf(
+        10 to GwUserActions(
+            transfers = listOf(
+                PlannedTransfer(outId = 6, inId = 20), // تكلفة إضافية 10 (60 - 50)
+                PlannedTransfer(outId = 7, inId = 21)  // صفقة ثانية في نفس الجولة -> -4 hit
+            ),
+            swaps = listOf(11 to 14), // تبديل 11 للدكة وإشراك 14
+            captainId = 20
+        )
     )
-    check("summarize ignores moves with unknown players", unmatched.completedMoves == 1 && unmatched.hitPoints == 0 &&
-            unmatched.bankAfterTenths == 10,
-        { "got moves=${unmatched.completedMoves} hit=${unmatched.hitPoints} bank=${unmatched.bankAfterTenths}" })
 
-    val breach = summarize(
-        listOf(PlannedMove(1, 2)),
-        mapOf(
-            1 to player(1, team = 9),
-            2 to player(2, team = 7),
-            6 to player(6, team = 7),
-            7 to player(7, team = 7),
-            8 to player(8, team = 7)
-        ),
-        setOf(1, 6, 7, 8), 100, 1, emptyMap()
+    val timeline = buildPlannerTimeline(
+        upcomingGws = listOf(10, 11, 12),
+        initialPicks = picks,
+        playersById = playersById,
+        fixtures = fixtures,
+        teamsMap = emptyMap(),
+        initialBankTenths = 20,
+        initialFreeTransfers = 1,
+        actionsByGw = actions
     )
-    check("summarize flags club limit breach", breach.clubLimitBreached)
+
+    check("buildPlannerTimeline builds all requested GWs", timeline.size == 3)
+
+    val gw10 = timeline[0]
+    val gw11 = timeline[1]
+    val gw12 = timeline[2]
+
+    check("GW10 updates bank after transfers", gw10.bankAfterTenths == 10, { "got ${gw10.bankAfterTenths}" })
+    check("GW10 charges -4 hit for extra transfer", gw10.hitPoints == 4, { "got ${gw10.hitPoints}" })
+    check("GW10 applies bench swap into starting XI", 14 in gw10.squadIds.take(11) && 11 in gw10.squadIds.drop(11))
+    check("GW10 updates captaincy", gw10.captainId == 20)
+
+    check("GW11 cascades transferred players and bank",
+        20 in gw11.squadIds && 21 in gw11.squadIds && gw11.bankAfterTenths == 10)
+    check("GW11 resets free transfers to 1 after consuming all in GW10", gw11.freeTransfersAvailable == 1)
+    check("GW12 rolls over unused free transfer to 2", gw12.freeTransfersAvailable == 2)
+
+    // اختبار تجاوز الميزانية وقاعدة 3 لاعبين من نفس النادي
+    val invalidTimeline = buildPlannerTimeline(
+        upcomingGws = listOf(10),
+        initialPicks = picks,
+        playersById = playersById,
+        fixtures = fixtures,
+        teamsMap = emptyMap(),
+        initialBankTenths = 10,
+        initialFreeTransfers = 4,
+        actionsByGw = mapOf(
+            10 to GwUserActions(
+                transfers = listOf(
+                    PlannedTransfer(6, 22), // 120 - 50 = 70 > bank 10 -> overBudget
+                    PlannedTransfer(2, 23), // team 3 (#2)
+                    PlannedTransfer(4, 24), // team 3 (#3)
+                    PlannedTransfer(5, 25)  // team 3 (#4) -> clubLimitBreached
+                )
+            )
+        )
+    )
+    check("buildPlannerTimeline flags overBudget", invalidTimeline[0].overBudget)
+    check("buildPlannerTimeline flags clubLimitBreached", invalidTimeline[0].clubLimitBreached)
 }
 
 private fun autoSubs() {
@@ -387,7 +510,7 @@ private fun captainFallback() {
 }
 
 private fun dtoJson() {
-    val gson = com.google.gson.Gson()
+    val gson = Gson()
 
     // عيّنة من /api/bootstrap-static/ بنفس أسماء الحقول الحقيقية
     val bootstrapJson = """
@@ -428,46 +551,13 @@ private fun dtoJson() {
          "entry_history":{"points":64,"total_points":812,"overall_rank":150000,"event_transfers_cost":4,"bank":17,"value":1004}}
     """.trimIndent()
 
-    val picksRes = gson.fromJson(picksJson, com.example.fawrikapl.core.model.ManagerPicksResponse::class.java)
+    val picksRes = gson.fromJson(picksJson, ManagerPicksResponse::class.java)
     check("picks maps element/position", picksRes.picks?.first()?.element == 308 && picksRes.picks?.first()?.position == 1)
     check("picks maps captain flag", picksRes.picks?.first()?.isCaptain == true)
     check("picks maps multiplier", picksRes.picks?.first()?.multiplier == 2)
     check("picks maps entry history", picksRes.entryHistory?.totalPoints == 812 && picksRes.entryHistory?.transfersCost == 4)
-    val bankRes = gson.fromJson(picksJson, com.example.fawrikapl.core.model.ManagerPicksBankResponse::class.java)
-    check("bank DTO reads entry_history.bank", bankRes.entryHistory?.bank == 17,
-        { "got ${bankRes.entryHistory?.bank}" })
-
+    check("bank DTO reads entry_history.bank", picksRes.entryHistory?.bank == 17,
+        detail = { "got ${picksRes.entryHistory?.bank}" })
     val dto = picksRes.picks!!.first().toPickDto()
     check("toPickDto keeps element/position", dto.playerId == 308 && dto.pitchPosition == 1)
-}
-
-private fun chips() {
-    check("chipHalf splits at GW19", chipHalf(19) == 1 && chipHalf(20) == 2)
-    val history = listOf(ChipUsageRawDto("wildcard", 5))
-    check("used chip is unavailable in its half", !isChipAvailableInHalf(ChipType.WILDCARD, 1, history))
-    check("used chip stays available in the other half", isChipAvailableInHalf(ChipType.WILDCARD, 2, history))
-    check("unused chip is available", isChipAvailableInHalf(ChipType.BENCH_BOOST, 1, history))
-
-    val plan = buildChipsPlan(
-        fixtures = emptyList(),
-        picks = listOf(pick(1, 1, multiplier = 2, captain = true)),
-        players = listOf(player(1)),
-        startGw = 10,
-        history = emptyList()
-    )
-    check("plan covers the horizon", plan.horizon.map { it.gw } == (10..17).toList(),
-        { "got ${plan.horizon.map { it.gw }}" })
-    check("all chips available with no history", plan.availableNow.size == ChipType.entries.size)
-    check("no recommendation without fixtures", plan.best.values.all { it == null })
-
-    val threeFromOneTeam = buildChipsPlan(
-        fixtures = listOf(fixture(1, 10, home = 1, away = 2, hDiff = 4, aDiff = 2)),
-        picks = listOf(pick(1, 1), pick(2, 2), pick(3, 3)),
-        players = listOf(player(1, team = 1), player(2, team = 1), player(3, team = 1)),
-        startGw = 10,
-        history = emptyList()
-    )
-    check("hard fixtures counted once per team in the squad",
-        threeFromOneTeam.horizon.first { it.gw == 10 }.hardFixtures == 1,
-        { "got ${threeFromOneTeam.horizon.first { it.gw == 10 }.hardFixtures}" })
 }

@@ -40,11 +40,8 @@ import com.example.fawrikapl.core.data.fetchLeagueStandingsByPhase
 import com.example.fawrikapl.core.model.LeagueCategory
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
-import com.example.fawrikapl.core.model.LeagueStandingsResponse
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
-import com.example.fawrikapl.core.model.StandingResultRawDto
-import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
@@ -52,19 +49,11 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import retrofit2.HttpException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Calendar
 import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
 
 data class FplMonthPhase(val phaseId: Int, val nameAr: String)
 

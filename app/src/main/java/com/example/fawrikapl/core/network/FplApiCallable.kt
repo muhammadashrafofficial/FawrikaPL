@@ -11,7 +11,6 @@ import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.LeagueStandingsResponse
 import com.example.fawrikapl.core.model.ManagerEntryResponse
 import com.example.fawrikapl.core.model.ManagerHistoryResponse
-import com.example.fawrikapl.core.model.ManagerPicksBankResponse
 import com.example.fawrikapl.core.model.ManagerPicksResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -41,12 +40,6 @@ interface FplApiCallable {
 
     @GET("api/entry/{managerId}/history/")
     suspend fun getManagerHistory(@Path("managerId") managerId: Int): ManagerHistoryResponse
-
-    @GET("api/entry/{managerId}/event/{eventId}/picks/")
-    suspend fun getManagerPicksBank(
-        @Path("managerId") managerId: Int,
-        @Path("eventId") eventId: Int
-    ): ManagerPicksBankResponse
 
     @GET("api/leagues-classic/{leagueId}/standings/")
     suspend fun getLeagueStandings(

@@ -1,0 +1,2951 @@
+﻿========================================================================
+// FILE: AnalysisWindows.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalysisWindows.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+/** Match-level input. Missing numeric data stays null, never silently becomes zero. */
+data class AnalysisMatch(
+    val fixtureId: Int,
+    val gameweek: Int,
+    val kickoffIso: String?,
+    val minutes: Int?,
+    val points: Int?,
+    val goals: Int?,
+    val assists: Int?,
+    val expectedGoals: Double?,
+    val expectedAssists: Double?,
+    val expectedGoalsConceded: Double?
+)
+
+data class AnalysisFixture(
+    val id: Int,
+    val gameweek: Int?,
+    val kickoffIso: String?,
+    val homeTeam: Int,
+    val awayTeam: Int,
+    val homeDifficulty: Int?,
+    val awayDifficulty: Int?,
+    val finished: Boolean
+)
+
+data class AnalysisGameweek(val id: Int, val finished: Boolean, val deadlineMillis: Long?)
+
+data class FixtureWindow(
+    val gameweek: Int,
+    val fixtures: List<AnalysisFixture>
+)
+
+data class HistoricalWindow(
+    val gameweeks: List<Int>,
+    val points: Int?,
+    val minutes: Int?,
+    val complete: Boolean
+)
+
+/** Small pure calculations, independent of Android, HTTP, saved team state and UI. */
+object AnalysisWindows {
+    fun completedGameweeks(events: List<AnalysisGameweek>, count: Int = 3): List<Int> =
+        events.filter { it.finished }.map { it.id }.distinct().sortedDescending().take(count)
+
+    fun upcomingGameweeks(
+        events: List<AnalysisGameweek>,
+        nowMillis: Long,
+        count: Int = 3
+    ): List<Int> =
+        events.filter { !it.finished && (it.deadlineMillis ?: Long.MIN_VALUE) > nowMillis }
+            .map { it.id }.distinct().sorted().take(count)
+
+    /** Includes an empty row for a blank GW, and all fixtures for a double GW. */
+    fun fixtureWindows(
+        teamId: Int,
+        gameweeks: List<Int>,
+        fixtures: List<AnalysisFixture>
+    ): List<FixtureWindow> = gameweeks.map { gw ->
+        FixtureWindow(gw, fixtures.filter {
+            it.gameweek == gw && (it.homeTeam == teamId || it.awayTeam == teamId)
+        }.distinctBy { it.id }.sortedWith(compareBy<AnalysisFixture> { it.kickoffIso == null }
+            .thenBy { it.kickoffIso }.thenBy { it.id }))
+    }
+
+    /** Call only with a successful history fetch. A failed history is unknown, not a blank GW. */
+    fun summarize(
+        gameweeks: List<Int>,
+        history: List<AnalysisMatch>?,
+        historyComplete: Boolean
+    ): HistoricalWindow {
+        if (history == null || !historyComplete || gameweeks.isEmpty()) {
+            return HistoricalWindow(gameweeks, null, null, false)
+        }
+        val matches = history.filter { it.gameweek in gameweeks }.distinctBy { it.fixtureId }
+        if (matches.isEmpty()) {
+            return HistoricalWindow(gameweeks, null, null, false)
+        }
+        val hasPoints = matches.all { it.points != null }
+        val hasMinutes = matches.all { it.minutes != null }
+        return HistoricalWindow(
+            gameweeks,
+            if (hasPoints) matches.sumOf { it.points!! } else null,
+            if (hasMinutes) matches.sumOf { it.minutes!! } else null,
+            hasPoints && hasMinutes
+        )
+    }
+
+    fun <T> tiedExtremes(
+        items: List<T>,
+        score: (T) -> Int?
+    ): Pair<List<T>, List<T>> {
+        val known = items.mapNotNull { item -> score(item)?.let { item to it } }
+        if (known.isEmpty()) return emptyList<T>() to emptyList()
+        val highest = known.maxOf { it.second }
+        val lowest = known.minOf { it.second }
+        return known.filter { it.second == highest }.map { it.first } to
+                known.filter { it.second == lowest }.map { it.first }
+    }
+}
+
+
+========================================================================
+// FILE: AnalyzeMapper.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalyzeMapper.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+
+import kotlin.math.roundToInt
+
+object AnalyzeMapper {
+
+    fun toUiState(managerId: Int, bundle: RawAnalysisBundle): AnalyzeUiState {
+        // 1. بناء التنبيهات (الإصابات، الإيقافات، وجولات البلانك القادمة)
+        val alertItems = mutableListOf<Pair<Int, SquadAlert>>() // Pair(penaltyWeight, alert)
+
+        bundle.squadPlayers.forEach { sp ->
+            val player = sp.player
+            val isStarting = sp.pick.pitchPosition in 1..11
+
+            // تنبيهات الحالة الطبية / الإيقاف
+            if (player.status != "a") {
+                val isDanger = player.status in setOf("i", "s", "u")
+                val badge = when (player.status) {
+                    "s" -> "SUSP"
+                    "d" -> "DOUBT"
+                    else -> "OUT"
+                }
+                val defaultNote = when (player.status) {
+                    "s" -> "Suspended"
+                    "d" -> "Fitness doubt"
+                    else -> "Unavailable"
+                }
+                val weight = when {
+                    isDanger && isStarting -> 15
+                    isDanger -> 8
+                    isStarting -> 8
+                    else -> 4
+                }
+                alertItems += weight to SquadAlert(
+                    title = "${player.name} (${sp.teamShortName})",
+                    subtitle = player.news.ifBlank { defaultNote },
+                    badge = badge,
+                    severity = if (isDanger) AlertSeverity.DANGER else AlertSeverity.WARNING,
+                    playerId = player.id
+                )
+            }
+
+            // تنبيهات البلانك في الجولات الـ 3 القادمة
+            val firstBlank = sp.nextThreeFixtures.firstOrNull { it.opponents.isEmpty() }
+            if (firstBlank != null) {
+                val weight = if (isStarting) 6 else 3
+                alertItems += weight to SquadAlert(
+                    title = "${player.name} (${sp.teamShortName})",
+                    subtitle = "Blank fixture in GW${firstBlank.gameweek}",
+                    badge = "BGW${firstBlank.gameweek}",
+                    severity = AlertSeverity.WARNING,
+                    playerId = player.id
+                )
+            }
+        }
+
+        val sortedAlerts = alertItems
+            .sortedWith(
+                compareByDescending<Pair<Int, SquadAlert>> { it.second.severity }
+                    .thenByDescending { it.first }
+            )
+            .map { it.second }
+
+        val totalPenalty = alertItems.sumOf { it.first }
+        val healthScore = (100 - totalPenalty).coerceIn(0, 100)
+        val healthLabel = when {
+            healthScore >= 85 -> "Optimal"
+            healthScore >= 70 -> "Good"
+            healthScore >= 50 -> "Needs Attention"
+            else -> "Critical"
+        }
+
+        // 2. تكدس الأندية (Club Exposure)
+        val clubExposure = bundle.squadPlayers
+            .groupBy { it.teamShortName }
+            .map { (club, list) ->
+                ClubExposure(
+                    clubShortName = club,
+                    count = list.size,
+                    maxLimit = 3
+                )
+            }
+            .sortedWith(compareByDescending<ClubExposure> { it.count }.thenBy { it.clubShortName })
+            .take(5)
+
+        // 3. سجل الترتيب العام عبر الجولات (Rank History)
+        var prevRank: Int? = null
+        val rankHistory = bundle.rankHistory.map { item ->
+            val delta = if (prevRank != null && prevRank!! > 0 && item.overallRank > 0) {
+                prevRank!! - item.overallRank
+            } else {
+                0
+            }
+            if (item.overallRank > 0) {
+                prevRank = item.overallRank
+            }
+
+            val chipBadge = when (bundle.usedChips[item.event]) {
+                "wildcard" -> "WC"
+                "3xc" -> "TC"
+                "bboost" -> "BB"
+                "freehit" -> "FH"
+                else -> null
+            }
+
+            val note = when {
+                item.eventTransfersCost > 0 -> "${item.eventTransfers} FT (-${item.eventTransfersCost} pts)"
+                item.eventTransfers > 0 -> "${item.eventTransfers} Transfer${if (item.eventTransfers > 1) "s" else ""}"
+                else -> "0 FT • Bench ${item.pointsOnBench}"
+            }
+
+            GwRankPoint(
+                gw = item.event,
+                overallRank = item.overallRank,
+                gwPoints = item.points,
+                rankDelta = delta,
+                chipUsed = chipBadge,
+                subNote = note
+            )
+        }
+
+        val peakRank = rankHistory
+            .mapNotNull { it.overallRank.takeIf { r -> r > 0 } }
+            .minOrNull()
+            ?: bundle.overallRank
+
+        // 4. المالية (قيمة الفريق والبيع والبنك)
+        val sellValue = ((bundle.squadValueMillion * 10).roundToInt()) / 10.0
+        val inBank = ((bundle.bankMillion * 10).roundToInt()) / 10.0
+        val teamValue = (((sellValue + inBank) * 10).roundToInt()) / 10.0
+
+        // 5. نجم الجولة والكابتن للبوستر
+        val mvp = bundle.squadPlayers
+            .filter { it.pick.pitchPosition in 1..11 || it.pick.multiplier > 0 }
+            .maxByOrNull { it.liveRawPoints }
+            ?: bundle.squadPlayers.maxByOrNull { it.liveRawPoints }
+
+        val mvpNote = mvp?.let {
+            buildString {
+                append("${it.teamShortName} • ${it.player.positionName}")
+                if (it.pick.isCaptain) append(" • Captain")
+            }
+        }.orEmpty()
+
+        val optimalCapPts = maxOf(bundle.captainPoints, bundle.starPlayerPoints * 2)
+
+        return AnalyzeUiState(
+            teamName = bundle.teamName,
+            managerId = managerId,
+            currentGw = bundle.gameweek,
+            gwPoints = bundle.gwPoints,
+            overallRank = bundle.overallRank,
+            rankDelta = bundle.rankDelta,
+            peakRank = peakRank,
+            healthScore = healthScore,
+            healthLabel = healthLabel,
+            teamValue = teamValue,
+            sellValue = sellValue,
+            inBank = inBank,
+            alerts = sortedAlerts,
+            clubExposure = clubExposure,
+            rankHistory = rankHistory,
+            captainPointsTotal = bundle.captainPoints,
+            optimalCaptainPointsTotal = optimalCapPts,
+            mvpName = mvp?.player?.name ?: bundle.starPlayerName,
+            mvpPoints = mvp?.liveRawPoints ?: bundle.starPlayerPoints,
+            mvpNote = mvpNote,
+            captainName = bundle.captainName,
+            captainGwPoints = bundle.captainPoints,
+            benchPoints = bundle.benchPoints
+        )
+    }
+}
+
+========================================================================
+// FILE: AnalyzeModels.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalyzeModels.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+enum class AnalyzeTab(val title: String) {
+    OVERVIEW("Overview"),
+    HEALTH("Health"),
+    RANK_HISTORY("Rank History"),
+    SHARE_CARD("Share Card")
+}
+
+enum class AlertSeverity { WARNING, DANGER }
+
+data class SquadAlert(
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val severity: AlertSeverity,
+    val playerId: Int = 0
+)
+
+data class ClubExposure(
+    val clubShortName: String,
+    val count: Int,
+    val maxLimit: Int = 3
+)
+
+data class GwRankPoint(
+    val gw: Int,
+    val overallRank: Int,
+    val gwPoints: Int,
+    val rankDelta: Int, // موجب = سهم أخضر (صعود)، سالب = سهم أحمر (هبوط)
+    val chipUsed: String? = null, // "WC", "TC", "BB", "FH"
+    val subNote: String = ""
+)
+
+data class AnalyzeUiState(
+    val teamName: String = "Fawrika FC",
+    val managerId: Int = 0,
+    val currentGw: Int = 14,
+    val gwPoints: Int = 74,
+    val overallRank: Int = 303_132,
+    val rankDelta: Int = 120_205,
+    val peakRank: Int = 142_000,
+    // Squad Health & Financials
+    val healthScore: Int = 88,
+    val healthLabel: String = "Optimal",
+    val teamValue: Double = 103.4,
+    val sellValue: Double = 101.8,
+    val inBank: Double = 1.6,
+    val alerts: List<SquadAlert> = emptyList(),
+    val clubExposure: List<ClubExposure> = emptyList(),
+    // Season Rank & Captaincy
+    val rankHistory: List<GwRankPoint> = emptyList(),
+    val captainPointsTotal: Int = 142,
+    val optimalCaptainPointsTotal: Int = 178,
+    // Share Card Summary
+    val mvpName: String = "Wirtz",
+    val mvpPoints: Int = 16,
+    val mvpNote: String = "Goal + Assist",
+    val captainName: String = "Salah",
+    val captainGwPoints: Int = 14,
+    val benchPoints: Int = 11
+) {
+    val captainEfficiency: Float
+        get() = if (optimalCaptainPointsTotal > 0) {
+            (captainPointsTotal.toFloat() / optimalCaptainPointsTotal.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+}
+
+========================================================================
+// FILE: AnalyzeRepository.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalyzeRepository.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+
+import com.example.fawrikapl.core.model.FixtureDto
+import com.example.fawrikapl.core.model.GameweekDto
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.model.PlayerDto
+import com.example.fawrikapl.core.model.SeasonHistoryEventRawDto
+import com.example.fawrikapl.core.model.TeamDto
+import com.example.fawrikapl.core.model.toPickDto
+import com.example.fawrikapl.core.network.RetrofitClient
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+data class RawAnalysisBundle(
+    val teamName: String,
+    val managerName: String,
+    val gameweek: Int,
+    val gwPoints: Int,
+    val averageGwPoints: Int,
+    val highestGwPoints: Int,
+    val totalPoints: Int,
+    val overallRank: Int,
+    val previousRank: Int,
+    val rankDelta: Int, // موجب = سهم أخضر (تقدم)، سالب = سهم أحمر (تراجع)
+    val squadValueMillion: Double,
+    val bankMillion: Double,
+    val benchPoints: Int,
+    val transfersCount: Int,
+    val transfersHit: Int,
+    val activeChip: String?,
+    val captainName: String,
+    val captainPoints: Int,
+    val starPlayerName: String,
+    val starPlayerPoints: Int,
+    val picks: List<PickDto>,
+    val squadPlayers: List<SquadPlayerAnalysis>,
+    val rankHistory: List<SeasonHistoryEventRawDto>,
+    val usedChips: Map<Int, String>,
+    val teamsById: Map<Int, TeamDto>,
+    val upcomingGameweeks: List<GameweekDto>
+)
+
+data class SquadPlayerAnalysis(
+    val pick: PickDto,
+    val player: PlayerDto,
+    val teamShortName: String,
+    val liveRawPoints: Int,
+    val appliedPoints: Int,
+    val isAvailable: Boolean,
+    val nextThreeFixtures: List<PlayerGwFixture>
+)
+
+data class PlayerGwFixture(
+    val gameweek: Int,
+    val opponents: List<String>, // فارغة = Blank GW، عنصران أو أكثر = Double GW
+    val maxDifficulty: Int
+)
+
+object AnalyzeRepository {
+
+    suspend fun loadFullAnalysis(managerId: Int, requestedGameweek: Int): RawAnalysisBundle =
+        coroutineScope {
+            val api = RetrofitClient.api
+
+            val bootstrapDeferred = async { api.getBootstrap() }
+            val fixturesDeferred = async { api.getFixtures() }
+            val entryDeferred = async { api.getManagerEntry(managerId) }
+            val historyDeferred = async { api.getManagerHistory(managerId) }
+
+            val bootstrap = bootstrapDeferred.await()
+            val entry = entryDeferred.await()
+            val targetGw = requestedGameweek.takeIf { it > 0 } ?: entry.currentEvent
+
+            val picksDeferred = async { api.getManagerPicks(managerId, targetGw) }
+            val liveDeferred = async { runCatching { api.getEventLive(targetGw) }.getOrNull() }
+
+            val fixtures = fixturesDeferred.await()
+            val history = historyDeferred.await()
+            val picksResponse = picksDeferred.await()
+            val liveResponse = liveDeferred.await()
+
+            val playersById = bootstrap.elements.associateBy { it.id }
+            val teamsById = bootstrap.teams.associateBy { it.id }
+            val gwInfo = bootstrap.events.firstOrNull { it.id == targetGw }
+            val liveById = liveResponse?.elements.orEmpty().associateBy { it.id }
+
+            val futureGws = bootstrap.events
+                .filter { !it.finished && it.id >= targetGw }
+                .sortedBy { it.id }
+                .take(3)
+
+            val fixturesByEvent = fixtures.groupBy { it.event }
+
+            val picks = picksResponse.picks.orEmpty().map { it.toPickDto() }
+            val squadPlayers = picks.mapNotNull { pick ->
+                val player = playersById[pick.playerId] ?: return@mapNotNull null
+                val rawPts = liveById[player.id]?.stats?.totalPoints ?: player.gwPoints
+                val appliedPts = rawPts * pick.multiplier
+
+                val nextThree = futureGws.map { gw ->
+                    val teamFixtures = fixturesByEvent[gw.id].orEmpty()
+                        .filter { it.teamH == player.teamId || it.teamA == player.teamId }
+                    buildPlayerGwFixture(gw.id, player.teamId, teamFixtures, teamsById)
+                }
+
+                SquadPlayerAnalysis(
+                    pick = pick,
+                    player = player,
+                    teamShortName = teamsById[player.teamId]?.shortName ?: "?",
+                    liveRawPoints = rawPts,
+                    appliedPoints = appliedPts,
+                    isAvailable = player.status == "a" && player.news.isBlank(),
+                    nextThreeFixtures = nextThree
+                )
+            }
+
+            val historyList = history.current.orEmpty().sortedBy { it.event }
+            val currentHist = historyList.firstOrNull { it.event == targetGw }
+            val prevHist = historyList.lastOrNull { it.event < targetGw && it.overallRank > 0 }
+
+            val entryHist = picksResponse.entryHistory
+            val gwPoints = entryHist?.points ?: currentHist?.points ?: entry.eventPoints
+            val transfersCost = entryHist?.transfersCost ?: currentHist?.eventTransfersCost ?: 0
+            val overallRank = entryHist?.overallRank?.takeIf { it > 0 }
+                ?: currentHist?.overallRank?.takeIf { it > 0 }
+                ?: entry.overallRank
+            val prevRank = prevHist?.overallRank ?: overallRank
+            val rankDelta = if (prevRank > 0 && overallRank > 0) prevRank - overallRank else 0
+
+            val captain = squadPlayers.firstOrNull { it.pick.isCaptain }
+            val starPlayer = squadPlayers
+                .filter { it.pick.pitchPosition in 1..11 || it.pick.multiplier > 0 }
+                .maxByOrNull { it.liveRawPoints }
+                ?: squadPlayers.maxByOrNull { it.liveRawPoints }
+
+            val benchPoints = entryHist?.pointsOnBench?.takeIf { it > 0 }
+                ?: squadPlayers.filter { it.pick.pitchPosition in 12..15 }.sumOf { it.liveRawPoints }
+
+            val rawValue = entryHist?.value?.takeIf { it > 0 } ?: currentHist?.value ?: 0
+            val rawBank = entryHist?.bank ?: currentHist?.bank ?: 0
+
+            val fullManagerName = listOfNotNull(entry.firstName, entry.lastName)
+                .joinToString(" ")
+                .trim()
+                .ifBlank { "Manager" }
+
+            RawAnalysisBundle(
+                teamName = entry.teamName?.ifBlank { "My FPL Team" } ?: "My FPL Team",
+                managerName = fullManagerName,
+                gameweek = targetGw,
+                gwPoints = gwPoints,
+                averageGwPoints = gwInfo?.averageScore ?: 0,
+                highestGwPoints = gwInfo?.highestScore ?: 0,
+                totalPoints = entryHist?.totalPoints?.takeIf { it > 0 } ?: entry.overallPoints,
+                overallRank = overallRank,
+                previousRank = prevRank,
+                rankDelta = rankDelta,
+                squadValueMillion = rawValue / 10.0,
+                bankMillion = rawBank / 10.0,
+                benchPoints = benchPoints,
+                transfersCount = entryHist?.eventTransfers ?: currentHist?.eventTransfers ?: 0,
+                transfersHit = transfersCost,
+                activeChip = picksResponse.activeChip,
+                captainName = captain?.player?.name ?: "-",
+                captainPoints = captain?.appliedPoints ?: 0,
+                starPlayerName = starPlayer?.player?.name ?: "-",
+                starPlayerPoints = starPlayer?.liveRawPoints ?: 0,
+                picks = picks,
+                squadPlayers = squadPlayers,
+                rankHistory = historyList,
+                usedChips = history.chips.orEmpty().associate { it.event to it.name },
+                teamsById = teamsById,
+                upcomingGameweeks = futureGws
+            )
+        }
+
+    private fun buildPlayerGwFixture(
+        gw: Int,
+        teamId: Int,
+        teamFixtures: List<FixtureDto>,
+        teamsById: Map<Int, TeamDto>
+    ): PlayerGwFixture {
+        val opponents = teamFixtures.map { f ->
+            val isHome = f.teamH == teamId
+            val oppId = if (isHome) f.teamA else f.teamH
+            val short = teamsById[oppId]?.shortName ?: "?"
+            if (isHome) "$short (H)" else "$short (A)"
+        }
+        val maxDiff = teamFixtures.maxOfOrNull { f ->
+            if (f.teamH == teamId) f.teamHDifficulty else f.teamADifficulty
+        } ?: 3
+        return PlayerGwFixture(gameweek = gw, opponents = opponents, maxDifficulty = maxDiff)
+    }
+}
+
+========================================================================
+// FILE: AnalyzeRoute.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalyzeRoute.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+
+@Composable
+fun AnalyzeRoute(
+    managerId: Int,
+    gameweek: Int,
+    onBack: () -> Unit,
+    onPlayerClick: (Int) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var uiState by remember(managerId, gameweek) { mutableStateOf<AnalyzeUiState?>(null) }
+    var isLoading by remember(managerId, gameweek) { mutableStateOf(true) }
+    var error by remember(managerId, gameweek) { mutableStateOf<String?>(null) }
+    var retryKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(managerId, gameweek, retryKey) {
+        isLoading = true
+        error = null
+        try {
+            val bundle = AnalyzeRepository.loadFullAnalysis(
+                managerId = managerId,
+                requestedGameweek = gameweek
+            )
+            uiState = AnalyzeMapper.toUiState(managerId = managerId, bundle = bundle)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.localizedMessage ?: "Failed to load team analysis"
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val currentState = uiState
+    if (currentState != null) {
+        AnalyzeScreen(
+            state = currentState,
+            onBack = onBack,
+            onPlayerClick = onPlayerClick,
+            modifier = modifier
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color(0xFF0A1417))
+                .statusBarsPadding()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF111F24))
+                        .border(1.dp, Color(0xFF213840), RoundedCornerShape(12.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isLoading) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = Color(0xFF00F07A))
+                        Text(
+                            text = "Analyzing squad & season history...",
+                            color = Color(0xFF8BA3AB),
+                            fontSize = 13.sp
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = error ?: "Unable to load analysis",
+                            color = Color(0xFFFF3B8D),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = { retryKey++ },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF00F07A),
+                                contentColor = Color(0xFF052113)
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Retry", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+========================================================================
+// FILE: AnalyzeScreen.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\AnalyzeScreen.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
+
+private val BgDark = Color(0xFF0A1417)
+private val CardBg = Color(0xFF111F24)
+private val CardInnerBg = Color(0xFF16282E)
+private val BorderSubtle = Color(0xFF213840)
+private val NeonGreen = Color(0xFF00F07A)
+private val NeonCyan = Color(0xFF00D2FF)
+private val WarningAmber = Color(0xFFFFB020)
+private val DangerMagenta = Color(0xFFFF3B8D)
+private val TextMuted = Color(0xFF8BA3AB)
+
+@Composable
+fun AnalyzeScreen(
+    state: AnalyzeUiState,
+    onBack: () -> Unit,
+    onPlayerClick: (Int) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val tabs = remember { AnalyzeTab.entries }
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { tabs.size }
+    )
+    val posterGraphicsLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    fun exportPoster(action: (Bitmap) -> Unit) {
+        scope.launch {
+            try {
+                val shareTabIndex = AnalyzeTab.SHARE_CARD.ordinal
+                if (pagerState.currentPage != shareTabIndex) {
+                    pagerState.animateScrollToPage(shareTabIndex)
+                }
+                // انتظار إطارين لضمان اكتمال قياس ورسم البوستر داخل GraphicsLayer
+                withFrameNanos { }
+                withFrameNanos { }
+
+                if (posterGraphicsLayer.size.width <= 0 || posterGraphicsLayer.size.height <= 0) {
+                    Toast.makeText(context, "جاري تجهيز البوستر، اضغط مرة أخرى", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+
+                val bitmap = posterGraphicsLayer.toImageBitmap().asAndroidBitmap()
+                action(bitmap)
+            } catch (e: Exception) {
+                android.util.Log.e("AnalyzeScreen", "Failed to export poster", e)
+                Toast.makeText(
+                    context,
+                    "تعذرت المشاركة: ${e.localizedMessage ?: "خطأ غير معروف"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .statusBarsPadding()
+    ) {
+        // Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardBg)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Analyze", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("GW${state.currentGw} • ${state.teamName}", color = TextMuted, fontSize = 12.sp)
+            }
+
+            Button(
+                onClick = {
+                    exportPoster { bmp ->
+                        SharePosterHelper.shareBitmap(context, bmp, targetPackage = null)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = Color(0xFF052113)),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Share GW${state.currentGw}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Filter Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(CardBg)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) NeonGreen else Color.Transparent)
+                        .clickable {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tab.title,
+                        color = if (isSelected) Color(0xFF052113) else TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Swipeable Tab Content
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) { page ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (tabs[page]) {
+                    AnalyzeTab.OVERVIEW -> {
+                        item { SquadHealthCard(state = state, compact = true, onPlayerClick = onPlayerClick) }
+                        item { SeasonRankCard(state = state, compact = true) }
+                        item {
+                            ShareSummaryBanner(
+                                state = state,
+                                onOpenShareCard = {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(AnalyzeTab.SHARE_CARD.ordinal)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    AnalyzeTab.HEALTH -> {
+                        item { SquadHealthCard(state = state, compact = false, onPlayerClick = onPlayerClick) }
+                    }
+
+                    AnalyzeTab.RANK_HISTORY -> {
+                        item { SeasonRankCard(state = state, compact = false) }
+                        item {
+                            Text(
+                                "RECENT GAMEWEEKS",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        items(state.rankHistory.reversed()) { gw ->
+                            RecentGwRow(gw)
+                        }
+                    }
+
+                    AnalyzeTab.SHARE_CARD -> {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .drawWithContent {
+                                        posterGraphicsLayer.record {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        drawLayer(posterGraphicsLayer)
+                                    }
+                            ) {
+                                ShareableGwPoster(state = state)
+                            }
+                        }
+                        item {
+                            Button(
+                                onClick = {
+                                    exportPoster { bmp ->
+                                        SharePosterHelper.saveBitmapToGallery(
+                                            context = context,
+                                            bitmap = bmp,
+                                            fileName = "FPL_GW${state.currentGw}"
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CardBg,
+                                    contentColor = NeonGreen
+                                ),
+                                border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Save to Gallery",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquadHealthCard(
+    state: AnalyzeUiState,
+    compact: Boolean,
+    onPlayerClick: (Int) -> Unit = {}
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CardBg,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("SQUAD HEALTH & FINANCIALS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                HealthGaugeRing(score = state.healthScore, label = state.healthLabel, size = 104.dp)
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricPill("TEAM VALUE", "£${"%.1f".format(state.teamValue)}m", Color.White)
+                    MetricPill("SELL VALUE", "£${"%.1f".format(state.sellValue)}m", Color.White)
+                    MetricPill("IN BANK", "£${"%.1f".format(state.inBank)}m", NeonGreen)
+                }
+            }
+
+            if (state.alerts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val displayedAlerts = if (compact) state.alerts.take(2) else state.alerts
+                    displayedAlerts.forEach { alert ->
+                        val accent = if (alert.severity == AlertSeverity.DANGER) DangerMagenta else WarningAmber
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent.copy(alpha = 0.12f))
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable(enabled = alert.playerId > 0) {
+                                    onPlayerClick(alert.playerId)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(alert.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (!compact && alert.subtitle.isNotBlank()) {
+                                    Text(alert.subtitle, color = TextMuted, fontSize = 11.sp)
+                                }
+                            }
+                            Text(alert.badge, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (state.clubExposure.isNotEmpty()) {
+                val clubs = if (compact) state.clubExposure.take(3) else state.clubExposure
+                if (compact) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        clubs.forEach { club ->
+                            ClubExposureTile(club, modifier = Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CLUB EXPOSURE (MAX 3)", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        clubs.forEach { club ->
+                            ClubExposureTile(club, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthGaugeRing(score: Int, label: String, size: androidx.compose.ui.unit.Dp) {
+    val ringColor = when {
+        score >= 80 -> NeonGreen
+        score >= 60 -> WarningAmber
+        else -> DangerMagenta
+    }
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 10.dp.toPx()
+            val inset = strokeWidth / 2
+            val arcSize = Size(this.size.width - strokeWidth, this.size.height - strokeWidth)
+            drawArc(
+                color = Color(0xFF1D333B),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = 360f * (score.coerceIn(0, 100) / 100f),
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$score", color = ringColor, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text("HEALTH", color = ringColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = TextMuted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun MetricPill(label: String, value: String, valueColor: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(CardInnerBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ClubExposureTile(club: ClubExposure, modifier: Modifier = Modifier) {
+    val fill = (club.count.toFloat() / club.maxLimit.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val barColor = if (club.count >= club.maxLimit) NeonGreen else NeonCyan
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(CardInnerBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(club.clubShortName, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("${club.count}/${club.maxLimit}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1F363E))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fill)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(barColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeasonRankCard(state: AnalyzeUiState, compact: Boolean) {
+    val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val isGreenArrow = state.rankDelta >= 0
+    val deltaColor = if (isGreenArrow) NeonGreen else DangerMagenta
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CardBg,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("SEASON RANK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    numFormat.format(state.overallRank),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(deltaColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    val arrow = if (isGreenArrow) "▲ +" else "▼ "
+                    Text(
+                        "$arrow${numFormat.format(kotlin.math.abs(state.rankDelta))}",
+                        color = deltaColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (state.rankHistory.size >= 2) {
+                RankLineChart(
+                    points = state.rankHistory,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (compact) 150.dp else 190.dp)
+                )
+            }
+
+            // Captain Efficiency Bar
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        "Captain Efficiency: ${"%.1f".format(state.captainEfficiency * 100)}%",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "${state.captainPointsTotal} / ${state.optimalCaptainPointsTotal} PTS",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1F363E))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(state.captainEfficiency)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(NeonGreen, NeonCyan)))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankLineChart(points: List<GwRankPoint>, modifier: Modifier = Modifier) {
+    val minRank = points.minOf { it.overallRank }
+    val maxRank = points.maxOf { it.overallRank }
+    val rankSpan = (maxRank - minRank).coerceAtLeast(1)
+
+    Column(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            val padTop = 18.dp.toPx()
+            val padBottom = 14.dp.toPx()
+            val padHoriz = 12.dp.toPx()
+            val chartW = size.width - padHoriz * 2
+            val chartH = size.height - padTop - padBottom
+
+            // Grid lines
+            for (i in 0..3) {
+                val y = padTop + (chartH * i / 3f)
+                drawLine(
+                    color = Color(0xFF1E343C),
+                    start = Offset(padHoriz, y),
+                    end = Offset(size.width - padHoriz, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // Lower overallRank = higher on Y-axis (better rank)
+            val coords = points.mapIndexed { idx, pt ->
+                val x = padHoriz + (chartW * idx / (points.size - 1).coerceAtLeast(1))
+                val normalized = (pt.overallRank - minRank).toFloat() / rankSpan.toFloat()
+                val y = padTop + normalized * chartH
+                Offset(x, y)
+            }
+
+            val linePath = Path().apply {
+                moveTo(coords.first().x, coords.first().y)
+                for (i in 0 until coords.lastIndex) {
+                    val p0 = coords[i]
+                    val p1 = coords[i + 1]
+                    val cx = (p0.x + p1.x) / 2f
+                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                }
+            }
+
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(coords.last().x, padTop + chartH)
+                lineTo(coords.first().x, padTop + chartH)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(NeonGreen.copy(alpha = 0.28f), Color.Transparent),
+                    startY = padTop,
+                    endY = padTop + chartH
+                )
+            )
+
+            drawPath(
+                path = linePath,
+                color = NeonGreen,
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Chip markers + final glowing dot
+            points.forEachIndexed { idx, pt ->
+                val c = coords[idx]
+                if (pt.chipUsed != null) {
+                    val chipColor = when (pt.chipUsed) {
+                        "WC" -> NeonCyan
+                        "TC" -> WarningAmber
+                        "BB" -> NeonGreen
+                        else -> DangerMagenta
+                    }
+                    drawCircle(color = chipColor.copy(alpha = 0.25f), radius = 10.dp.toPx(), center = c)
+                    drawCircle(color = chipColor, radius = 5.dp.toPx(), center = c)
+                }
+            }
+
+            val last = coords.last()
+            drawCircle(color = NeonGreen.copy(alpha = 0.35f), radius = 10.dp.toPx(), center = last)
+            drawCircle(color = NeonGreen, radius = 5.dp.toPx(), center = last)
+        }
+
+        // X-axis labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("GW${points.first().gw}", color = TextMuted, fontSize = 10.sp)
+            if (points.size > 2) {
+                Text("GW${points[points.size / 2].gw}", color = TextMuted, fontSize = 10.sp)
+            }
+            Text("GW${points.last().gw}", color = NeonGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun RecentGwRow(gw: GwRankPoint) {
+    val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val deltaColor = if (gw.rankDelta >= 0) NeonGreen else DangerMagenta
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("GW${gw.gw}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${gw.gwPoints} PTS", color = NeonGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                if (gw.chipUsed != null) {
+                    Text(
+                        gw.chipUsed,
+                        color = NeonCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(NeonCyan.copy(alpha = 0.15f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (gw.subNote.isNotBlank()) {
+                Text(gw.subNote, color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(numFormat.format(gw.overallRank), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            val prefix = if (gw.rankDelta >= 0) "▲ +" else "▼ "
+            Text("$prefix${numFormat.format(kotlin.math.abs(gw.rankDelta))}", color = deltaColor, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ShareSummaryBanner(state: AnalyzeUiState, onOpenShareCard: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CardBg,
+        border = BorderStroke(1.5.dp, NeonGreen.copy(alpha = 0.7f)),
+        modifier = Modifier.clickable { onOpenShareCard() }
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("GW${state.currentGw} SUMMARY • ${state.gwPoints} PTS", color = NeonGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Open Card →", color = TextMuted, fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStatChip("MVP: ${state.mvpName} (${state.mvpPoints})", Modifier.weight(1f))
+                MiniStatChip("Capt: ${state.captainName} (${state.captainGwPoints})", Modifier.weight(1f))
+                MiniStatChip("Bench: ${state.benchPoints}", Modifier.weight(0.8f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatChip(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(CardInnerBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ShareableGwPoster(state: AnalyzeUiState) {
+    val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val deltaColor = if (state.rankDelta >= 0) NeonGreen else DangerMagenta
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF0D1B1F),
+        border = BorderStroke(2.dp, NeonGreen)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(NeonGreen)
+                    .padding(horizontal = 16.dp, vertical = 5.dp)
+            ) {
+                Text("GW${state.currentGw} SUMMARY", color = Color(0xFF042012), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            Text(state.teamName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${state.gwPoints}", color = NeonGreen, fontSize = 60.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.width(6.dp))
+                Text("PTS", color = NeonGreen, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            }
+
+            Text("OVERALL RANK", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(numFormat.format(state.overallRank), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                val arrow = if (state.rankDelta >= 0) "▲ +" else "▼ "
+                Text(
+                    "$arrow${numFormat.format(kotlin.math.abs(state.rankDelta))}",
+                    color = deltaColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(deltaColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PosterStatBox("MVP", "${state.mvpName} (${state.mvpPoints} pts)", state.mvpNote, NeonCyan, Modifier.weight(1f))
+                PosterStatBox("CAPTAIN", "${state.captainName} (${state.captainGwPoints} pts)", "x2 Captaincy", WarningAmber, Modifier.weight(1f))
+            }
+
+            PosterStatBox("ON BENCH", "${state.benchPoints} pts", "Unused bench points", DangerMagenta, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun PosterStatBox(title: String, main: String, sub: String, accent: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardInnerBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Default.Star, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+            Text(title, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(main, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(sub, color = TextMuted, fontSize = 11.sp)
+    }
+}
+
+========================================================================
+// FILE: SharePosterHelper.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\SharePosterHelper.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+
+object SharePosterHelper {
+
+    fun shareBitmap(context: Context, bitmap: Bitmap, targetPackage: String? = null) {
+        try {
+            val postersDir = File(context.cacheDir, "shared_posters").apply { mkdirs() }
+            val file = File(postersDir, "fpl_gw_poster_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newRawUri("", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (!targetPackage.isNullOrBlank()) {
+                    setPackage(targetPackage)
+                }
+            }
+
+            val chooser = Intent.createChooser(sendIntent, "Share FPL Poster").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+            android.util.Log.e("SharePosterHelper", "Share failed", e)
+            Toast.makeText(
+                context,
+                "Share Error: ${e.localizedMessage}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$fileName.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/FawrikaPL")
+            }
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri != null) {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            Toast.makeText(context, "Saved to Gallery", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+========================================================================
+// FILE: TeamAnalysisCalculator.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\TeamAnalysisCalculator.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import kotlin.math.roundToInt
+
+data class PerformanceSummary(
+    val player: AnalysisPlayer,
+    val lastFive: List<AnalysisMatch>,
+    val lastThree: HistoricalWindow,
+    val nextThree: List<FixtureWindow>,
+    val recentMinutes: Int?,
+    val recentPoints: Int?,
+    val recentXg: Double?,
+    val recentXa: Double?,
+    val sampleSize: Int,
+    val rankingIndex: Int?,
+    val historyStale: Boolean
+)
+
+/** Transparent heuristic, not a fitted expected-points model or a transfer execution rule. */
+object TeamAnalysisCalculator {
+    fun summarize(
+        player: AnalysisPlayer,
+        history: AnalysisHistory?,
+        completedGws: List<Int>,
+        upcomingGws: List<Int>,
+        fixtures: List<AnalysisFixture>
+    ): PerformanceSummary {
+        val byId = fixtures.associateBy { it.id }
+        val finishedRows = history?.matches?.filter { row ->
+            byId[row.fixtureId]?.finished == true || row.gameweek in completedGws
+        }.orEmpty().distinctBy { it.fixtureId }
+        val recent = finishedRows.sortedWith(compareByDescending<AnalysisMatch> { it.kickoffIso }
+            .thenByDescending { it.fixtureId }).take(5)
+        val next = AnalysisWindows.fixtureWindows(player.teamId, upcomingGws, fixtures)
+        val known = history != null
+
+        val mins =
+            if (known && recent.isNotEmpty() && recent.all { it.minutes != null }) recent.sumOf { it.minutes!! } else null
+        val pts =
+            if (known && recent.isNotEmpty() && recent.all { it.points != null }) recent.sumOf { it.points!! } else null
+        val xg =
+            if (known && recent.isNotEmpty() && recent.all { it.expectedGoals != null }) recent.sumOf { it.expectedGoals!! } else null
+        val xa =
+            if (known && recent.isNotEmpty() && recent.all { it.expectedAssists != null }) recent.sumOf { it.expectedAssists!! } else null
+
+        val enough = recent.size >= 3 && mins != null && mins >= 180 && pts != null &&
+                player.form?.toDoubleOrNull() != null && history?.stale != true
+        val index = if (enough && next.size == 3) {
+            // Points compare within a position. Minutes explicitly penalize rotation/absence.
+            val pointsComponent = ((pts!!.toDouble() / recent.size) / 8.0).coerceIn(0.0, 1.0)
+            val minutesComponent = (mins!!.toDouble() / (90.0 * recent.size)).coerceIn(0.0, 1.0)
+            val totalFixtures = next.sumOf { it.fixtures.size }
+            val difficulties = next.flatMap { it.fixtures }.mapNotNull { f ->
+                (if (f.homeTeam == player.teamId) f.homeDifficulty else f.awayDifficulty)?.takeIf { it in 1..5 }
+            }
+            if (difficulties.size != totalFixtures) null else {
+                val ease = if (difficulties.isEmpty()) 0.0 else (6.0 - difficulties.average()) / 5.0
+                val volume = (totalFixtures / 3.0).coerceIn(0.0, 1.5)
+                val fixtureComponent = (ease * volume).coerceIn(0.0, 1.0)
+                val formComponent =
+                    ((player.form?.toDoubleOrNull() ?: 0.0) / 8.0).coerceIn(0.0, 1.0)
+                val per90 = if (mins > 0) 90.0 / mins else 0.0
+                val performanceComponent = if (player.position <= 2) {
+                    val conceded = if (recent.all { it.expectedGoalsConceded != null }) {
+                        recent.sumOf { it.expectedGoalsConceded!! } * per90
+                    } else null
+                    conceded?.let { (1.0 - it / 3.0).coerceIn(0.0, 1.0) }
+                } else if (xg != null && xa != null) {
+                    (((xg + xa) * per90) / 1.0).coerceIn(0.0, 1.0)
+                } else null
+                if (performanceComponent == null) null else {
+                    (100 * (0.30 * pointsComponent + 0.25 * minutesComponent +
+                            0.25 * fixtureComponent + 0.10 * formComponent +
+                            0.10 * performanceComponent)).roundToInt()
+                }
+            }
+        } else null
+        return PerformanceSummary(
+            player, recent,
+            AnalysisWindows.summarize(completedGws, history?.matches, history != null),
+            next, mins, pts, xg, xa, recent.size, index, history?.stale == true
+        )
+    }
+
+    fun eligibleAlternatives(
+        outgoing: AnalysisPlayer,
+        all: List<AnalysisPlayer>,
+        squadIds: Set<Int>,
+        squadTeamIds: List<Int>,
+        maxCost: Int? = null
+    ): List<AnalysisPlayer> = all.filter { p ->
+        p.id !in squadIds && p.position == outgoing.position && p.status == "a" &&
+                (p.nextChance == null || p.nextChance >= 75) && p.cost != null &&
+                (maxCost == null || p.cost <= maxCost) &&
+                (squadTeamIds.count { it == p.teamId } - if (outgoing.teamId == p.teamId) 1 else 0) < 3
+    }
+}
+
+
+========================================================================
+// FILE: TeamAnalysisDialog.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\TeamAnalysisDialog.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.designsystem.TeamKitIcon
+import com.example.fawrikapl.core.localization.AppLanguage
+import com.example.fawrikapl.core.localization.LocalAppLanguage
+import com.example.fawrikapl.core.model.PickDto
+import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.ui.theme.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+
+@Composable
+fun TeamAnalysisDialog(
+    teamName: String,
+    squadGameweek: Int,
+    picks: List<PickDto>,
+    onDismiss: () -> Unit,
+    onPlayerClick: (Int) -> Unit = {},
+    profilePlayerIds: Set<Int> = emptySet()
+) {
+    val arabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    fun tr(ar: String, en: String) = if (arabic) ar else en
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val squadIds = remember(picks) { picks.map { it.playerId }.toSet() }
+    var inputs by remember(squadIds, squadGameweek) {
+        mutableStateOf(TeamAnalysisSnapshots.peek(squadGameweek, squadIds))
+    }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var price by remember { mutableStateOf("") }
+    var appliedPrice by remember { mutableStateOf("") }
+    var includeName by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var shareFailed by remember { mutableStateOf(false) }
+    var shareAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var shareReady by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
+    LaunchedEffect(squadIds, squadGameweek, retry) {
+        loading = true; failed = false
+        try {
+            val refreshed = TeamAnalysisRepository.load(squadIds, retry > 0)
+            if (refreshed.stale && inputs != null) {
+                // Keep the coherent last result instead of replacing it with a failed-refresh fallback.
+                failed = true
+            } else {
+                TeamAnalysisSnapshots.save(squadGameweek, squadIds, refreshed)
+                inputs = refreshed
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e(
+                "TeamAnalysis",
+                "Base load failed: ${e.javaClass.simpleName}",
+                e
+            ); failed = true
+        } finally {
+            loading = false
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FplSurface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = FplGreen)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = tr("تحليل فريقي", "Team analysis"),
+                    color = FplText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(teamName, color = FplText.copy(alpha = .65f), fontSize = 12.sp)
+                val validPrice = price.isBlank() || (price.toDoubleOrNull() ?: 0.0) > 0
+                fun applyPriceFilter() {
+                    if (validPrice) {
+                        appliedPrice = price
+                        keyboard?.hide()
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = price,
+                        onValueChange = { if (it.matches(Regex("[0-9]*([.][0-9]?)?")) && it.length <= 6) price = it },
+                        singleLine = true,
+                        placeholder = { Text(tr("أقصى سعر بالمليون", "Max price (m)"), fontSize = 12.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 17.sp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { applyPriceFilter() }),
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Text("£", color = FplCyan, fontWeight = FontWeight.ExtraBold) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = FplSurface, unfocusedContainerColor = FplSurface,
+                            focusedBorderColor = FplCyan, unfocusedBorderColor = FplText.copy(alpha = .12f),
+                            focusedTextColor = FplText, unfocusedTextColor = FplText
+                        ),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                    )
+                    TextButton(enabled = validPrice, onClick = { applyPriceFilter() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(tr("تطبيق", "Apply"), color = if (validPrice) FplCyan else FplText.copy(alpha = .4f), fontSize = 12.sp)
+                    }
+                }
+                Text(
+                    (if (appliedPrice.isBlank()) tr(
+                        "السعر: بدون سقف. ",
+                        "Price: no cap. "
+                    ) else tr(
+                        "السقف المطبق: £$appliedPrice م. ",
+                        "Applied cap: £${appliedPrice}m. "
+                    )) + tr(
+                        "البنك وسعر البيع غير معروفين، السعر لا يؤكد القدرة على الشراء.",
+                        "Bank and selling price unknown; the price cap does not confirm affordability."
+                    ), color = FplText.copy(alpha = .6f), fontSize = 10.sp
+                )
+                if (loading && inputs == null) CircularProgressIndicator(color = FplGreen)
+                if (inputs != null && loading) Text(
+                    tr("نعرض آخر نتيجة، جارٍ التحديث…", "Showing last result, refreshing…"),
+                    color = FplCyan, fontSize = 11.sp
+                )
+                if (failed || squadIds.isEmpty()) {
+                    Text(
+                        tr(
+                            if (inputs != null) "تعذر التحديث؛ آخر نتيجة ما زالت معروضة بوقتها." else "تعذر تحميل التحليل. البيانات الناقصة ليست صفرًا.",
+                            if (inputs != null) "Refresh failed; last result remains with its timestamp." else "Analysis unavailable. Missing data is not zero."
+                        ), color = FplPink
+                    )
+                    TextButton(onClick = { retry++ }) { Text(tr("إعادة المحاولة", "Retry")) }
+                }
+                inputs?.let { data ->
+                    val allPlayers = data.bootstrap.elements.orEmpty()
+                    val byId = allPlayers.associateBy { it.id }
+                    val teams =
+                        data.bootstrap.teams.orEmpty().associate { it.id to (it.shortName ?: "?") }
+                    val events = data.bootstrap.events.orEmpty()
+                    val normalizedEvents = events.map {
+                        AnalysisGameweek(
+                            it.id,
+                            it.finished,
+                            it.deadline?.let(FplNotificationHelper::parseIsoDeadlineMillis)
+                        )
+                    }
+                    val completed = AnalysisWindows.completedGameweeks(normalizedEvents)
+                    val future = AnalysisWindows.upcomingGameweeks(
+                        normalizedEvents,
+                        System.currentTimeMillis()
+                    )
+                    val summaries = remember(
+                        data,
+                        squadIds,
+                        completed,
+                        future
+                    ) {
+                        squadIds.mapNotNull { id ->
+                            byId[id]?.let { p ->
+                                TeamAnalysisCalculator.summarize(
+                                    p,
+                                    data.histories[id],
+                                    completed,
+                                    future,
+                                    data.fixtures
+                                )
+                            }
+                        }
+                    }
+                    val sourceGw = events.firstOrNull { it.current }?.id
+                    val gwKnown =
+                        !data.stale && sourceGw == squadGameweek && summaries.size == squadIds.size && summaries.all { it.player.currentPoints != null }
+                    val recentKnown =
+                        completed.size == 3 && summaries.size == squadIds.size
+                    val gwExtremes =
+                        AnalysisWindows.tiedExtremes(summaries) { if (gwKnown) it.player.currentPoints else null }
+                    val recentExtremes =
+                        AnalysisWindows.tiedExtremes(summaries) {
+                            if (recentKnown && !it.historyStale) it.lastThree.points else null
+                        }
+                    // All ties remain visible as a count; stable ID selects the displayed representative only.
+                    val bestGw = gwExtremes.first.minByOrNull { it.player.id }
+                    val lowGw = gwExtremes.second.minByOrNull { it.player.id }
+                    val bestRecent = recentExtremes.first.minByOrNull { it.player.id }
+                    val lowRecent = recentExtremes.second.minByOrNull { it.player.id }
+                    val currentFinished =
+                        events.firstOrNull { it.id == squadGameweek }?.finished == true
+                    val targets = listOfNotNull(lowGw, lowRecent).distinctBy { it.player.id }
+                    var alternatives by remember(
+                        data,
+                        appliedPrice
+                    ) { mutableStateOf(TeamAnalysisSnapshots.peekOptions(squadGameweek, squadIds, appliedPrice, data.fetchedAt, targets.map { it.player.id }) ?: emptyMap()) }
+                    var suggesting by remember(data, appliedPrice) { mutableStateOf(false) }
+                    var suggestionFailed by remember(data, appliedPrice) { mutableStateOf(false) }
+                    LaunchedEffect(
+                        data,
+                        targets.map { it.player.id },
+                        appliedPrice,
+                        completed,
+                        future
+                    ) {
+                        suggestionFailed = false
+                        // Keep already rendered options while the same comparison refreshes.
+                        // New squad/GW/price/source/targets have a different snapshot key.
+                        if (data.stale || summaries.size != squadIds.size || future.size < 3) {
+                            alternatives = emptyMap()
+                            suggesting = false; return@LaunchedEffect
+                        }
+                        suggesting = true
+                        try {
+                            val limit = appliedPrice.toDoubleOrNull()?.times(10)?.toInt()
+                            val shortlists = targets.associate { outgoing ->
+                                outgoing.player.id to TeamAnalysisCalculator.eligibleAlternatives(
+                                    outgoing.player,
+                                    allPlayers,
+                                    squadIds,
+                                    summaries.map { it.player.teamId },
+                                    limit
+                                )
+                                    .sortedWith(compareByDescending<AnalysisPlayer> {
+                                        it.form?.toDoubleOrNull() ?: 0.0
+                                    }.thenByDescending { it.minutes ?: 0 }.thenBy { it.id })
+                                    .take(12)
+                            }
+                            val histories = TeamAnalysisRepository.loadHistories(
+                                shortlists.values.flatten().map { it.id }.toSet()
+                            )
+                            alternatives = shortlists.mapValues { (_, candidates) ->
+                                candidates.map { p ->
+                                    TeamAnalysisCalculator.summarize(
+                                        p,
+                                        histories[p.id],
+                                        completed,
+                                        future,
+                                        data.fixtures
+                                    )
+                                }
+                                    .filter { it.rankingIndex != null }
+                                    .sortedWith(compareByDescending<PerformanceSummary> { it.rankingIndex }.thenBy { it.player.id })
+                                    .firstOrNull()
+                            }
+                            TeamAnalysisSnapshots.saveOptions(squadGameweek, squadIds, appliedPrice, data.fetchedAt, targets.map { it.player.id }, alternatives)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            suggestionFailed = true
+                        } finally {
+                            suggesting = false
+                        }
+                    }
+                    val updated =
+                        SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(data.fetchedAt))
+                    val rows = listOf(
+                        listOf(
+                            AnalysisTile(
+                                tr("أعلى الجولة", "GW highest"),
+                                bestGw,
+                                if (gwKnown) bestGw?.player?.currentPoints else null,
+                                false,
+                                gwExtremes.first.size
+                            ),
+                            AnalysisTile(
+                                tr("أعلى آخر 3", "Last 3 highest"),
+                                bestRecent,
+                                bestRecent?.lastThree?.points,
+                                false,
+                                recentExtremes.first.size
+                            )
+                        ),
+                        listOf(
+                            AnalysisTile(
+                                tr("أقل الجولة", "GW lowest"),
+                                lowGw,
+                                if (gwKnown) lowGw?.player?.currentPoints else null,
+                                false,
+                                gwExtremes.second.size,
+                                low = true
+                            ),
+                            AnalysisTile(
+                                tr("بديل الجولة", "GW alternative"),
+                                lowGw?.let { alternatives[it.player.id] },
+                                lowGw?.let { alternatives[it.player.id]?.rankingIndex },
+                                true,
+                                pending = suggesting
+                            )
+                        ),
+                        listOf(
+                            AnalysisTile(
+                                tr("أقل آخر 3", "Last 3 lowest"),
+                                lowRecent,
+                                lowRecent?.lastThree?.points,
+                                false,
+                                recentExtremes.second.size,
+                                low = true
+                            ),
+                            AnalysisTile(
+                                tr("بديل آخر 3", "Last 3 alternative"),
+                                lowRecent?.let { alternatives[it.player.id] },
+                                lowRecent?.let { alternatives[it.player.id]?.rankingIndex },
+                                true,
+                                pending = suggesting
+                            )
+                        )
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(FplSurface)
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "FAWRIKA / ${tr("نظرة على الأداء", "PERFORMANCE")}",
+                            color = FplGreen,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            "GW$squadGameweek • FPL • $updated",
+                            color = FplText.copy(alpha = .65f),
+                            fontSize = 11.sp
+                        )
+                        val chartMax =
+                            rows.flatten().mapNotNull { it.summary }.flatMap { it.lastFive }
+                                .mapNotNull { it.points }.maxOfOrNull { abs(it) }?.coerceAtLeast(1)
+                                ?: 1
+                        rows.forEachIndexed { index, row ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PerformanceTile(
+                                    row[0],
+                                    teams,
+                                    picks,
+                                    arabic,
+                                    chartMax,
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    { onPlayerClick(row[0].summary!!.player.id) },
+                                    row[0].summary?.player?.id in profilePlayerIds
+                                )
+                                if (index > 0) ReplacementArrow(arabic)
+                                PerformanceTile(
+                                    row[1],
+                                    teams,
+                                    picks,
+                                    arabic,
+                                    chartMax,
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    { onPlayerClick(row[1].summary!!.player.id) },
+                                    row[1].summary?.player?.id in profilePlayerIds
+                                )
+                            }
+                        }
+                        Text(
+                            buildList {
+                                add(
+                                    tr(
+                                        "${squadIds.size} لاعبًا • نقاط خام • آخر3: ",
+                                        "${squadIds.size} players • Raw points • Last3: "
+                                    ) + completed.sorted().joinToString(", ")
+                                )
+                                if (!currentFinished) add(
+                                    tr(
+                                        "الجولة جارية: الترتيب مؤقت، وقد لا يكون اللاعب لعب بعد.",
+                                        "Live GW: provisional ranks; a player may not have played yet."
+                                    )
+                                )
+                                if (!gwKnown || !recentKnown || data.stale) add(
+                                    tr(
+                                        "بيانات ناقصة/قديمة: المقارنة المتأثرة محجوبة.",
+                                        "Missing/stale data: affected comparison withheld."
+                                    )
+                                )
+                                if (suggestionFailed) add(
+                                    tr(
+                                        "تعذر جلب البدائل. أعد المحاولة.",
+                                        "Could not load options. Retry."
+                                    )
+                                )
+                                add(
+                                    tr(
+                                        "مؤشر تجريبي /100 لعينة حتى12، لا نقاط متوقعة أو ضمان تفوق/ميزانية.",
+                                        "Heuristic /100 for up to12 candidates, not predicted points or guaranteed improvement/affordability."
+                                    )
+                                )
+                            }.joinToString("\n"),
+                            color = FplText.copy(alpha = .62f),
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp
+                        )
+                    }
+                    TextButton(onClick = { showNotes = !showNotes }) {
+                        Text(
+                            tr(
+                                "ملاحظات الحساب",
+                                "Calculation notes"
+                            ), color = FplCyan
+                        )
+                    }
+                    if (showNotes) Text(
+                        tr(
+                            "قائمة الجولة المسجلة لا تضمن آخر انتقالات قبل الديدلاين. آخر3 تقيس أداء لاعبيك الحاليين لا ملكيتهم وقتها. البديل من نفس المركز، أعلى مؤشر ضمن عينة حتى12 حسبالفورمة والدقائق، ولا يعني بالضرورة تفوقه على لاعبك. الرسم لآخر5 مباريات مكتملة، بنفس المقياس في كل الكروت. التعادل: أقل ID يحدد اللاعب المعروض فقط. الصفر في جولة جارية ليس توصية بيع.",
+                            "Recorded GW squad may not include latest pre-deadline transfers. Last3 measures current players, not past ownership. Same-position option is the highest index in a shortlist of up to12 by form/minutes, not necessarily better than your player. Chart: last5 completed matches on one shared scale. Ties use lowest ID for display only. A live-GW zero is not a sell recommendation."
+                        ), color = FplText.copy(alpha = .65f), fontSize = 11.sp
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            includeName,
+                            { includeName = it }); Text(
+                        tr("اسم الفريق في الصورة", "Team name in image"),
+                        color = FplText,
+                        fontSize = 12.sp
+                    )
+                    }
+                    val doShare: () -> Unit = {
+                        sharing = true; shareFailed = false
+                        scope.launch {
+                            try {
+                                val summary = TeamAnalysisImageShare.Summary(
+                                    title = tr("ملخص تحليل فريقي", "Team analysis summary"),
+                                    teamName = teamName.takeIf { includeName },
+                                    meta = "GW$squadGameweek • FPL • $updated",
+                                    rows = rows.map { row ->
+                                        row.map { tile ->
+                                            TeamAnalysisImageShare.Cell(
+                                                tile.label,
+                                                tile.summary?.player?.name ?: tr(
+                                                    "غير متاح",
+                                                    "Unavailable"
+                                                ),
+                                                tile.value?.let {
+                                                    "$it " + if (tile.suggestion) tr(
+                                                        "مؤشر /100",
+                                                        "index /100"
+                                                    ) else tr("نقطة", "pts")
+                                                } ?: "?",
+                                                tile.suggestion,
+                                                tile.tied.takeIf { it > 1 }
+                                                    ?.let { tr("تعادل: $it", "Tied: $it") },
+                                                teamCode = tile.summary?.player?.teamCode,
+                                                teamShort = tile.summary?.player?.teamId?.let { teams[it] } ?: "?",
+                                                isGoalkeeper = tile.summary?.player?.position == 1
+                                            )
+                                        }
+                                    },
+                                    note = buildList {
+                                        if (loading || failed) add(tr("آخر نتيجة محفوظة؛ التحديث لم يكتمل. راجع وقت المصدر.", "Saved result; refresh not complete. Check source timestamp."))
+                                        add(
+                                            tr(
+                                                "نقاط خام • آخر3: ",
+                                                "Raw points • Last3: "
+                                            ) + completed.sorted().joinToString(", ")
+                                        )
+                                        if (!currentFinished) add(
+                                            tr(
+                                                "الجولة جارية، الترتيب والبديل مؤقتان.",
+                                                "Live GW: provisional ranks/options."
+                                            )
+                                        )
+                                        if (!gwKnown || !recentKnown || data.stale) add(
+                                            tr(
+                                                "المقارنة المتأثرة ببيانات ناقصة محجوبة.",
+                                                "Comparisons affected by missing data withheld."
+                                            )
+                                        )
+                                        add(
+                                            tr(
+                                                "البديل مؤشر تجريبي لعينة حتى12، لا ضمان تفوق أو ميزانية.",
+                                                "Heuristic option from up to12, no improvement/affordability guarantee."
+                                            )
+                                        )
+                                        add(
+                                            if (appliedPrice.isBlank()) tr(
+                                                "بدون سقف سعر",
+                                                "No price cap"
+                                            ) else tr(
+                                                "سقف السعر £$appliedPrice م",
+                                                "Price cap £${appliedPrice}m"
+                                            )
+                                        )
+                                    }.joinToString("\n"),
+                                    arabic = arabic
+                                )
+                                TeamAnalysisImageShare.share(
+                                    context,
+                                    summary,
+                                    tr("مشاركة صورة التحليل", "Share analysis image")
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                shareFailed = true
+                            } finally {
+                                sharing = false
+                            }
+                        }
+                    }
+                    SideEffect {
+                        shareAction = doShare
+                        shareReady = !suggesting
+                    }
+                    Text(
+                        tr(
+                            "مشاركة محلية فقط. تختار المستلم بنفسك.",
+                            "Local sharing only. You choose the recipient."
+                        ), color = FplText.copy(alpha = .6f), fontSize = 10.sp
+                    )
+                    if (shareFailed) Text(
+                        tr(
+                            "تعذر تجهيز الصورة. حاول مجددًا.",
+                            "Could not prepare image. Retry."
+                        ), color = FplPink
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            Button(
+                enabled = !sharing && shareReady && inputs != null && price == appliedPrice,
+                onClick = { shareAction?.invoke() },
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text(
+                    if (sharing) tr("تجهيز الصورة…", "Preparing image…") else tr("مشاركة كصورة", "Share as image"),
+                    color = FplPurple,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text(tr("إغلاق", "Close"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    )
+}
+
+internal data class AnalysisTile(
+    val label: String,
+    val summary: PerformanceSummary?,
+    val value: Int?,
+    val suggestion: Boolean,
+    val tied: Int = 0,
+    val low: Boolean = false,
+    val pending: Boolean = false
+)
+
+@Composable
+internal fun PerformanceTile(
+    tile: AnalysisTile,
+    teams: Map<Int, String>,
+    picks: List<PickDto>,
+    arabic: Boolean,
+    chartMax: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+    clickable: Boolean = false
+) {
+    fun tr(ar: String, en: String) = if (arabic) ar else en
+    val accent = if (tile.suggestion) FplCyan else if (tile.low) FplPink else FplGreen
+    val textColor = FplText
+    Column(
+        modifier
+            .clickable(enabled = clickable, onClick = onClick)
+            .heightIn(min = 215.dp)
+            .background(FplSurface, RoundedCornerShape(14.dp))
+            .border(1.dp, accent.copy(alpha = .28f), RoundedCornerShape(14.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            tile.label,
+            color = accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            minLines = 1
+        )
+        val s = tile.summary
+        if (s == null) {
+            Spacer(Modifier.height(34.dp))
+            Text(
+                if (tile.pending) tr("جارٍ البحث", "Finding option") else tr(
+                    "غير متاح",
+                    "Unavailable"
+                ), color = textColor, fontWeight = FontWeight.Bold, fontSize = 14.sp
+            )
+            Text(
+                if (tile.suggestion) tr(
+                    "لا توجد بيانات كافية للترشيح",
+                    "Insufficient data for an option"
+                ) else tr("ننتظر بيانات مكتملة", "Awaiting complete data"),
+                color = textColor.copy(alpha = .55f),
+                fontSize = 11.sp
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TeamKitIcon(
+                    s.player.teamCode,
+                    teams[s.player.teamId] ?: "?",
+                    s.player.position == 1,
+                    Modifier.size(34.dp)
+                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "${tile.value ?: "?"}",
+                        color = accent,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        if (tile.suggestion) tr("مؤشر /100", "Index /100") else tr(
+                            "نقطة",
+                            "points"
+                        ), color = textColor.copy(alpha = .6f), fontSize = 10.sp
+                    )
+                }
+            }
+            Text(
+                s.player.name ?: "#${s.player.id}",
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                minLines = 1
+            )
+            val pos = listOf("?", "GK", "DEF", "MID", "FWD").getOrElse(s.player.position) { "?" }
+            val role = if (tile.suggestion) "£${
+                String.format(
+                    Locale.US,
+                    "%.1f",
+                    (s.player.cost ?: 0) / 10.0
+                )
+            }m" else when (picks.firstOrNull { it.playerId == s.player.id }?.pitchPosition) {
+                in 1..11 -> tr("أساسي", "XI"); in 12..15 -> tr("دكة", "Bench"); else -> "?"
+            }
+            Text(
+                "${teams[s.player.teamId] ?: "?"} • $pos • $role",
+                color = textColor.copy(alpha = .6f),
+                fontSize = 10.sp
+            )
+            if (tile.tied > 1) Text(
+                tr(
+                    "تعادل بين ${tile.tied} لاعبين",
+                    "${tile.tied} tied players"
+                ), color = accent, fontSize = 10.sp
+            )
+            val values = s.lastFive.asReversed().map { it.points }
+            if (tile.suggestion) Text(
+                tr(
+                    "آخر5: ${s.recentPoints ?: "?"} نقطة • فورمة ${s.player.form ?: "?"}",
+                    "Last5: ${s.recentPoints ?: "?"} pts • Form ${s.player.form ?: "?"}"
+                ), color = accent, fontSize = 9.sp
+            )
+            val chartDescription = values.joinToString { it?.toString() ?: "?" }
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(23.dp)
+                    .semantics { contentDescription = chartDescription }) {
+                val zero = size.height * .65f
+                drawLine(textColor.copy(alpha = .15f), Offset(0f, zero), Offset(size.width, zero))
+                if (values.isNotEmpty()) {
+                    val step = size.width / values.size
+                    values.forEachIndexed { i, v ->
+                        if (v != null) {
+                            val h =
+                                abs(v).toFloat() / chartMax * size.height * (if (v >= 0) .6f else .3f)
+                            drawRect(
+                                if (v < 0) Color(0xFFFF406E) else accent,
+                                Offset(
+                                    i * step + step * .15f,
+                                    if (v >= 0) zero - max(h, 1f) else zero
+                                ),
+                                Size(step * .7f, max(h, 1f))
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                chartDescription.ifBlank { tr("لا تاريخ متاح", "No history") },
+                color = textColor.copy(alpha = .65f),
+                fontSize = 9.sp
+            )
+            if (tile.suggestion) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    s.nextThree.forEach { w ->
+                        val fs = w.fixtures
+                        val diff =
+                            fs.mapNotNull { if (it.homeTeam == s.player.teamId) it.homeDifficulty else it.awayDifficulty }
+                        val d = diff.maxOrNull()
+                        val fc = when (d) {
+                            1, 2 -> FplGreen; 4, 5 -> FplPink; else -> FplText.copy(alpha = .65f)
+                        }
+                        Text(
+                            "GW${w.gameweek}\n" + (if (fs.isEmpty()) "BLANK" else fs.joinToString("+") { f ->
+                                teams[if (f.homeTeam == s.player.teamId) f.awayTeam else f.homeTeam]
+                                    ?: "?"
+                            }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(fc.copy(alpha = .1f), RoundedCornerShape(4.dp))
+                                .padding(3.dp),
+                            color = fc,
+                            fontSize = 8.sp,
+                            lineHeight = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Arrow follows the actual row direction, not the selected translation language. */
+@Composable
+private fun ReplacementArrow(arabic: Boolean) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Text(
+        if (rtl) "←" else "→", color = FplCyan, fontSize = 19.sp,
+        modifier = Modifier
+            .width(18.dp)
+            .semantics {
+                contentDescription =
+                    if (arabic) "بديل للاعب الأقل نقاطًا" else "Alternative for the lowest scorer"
+            })
+}
+
+
+========================================================================
+// FILE: TeamAnalysisImageShare.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\TeamAnalysisImageShare.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.graphics.toArgb
+import com.example.fawrikapl.R
+import com.example.fawrikapl.core.designsystem.USE_SAFE_MODE
+import com.example.fawrikapl.core.designsystem.KitPattern
+import com.example.fawrikapl.core.designsystem.resolveClubKitSpec
+import com.example.fawrikapl.ui.theme.*
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Compact local summary, not a screenshot of the full analysis cards. No uploads. */
+object TeamAnalysisImageShare {
+    data class Cell(
+        val label: String,
+        val player: String,
+        val value: String,
+        val option: Boolean,
+        val tie: String?,
+        val teamCode: Int? = null,
+        val teamShort: String = "?",
+        val isGoalkeeper: Boolean = false
+    )
+
+    data class Summary(
+        val title: String,
+        val teamName: String?,
+        val meta: String,
+        val rows: List<List<Cell>>,
+        val note: String,
+        val arabic: Boolean
+    )
+
+    @Suppress("DEPRECATION")
+    private fun layout(
+        text: String,
+        width: Int,
+        size: Float,
+        color: Int,
+        bold: Boolean = false
+    ): StaticLayout {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color; textSize = size
+            typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        return StaticLayout(text, paint, width, Layout.Alignment.ALIGN_NORMAL, 1.08f, 0f, false)
+    }
+
+    private fun draw(canvas: Canvas, text: StaticLayout, x: Float, y: Float) {
+        canvas.save(); canvas.translate(x, y); text.draw(canvas); canvas.restore()
+    }
+
+    suspend fun share(context: Context, summary: Summary, chooserTitle: String) {
+        // Snapshot the app palette before changing dispatcher, so one export has one theme.
+        val bg = FplDarkBg.toArgb()
+        val surface = FplSurface.toArgb()
+        val green = FplGreen.toArgb()
+        val cyan = FplCyan.toArgb()
+        val white = FplText.toArgb()
+        val gray = FplText.copy(alpha = .68f).toArgb()
+        val safeMode = USE_SAFE_MODE
+        val specs = summary.rows.flatten()
+            .map { c -> resolveClubKitSpec(c.teamCode, c.teamShort, c.isGoalkeeper) }
+        val send = withContext(Dispatchers.IO) {
+            val width = 1080
+            val pad = 48
+            val gap = 64
+            val cellWidth = (width - 2 * pad - gap) / 2
+            val kitWidth = 112
+            val kitHeight = 126
+            val textWidth = cellWidth - 40 - kitWidth - 16
+            val headers = listOfNotNull(
+                layout(summary.title, width - 2 * pad, 38f, green, true),
+                summary.teamName?.let { layout(it, width - 2 * pad, 30f, white, true) },
+                layout(summary.meta, width - 2 * pad, 25f, gray)
+            )
+            val cells = summary.rows.map { row ->
+                row.map { c ->
+                    listOf(
+                        layout(c.label, textWidth, 26f, if (c.option) cyan else green, true),
+                        layout(c.player, textWidth, 32f, white, true),
+                        layout(c.value, textWidth, 29f, if (c.option) cyan else white, true)
+                    ) +
+                            listOfNotNull(c.tie?.let { layout(it, textWidth, 23f, gray) })
+                }
+            }
+            val heights = cells.map { row ->
+                maxOf(
+                    kitHeight + 36,
+                    row.maxOfOrNull { lines -> lines.sumOf { it.height } + lines.size * 12 + 28 }
+                        ?: 0)
+            }
+            val officialCache = mutableMapOf<Pair<Int, Boolean>, Bitmap?>()
+            val kits = summary.rows.mapIndexed { ri, row ->
+                row.mapIndexed { ci, c ->
+                    if (c.teamCode == null && c.teamShort == "?") null else {
+                        val spec = specs[summary.rows.take(ri).sumOf { it.size } + ci]
+                        if (!safeMode && (c.teamCode
+                                ?: 0) > 0
+                        ) officialCache.getOrPut(c.teamCode!! to c.isGoalkeeper) {
+                            officialKit(
+                                c.teamCode,
+                                c.isGoalkeeper
+                            )
+                        }
+                            ?: safeKit(
+                                context,
+                                spec.primary.toArgb(),
+                                spec.secondary.toArgb(),
+                                spec.pattern,
+                                kitWidth,
+                                kitHeight
+                            )
+                        else safeKit(
+                            context,
+                            spec.primary.toArgb(),
+                            spec.secondary.toArgb(),
+                            spec.pattern,
+                            kitWidth,
+                            kitHeight
+                        )
+                    }
+                }
+            }
+            val note = layout(summary.note, width - 2 * pad, 24f, gray)
+            val height =
+                pad * 2 + headers.sumOf { it.height + 16 } + heights.sum() + heights.size * 20 + note.height + 20
+            require(height in 1..5000)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(bitmap); canvas.drawColor(bg)
+                var y = pad.toFloat()
+                headers.forEach { draw(canvas, it, pad.toFloat(), y); y += it.height + 16 }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                cells.forEachIndexed { rowIndex, row ->
+                    val h = heights[rowIndex].toFloat()
+                    row.forEachIndexed { col, lines ->
+                        val visualCol = if (summary.arabic) 1 - col else col
+                        val x = (pad + visualCol * (cellWidth + gap)).toFloat()
+                        paint.color = surface
+                        canvas.drawRoundRect(
+                            android.graphics.RectF(x, y, x + cellWidth, y + h),
+                            20f,
+                            20f,
+                            paint
+                        )
+                        val kitOnLeft = summary.arabic
+                        val textX = x + 20 + if (kitOnLeft) kitWidth + 16 else 0
+                        var lineY = y + 18
+                        lines.forEach { draw(canvas, it, textX, lineY); lineY += it.height + 12 }
+                        kits[rowIndex][col]?.let { kit ->
+                            val left = if (kitOnLeft) x + 20 else x + cellWidth - 20 - kitWidth
+                            val scale = minOf(
+                                kitWidth.toFloat() / kit.width,
+                                kitHeight.toFloat() / kit.height
+                            )
+                            val dw = kit.width * scale;
+                            val dh = kit.height * scale
+                            val top = y + (h - dh) / 2
+                            paint.color = Color.WHITE
+                            canvas.drawBitmap(
+                                kit,
+                                null,
+                                android.graphics.RectF(
+                                    left + (kitWidth - dw) / 2,
+                                    top,
+                                    left + (kitWidth + dw) / 2,
+                                    top + dh
+                                ),
+                                paint
+                            )
+                        }
+                    }
+                    if (rowIndex > 0) {
+                        paint.color = cyan; paint.strokeWidth = 5f; paint.strokeCap =
+                            Paint.Cap.ROUND
+                        val center = width / 2f;
+                        val cy = y + h / 2
+                        val direction = if (summary.arabic) -1 else 1
+                        val start = center - 20 * direction;
+                        val end = center + 20 * direction
+                        canvas.drawLine(start, cy, end, cy, paint)
+                        canvas.drawLine(end - 12 * direction, cy - 11, end, cy, paint)
+                        canvas.drawLine(end - 12 * direction, cy + 11, end, cy, paint)
+                    }
+                    y += h + 20
+                }
+                draw(canvas, note, pad.toFloat(), y + 10)
+                val directory = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                directory.listFiles()
+                    ?.filter { it.name.startsWith("team_analysis_") && System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60_000L }
+                    ?.forEach { it.delete() }
+                val file = File(directory, "team_analysis_${System.currentTimeMillis()}.png")
+                file.outputStream()
+                    .use { require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                val uri =
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newRawUri("Team analysis summary", uri)
+                }
+            } finally {
+                bitmap.recycle(); kits.flatten().filterNotNull().distinct().forEach { it.recycle() }
+            }
+        }
+        context.startActivity(Intent.createChooser(send, chooserTitle))
+    }
+
+    /** Uses the same local dkit drawable and club colour/pattern resolver as SafeVectorKitIcon. */
+    private fun safeKit(
+        context: Context,
+        primary: Int,
+        secondary: Int,
+        pattern: KitPattern,
+        width: Int,
+        height: Int
+    ): Bitmap? {
+        val drawable = ContextCompat.getDrawable(context, R.drawable.dkit)?.mutate() ?: return null
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, width, height)
+        drawable.draw(canvas)
+        // Multiply RGB exactly as the safe Compose kit does, retaining the drawable alpha mask.
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        for (y in 0 until height) for (x in 0 until width) {
+            val fraction = x.toFloat() / width
+            val tint = when (pattern) {
+                KitPattern.SOLID -> primary
+                KitPattern.RAGLAN_SLEEVES -> if (fraction < .26f || fraction >= .74f) secondary else primary
+                KitPattern.STRIPES -> if (fraction < .24f || fraction >= .76f) primary
+                else if ((((fraction - .24f) / .52f * 5).toInt()
+                        .coerceIn(0, 4)) % 2 == 0
+                ) primary else secondary
+            }
+            val i = y * width + x;
+            val original = pixels[i]
+            pixels[i] = Color.argb(
+                Color.alpha(original),
+                Color.red(original) * Color.red(tint) / 255,
+                Color.green(original) * Color.green(tint) / 255,
+                Color.blue(original) * Color.blue(tint) / 255
+            )
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return bitmap
+    }
+
+    /** Same official asset route as TeamKitIcon. Never used while USE_SAFE_MODE is true. */
+    private fun officialKit(teamCode: Int, goalkeeper: Boolean): Bitmap? {
+        var connection: HttpURLConnection? = null
+        return try {
+            val suffix = if (goalkeeper) "_1" else ""
+            connection =
+                URL("https://fantasy.premierleague.com/dist/img/shirts/standard/shirt_${teamCode}${suffix}-110.png").openConnection() as HttpURLConnection
+            connection.connectTimeout = 7000; connection.readTimeout = 7000
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) null
+            else connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+}
+
+
+========================================================================
+// FILE: TeamAnalysisRepository.kt
+// PATH: C:\Users\MohammedAshraf\AndroidStudioProjects\FawrikaPL\app\src\main\java\com\example\fawrikapl\features\home\analysis\TeamAnalysisRepository.kt
+========================================================================
+
+package com.example.fawrikapl.features.home.analysis
+
+import com.google.gson.annotations.SerializedName
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+data class AnalysisPlayer(
+    val id: Int,
+    @SerializedName("web_name") val name: String?,
+    @SerializedName("team") val teamId: Int,
+    @SerializedName("team_code") val teamCode: Int?,
+    @SerializedName("element_type") val position: Int,
+    @SerializedName("now_cost") val cost: Int?,
+    @SerializedName("event_points") val currentPoints: Int?,
+    val form: String?,
+    val status: String?,
+    val news: String?,
+    @SerializedName("chance_of_playing_next_round") val nextChance: Int?,
+    val minutes: Int?,
+    val starts: Int?
+)
+
+data class AnalysisEventRaw(val id: Int, val finished: Boolean,
+                            @SerializedName("is_current") val current: Boolean,
+                            @SerializedName("deadline_time") val deadline: String?)
+data class AnalysisTeam(val id: Int, @SerializedName("short_name") val shortName: String?)
+data class AnalysisBootstrap(val elements: List<AnalysisPlayer>?, val events: List<AnalysisEventRaw>?, val teams: List<AnalysisTeam>?)
+data class AnalysisHistoryRaw(
+    val fixture: Int?, val round: Int?,
+    @SerializedName("kickoff_time") val kickoff: String?,
+    val minutes: Int?, @SerializedName("total_points") val points: Int?,
+    @SerializedName("goals_scored") val goals: Int?, val assists: Int?,
+    @SerializedName("expected_goals") val xg: String?,
+    @SerializedName("expected_assists") val xa: String?,
+    @SerializedName("expected_goals_conceded") val xgc: String?
+)
+data class AnalysisHistoryResponse(val history: List<AnalysisHistoryRaw>?)
+data class AnalysisFixtureRaw(
+    val id: Int, val event: Int?, @SerializedName("kickoff_time") val kickoff: String?,
+    @SerializedName("team_h") val home: Int, @SerializedName("team_a") val away: Int,
+    @SerializedName("team_h_difficulty") val homeDifficulty: Int?,
+    @SerializedName("team_a_difficulty") val awayDifficulty: Int?, val finished: Boolean
+)
+
+private interface AnalysisApi {
+    @GET("api/bootstrap-static/") suspend fun bootstrap(): AnalysisBootstrap
+    @GET("api/fixtures/") suspend fun fixtures(): List<AnalysisFixtureRaw>
+    @GET("api/element-summary/{id}/") suspend fun history(@Path("id") id: Int): AnalysisHistoryResponse
+}
+
+data class AnalysisHistory(val matches: List<AnalysisMatch>, val fetchedAt: Long, val stale: Boolean)
+data class AnalysisInputs(
+    val bootstrap: AnalysisBootstrap,
+    val fixtures: List<AnalysisFixture>,
+    val histories: Map<Int, AnalysisHistory?>,
+    val fetchedAt: Long,
+    val stale: Boolean
+)
+
+/** Isolated read-only source. No account identifiers, tokens, images or external AI calls. */
+object TeamAnalysisRepository {
+    private const val TTL = 5 * 60_000L
+    private data class Entry<T>(val value: T, val at: Long)
+    private val historyCache = ConcurrentHashMap<Int, Entry<List<AnalysisMatch>>>()
+    @Volatile private var baseCache: Entry<Pair<AnalysisBootstrap, List<AnalysisFixture>>>? = null
+    private val permits = Semaphore(3)
+    private val api: AnalysisApi by lazy {
+        val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder()
+                .header("User-Agent", "FawrikaPL/1.0 (Android)")
+                .header("Accept", "application/json").build()) }.build()
+        Retrofit.Builder().baseUrl("https://fantasy.premierleague.com/")
+            .client(client).addConverterFactory(GsonConverterFactory.create()).build()
+            .create(AnalysisApi::class.java)
+    }
+
+    private suspend fun history(id: Int, force: Boolean = false): AnalysisHistory? = permits.withPermit {
+        val cached = historyCache[id]
+        if (!force && cached != null && System.currentTimeMillis() - cached.at < TTL) {
+            return@withPermit AnalysisHistory(cached.value, cached.at, false)
+        }
+        try {
+            val raw = api.history(id).history ?: error("Missing player history")
+            // Missing fixture/round makes the response incomplete, not an empty valid history.
+            require(raw.all { it.fixture != null && it.round != null })
+            val rows = raw.map { r -> AnalysisMatch(r.fixture!!, r.round!!, r.kickoff,
+                r.minutes, r.points, r.goals, r.assists, r.xg?.toDoubleOrNull(),
+                r.xa?.toDoubleOrNull(), r.xgc?.toDoubleOrNull()) }
+            val at = System.currentTimeMillis()
+            historyCache[id] = Entry(rows, at)
+            AnalysisHistory(rows, at, false)
+        } catch (e: CancellationException) { throw e
+        } catch (_: Exception) { cached?.let { AnalysisHistory(it.value, it.at, true) } }
+    }
+
+    suspend fun load(squadIds: Set<Int>, force: Boolean = false): AnalysisInputs = withContext(Dispatchers.IO) {
+        val cached = baseCache
+        var stale = false
+        val base = if (!force && cached != null && System.currentTimeMillis() - cached.at < TTL) cached else {
+            try {
+                val fetched = coroutineScope {
+                    val boot = async { api.bootstrap() }
+                    val fixtures = async { api.fixtures() }
+                    val b = boot.await()
+                    require(!b.elements.isNullOrEmpty() && !b.events.isNullOrEmpty())
+                    b to fixtures.await().map { f -> AnalysisFixture(f.id, f.event, f.kickoff,
+                        f.home, f.away, f.homeDifficulty, f.awayDifficulty, f.finished) }
+                }
+                Entry(fetched, System.currentTimeMillis()).also { baseCache = it }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { stale = true; cached ?: throw e }
+        }
+        val histories = loadHistories(squadIds, force)
+        AnalysisInputs(base.value.first, base.value.second, histories, base.at,
+            stale || histories.values.any { it?.stale == true })
+    }
+
+    suspend fun loadHistories(ids: Set<Int>, force: Boolean = false): Map<Int, AnalysisHistory?> = coroutineScope {
+        ids.map { id -> async(Dispatchers.IO) { id to history(id, force) } }.awaitAll().toMap()
+    }
+}
+
+
+/** Process-memory snapshots only. Never reused across a different GW or squad. */
+object TeamAnalysisSnapshots {
+    private data class SquadKey(val gw: Int, val ids: List<Int>)
+    private data class OptionKey(val squad: SquadKey, val price: String, val sourceAt: Long, val targets: List<Int>)
+    private val inputs = linkedMapOf<SquadKey, AnalysisInputs>()
+    private val options = linkedMapOf<OptionKey, Map<Int, PerformanceSummary?>>()
+    private fun key(gw: Int, ids: Set<Int>) = SquadKey(gw, ids.sorted())
+    @Synchronized fun peek(gw: Int, ids: Set<Int>): AnalysisInputs? = inputs[key(gw, ids)]
+    @Synchronized fun save(gw: Int, ids: Set<Int>, value: AnalysisInputs) {
+        inputs[key(gw, ids)] = value
+        while (inputs.size > 4) inputs.remove(inputs.keys.first())
+    }
+    @Synchronized fun peekOptions(gw: Int, ids: Set<Int>, price: String, sourceAt: Long, targets: List<Int>): Map<Int, PerformanceSummary?>? =
+        options[OptionKey(key(gw, ids), price, sourceAt, targets.sorted())]
+    @Synchronized fun saveOptions(gw: Int, ids: Set<Int>, price: String, sourceAt: Long, targets: List<Int>, value: Map<Int, PerformanceSummary?>) {
+        options[OptionKey(key(gw, ids), price, sourceAt, targets.sorted())] = value.toMap()
+        while (options.size > 8) options.remove(options.keys.first())
+    }
+}
+
+

@@ -5,6 +5,7 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.core.content.edit
 
 data class WidgetContributor(
     val displayName: String,
@@ -101,16 +102,12 @@ object LiveWidgetStorage {
         }
 
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_MANAGER_ID, snapshot.managerId)
-            .putString(KEY_SNAPSHOT_JSON, json.toString())
-            .apply()
+            .edit {
+                putInt(KEY_MANAGER_ID, snapshot.managerId)
+                    .putString(KEY_SNAPSHOT_JSON, json.toString())
+            }
     }
 
-    fun getSavedManagerId(context: Context): Int {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_MANAGER_ID, -1)
-    }
 
     fun loadSnapshot(context: Context): LiveWidgetSnapshot? {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

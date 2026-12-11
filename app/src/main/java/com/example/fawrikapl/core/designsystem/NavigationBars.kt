@@ -53,6 +53,10 @@ import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplText
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.unit.Dp
 
 enum class NavTab(
     val title: String,
@@ -207,4 +211,16 @@ fun StandardBottomNavigationBar(
             }
         }
     }
+}
+
+object FplDimens {
+    val BottomBarHeight: Dp = 80.dp
+    val BottomBarMargin: Dp = 0.dp
+    val ContentBottomGap: Dp = 12.dp
+}
+
+@Composable
+fun bottomBarContentPadding(): Dp {
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return FplDimens.BottomBarHeight + FplDimens.BottomBarMargin + navInset + FplDimens.ContentBottomGap
 }

@@ -52,3 +52,10 @@ data class PlayerDto(
             else -> "FWD"
         }
 }
+
+
+data class PlayerBoardDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("playerIds") val playerIds: List<Int> = emptyList()
+)

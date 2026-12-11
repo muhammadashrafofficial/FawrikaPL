@@ -57,6 +57,8 @@ object FixturesRepository {
     /** آخر نسخة محفوظة (حتى لو قديمة) لعرض فوري من غير انتظار. */
     fun peekSeason(): List<FixtureDto>? = seasonEntry?.data
 
+    /** آخر نسخة محفوظة لجولة معينة لعرض فوري من غير انتظار. */
+    fun peekGameweek(gw: Int): List<FixtureDto>? = gwEntries[gw]?.data
     suspend fun getSeason(force: Boolean = false): List<FixtureDto> {
         return seasonMutex.withLock {
             val cached = seasonEntry
@@ -107,3 +109,4 @@ object FixturesRepository {
         gwEntries.replaceAll { _, e -> Entry(e.data, 0L) }
     }
 }
+

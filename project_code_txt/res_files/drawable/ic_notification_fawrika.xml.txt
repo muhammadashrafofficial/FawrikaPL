@@ -1,0 +1,10 @@
+﻿<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- درع خارجي مع جناحي نسر مبسّطين باللون الأبيض الصافي -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2L4,5.5V11.2C4,16.4 7.4,21.1 12,22.5C16.6,21.1 20,16.4 20,11.2V5.5L12,2ZM16.8,10.5L13.5,12.2L14.5,15.5L12,13.6L9.5,15.5L10.5,12.2L7.2,10.5L11,10.3L12,7L13,10.3L16.8,10.5Z" />
+</vector>

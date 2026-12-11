@@ -1,6 +1,6 @@
 package com.example.fawrikapl.features.home.analysis
 
-
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.PickDto
@@ -9,6 +9,7 @@ import com.example.fawrikapl.core.model.SeasonHistoryEventRawDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.network.RetrofitClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -64,7 +65,7 @@ object AnalyzeRepository {
             val api = RetrofitClient.api
 
             val bootstrapDeferred = async { api.getBootstrap() }
-            val fixturesDeferred = async { api.getFixtures() }
+            val fixturesDeferred = async { FixturesRepository.getSeason() }
             val entryDeferred = async { api.getManagerEntry(managerId) }
             val historyDeferred = async { api.getManagerHistory(managerId) }
 
@@ -73,7 +74,15 @@ object AnalyzeRepository {
             val targetGw = requestedGameweek.takeIf { it > 0 } ?: entry.currentEvent
 
             val picksDeferred = async { api.getManagerPicks(managerId, targetGw) }
-            val liveDeferred = async { runCatching { api.getEventLive(targetGw) }.getOrNull() }
+            val liveDeferred = async {
+                try {
+                    api.getEventLive(targetGw)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
 
             val fixtures = fixturesDeferred.await()
             val history = historyDeferred.await()
@@ -134,7 +143,7 @@ object AnalyzeRepository {
                 .maxByOrNull { it.liveRawPoints }
                 ?: squadPlayers.maxByOrNull { it.liveRawPoints }
 
-            val benchPoints = entryHist?.pointsOnBench?.takeIf { it > 0 }
+            val benchPoints = entryHist?.pointsOnBench
                 ?: squadPlayers.filter { it.pick.pitchPosition in 12..15 }.sumOf { it.liveRawPoints }
 
             val rawValue = entryHist?.value?.takeIf { it > 0 } ?: currentHist?.value ?: 0

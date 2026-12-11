@@ -1,40 +1,5 @@
 package com.example.fawrikapl.features.home.live
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.FixtureStatEntryDto
 import com.example.fawrikapl.core.model.GameweekDto
@@ -42,13 +7,12 @@ import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.ui.theme.FplCyan
-import com.example.fawrikapl.ui.theme.FplDarkBg
-import com.example.fawrikapl.ui.theme.FplGreen
-import com.example.fawrikapl.ui.theme.FplPink
-import com.example.fawrikapl.ui.theme.FplPurple
-import com.example.fawrikapl.ui.theme.FplSurface
-import com.example.fawrikapl.ui.theme.FplText
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.exp
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -58,15 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.pow
-import kotlin.math.roundToInt
-import androidx.compose.material3.HorizontalDivider
+
 data class SampledPickSlot(
     val playerId: Int,
     val pitchPosition: Int,
@@ -102,6 +58,16 @@ data class LivePlayerBadgeInfo(
     val totalLivePoints: Int get() = baseGwPoints + pendingBonus
 }
 
+data class RankMoverInfo(
+    val playerId: Int,
+    val playerName: String,
+    val totalPoints: Int,
+    val effectiveOwnershipPercent: Double,
+    val userMultiplier: Int,
+    val netPointsGainVsTier: Double,
+    val estimatedRankImpact: Int
+)
+
 data class LiveTeamInsights(
     val playersLeftCount: Int,
     val isCaptainLeft: Boolean,
@@ -116,7 +82,17 @@ data class LiveTeamInsights(
     val activeChipLabel: String?,
     val pendingAutoSubsCount: Int,
     val hasAnyLiveMatch: Boolean,
-    val playerInsights: Map<Int, LivePlayerBadgeInfo>
+    val playerInsights: Map<Int, LivePlayerBadgeInfo>,
+    val grossGwPoints: Int = liveGwPoints + transferHitsCost,
+    val rankDeltaPercent: Double = if (baselineOverallRank > 0) {
+        (rankDelta.toDouble() / baselineOverallRank.toDouble()) * 100.0
+    } else {
+        0.0
+    },
+    val tierAvgPlayersLeft: Double? = null,
+    val topRankHero: RankMoverInfo? = null,
+    val topRankThreat: RankMoverInfo? = null,
+    val isUsingTierSampleEo: Boolean = false
 )
 
 data class StatBreakdownItem(
@@ -134,6 +110,12 @@ data class PlayerLiveBreakdown(
 )
 
 private class TimedValue<T>(val value: T, val savedAtMs: Long = System.currentTimeMillis())
+
+private data class PeerResolvedOutcome(
+    val netPoints: Int,
+    val activeMultipliers: Map<Int, Int>,
+    val playersLeftCount: Int
+)
 
 object LivePointsEngine {
 
@@ -259,7 +241,7 @@ object LivePointsEngine {
 
     /**
      * سحب صفحة واحدة (50 فريقاً) من الدوري العام (314) عند رقم الصفحة المطابق لترتيبك،
-     * وجلب تشكيلات 20 فريقاً منهم بالتوازي لحساب الوسيط الفعلي لنقاطهم الصافية.
+     * وجلب تشكيلات 20 فريقاً منهم بالتوازي لحساب الوسيط الفعلي لنقاطهم الصافية وملكية الشريحة.
      */
     suspend fun fetchTierSample(
         targetRank: Int,
@@ -305,7 +287,6 @@ object LivePointsEngine {
 
                 if (allRows.isEmpty()) return@withContext emptyList()
 
-                // اختيار 20 فريقاً موزعين بالتساوي عبر الصفحة المكونة من 50 فريقاً
                 val selectedRows = if (allRows.size <= TIER_SAMPLE_SIZE) {
                     allRows
                 } else {
@@ -530,10 +511,7 @@ object LivePointsEngine {
         // 1. حساب البونص المتوقع (3, 2, 1) لكل مباراة لم يُعتمد بونصها الرسمي بعد
         val pendingBonusByPlayer = computeAllPendingBonus(fixtures, playersById)
 
-        // 2. حساب نسبة الملكية المؤثرة (EO%) لكل لاعب
-        val eoByPlayer = computeEffectiveOwnershipMap(players)
-
-        // 3. تحديد حالة كل فريق (هل انتهت جميع مبارياته في الجولة أم لا)
+        // 2. تحديد حالة كل فريق (هل انتهت جميع مبارياته في الجولة أم لا)
         val teamAllFinished = mutableMapOf<Int, Boolean>()
 
         if (fixtures.isNotEmpty()) {
@@ -563,7 +541,56 @@ object LivePointsEngine {
             }
         }
 
-        // 4. محاكاة التبديلات التلقائية (Auto-Subs)
+        // 3. تحليل عينة الشريحة مرة واحدة لحساب Safety + Tier EO% + متوسط المتبقي
+        val effectiveSample = sampledTierEntries.ifEmpty {
+            currentGw?.id?.let { latestSampleByGw[it] }.orEmpty()
+        }
+
+        val peerOutcomePairs = if (effectiveSample.size >= 5) {
+            effectiveSample.map { peer ->
+                peer to computePeerLiveOutcome(
+                    peer = peer,
+                    playersById = playersById,
+                    pendingBonusByPlayer = pendingBonusByPlayer,
+                    teamAllFinished = teamAllFinished,
+                    rawPointsOf = ::rawPointsOf,
+                    didNotPlayAndFinished = ::didNotPlayAndFinished
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val peerOutcomes = peerOutcomePairs.map { it.second }
+        val outcomesWithPicks = peerOutcomePairs
+            .filter { it.first.picks.isNotEmpty() }
+            .map { it.second }
+        val useSampledTierStats = outcomesWithPicks.size >= 5
+
+        val globalEoByPlayer = computeEffectiveOwnershipMap(players)
+        val eoByPlayer: Map<Int, Double> = if (useSampledTierStats) {
+            val multiplierSum = mutableMapOf<Int, Int>()
+            for (outcome in outcomesWithPicks) {
+                outcome.activeMultipliers.forEach { (pid, mult) ->
+                    multiplierSum[pid] = (multiplierSum[pid] ?: 0) + mult
+                }
+            }
+            val sampleSize = outcomesWithPicks.size.toDouble()
+            players.associate { p ->
+                val sampledEo = ((multiplierSum[p.id] ?: 0) / sampleSize) * 100.0
+                p.id to sampledEo
+            }
+        } else {
+            globalEoByPlayer
+        }
+
+        val tierAvgPlayersLeft: Double? = if (useSampledTierStats) {
+            outcomesWithPicks.map { it.playersLeftCount }.average()
+        } else {
+            null
+        }
+
+        // 4. محاكاة التبديلات التلقائية (Auto-Subs) لتشكيلتك
         val activeChip = managerInfo.activeChip
         val isBenchBoost = activeChip.equals("bboost", ignoreCase = true) ||
                 managerPicks.count { it.multiplier > 0 } > 11
@@ -629,6 +656,7 @@ object LivePointsEngine {
         var playersLeftCount = 0
         var isCaptainLeft = false
         val badgeMap = mutableMapOf<Int, LivePlayerBadgeInfo>()
+        val userActiveMultMap = mutableMapOf<Int, Int>()
 
         for (pick in managerPicks) {
             val player = playersById[pick.playerId] ?: continue
@@ -654,6 +682,7 @@ object LivePointsEngine {
                 player.id == effectiveCaptainId -> capMultiplier
                 else -> 1
             }
+            userActiveMultMap[player.id] = mult
 
             val basePts = rawPointsOf(player)
             val pendingBonus = pendingBonusByPlayer[player.id] ?: 0
@@ -684,26 +713,43 @@ object LivePointsEngine {
             )
         }
 
+        // 8. تحديد أكبر رافع (Hero) وأكبر مهدد (Threat) لترتيبك في الجولة
+        val allMovers = players.mapNotNull { player ->
+            val totalPts = rawPointsOf(player) + (pendingBonusByPlayer[player.id] ?: 0)
+            val userMult = userActiveMultMap[player.id] ?: 0
+            if (totalPts <= 0 && userMult == 0) return@mapNotNull null
+
+            val eo = eoByPlayer[player.id] ?: (player.ownership.toDoubleOrNull() ?: 0.0)
+            val userExposure = userMult * 100.0
+            val netGainVsTier = ((userExposure - eo) / 100.0) * totalPts
+            val rankImpact = (baselineRank * (1.0 - exp(-0.042 * netGainVsTier.coerceIn(-25.0, 25.0)))).roundToInt()
+
+            RankMoverInfo(
+                playerId = player.id,
+                playerName = player.name,
+                totalPoints = totalPts,
+                effectiveOwnershipPercent = eo,
+                userMultiplier = userMult,
+                netPointsGainVsTier = netGainVsTier,
+                estimatedRankImpact = rankImpact
+            )
+        }
+
+        val topHero = allMovers
+            .filter { it.netPointsGainVsTier >= 1.2 && it.userMultiplier > 0 }
+            .maxByOrNull { it.netPointsGainVsTier }
+
+        val topThreat = allMovers
+            .filter { it.netPointsGainVsTier <= -1.2 && it.totalPoints > 0 }
+            .minByOrNull { it.netPointsGainVsTier }
+
         // خصم تكلفة السالب للحصول على صافي نقاط الجولة الحقيقي
         val validHitsCost = transferHitsCost.coerceAtLeast(0)
         val netLiveGwPoints = grossGwPoints - validHitsCost
 
-        // 8. حساب نقطة الأمان (Safety Score) من الوسيط الفعلي لعينة شريحة الترتيب
-        val effectiveSample = sampledTierEntries.ifEmpty {
-            currentGw?.id?.let { latestSampleByGw[it] }.orEmpty()
-        }
-
-        val sampledMedianSafety: Int? = if (effectiveSample.size >= 5) {
-            val netScores = effectiveSample.map { peer ->
-                computePeerLiveNetPoints(
-                    peer = peer,
-                    playersById = playersById,
-                    pendingBonusByPlayer = pendingBonusByPlayer,
-                    rawPointsOf = ::rawPointsOf,
-                    didNotPlayAndFinished = ::didNotPlayAndFinished
-                )
-            }.sorted()
-
+        // 9. حساب نقطة الأمان (Safety Score) من الوسيط الفعلي لعينة شريحة الترتيب
+        val sampledMedianSafety: Int? = if (peerOutcomes.size >= 5) {
+            val netScores = peerOutcomes.map { it.netPoints }.sorted()
             val mid = netScores.size / 2
             val medianValue = if (netScores.size % 2 == 1) {
                 netScores[mid].toDouble()
@@ -720,7 +766,7 @@ object LivePointsEngine {
             val weightedFieldScore = players.sumOf { p ->
                 val pts = rawPointsOf(p) + (pendingBonusByPlayer[p.id] ?: 0)
                 val rawOwn = p.ownership.toDoubleOrNull() ?: 0.0
-                val fullEo = eoByPlayer[p.id] ?: rawOwn
+                val fullEo = globalEoByPlayer[p.id] ?: rawOwn
                 val capShareOnly = (fullEo - rawOwn).coerceAtLeast(0.0)
                 val activeEffectiveWeight = (rawOwn * starterRatio + capShareOnly) / 100.0
                 pts * activeEffectiveWeight
@@ -769,6 +815,11 @@ object LivePointsEngine {
         }
 
         val rankDelta = baselineRank - liveRank
+        val rankDeltaPct = if (baselineRank > 0) {
+            (rankDelta.toDouble() / baselineRank.toDouble()) * 100.0
+        } else {
+            0.0
+        }
 
         val chipDisplay = when (activeChip?.lowercase()) {
             "3xc" -> "TRIPLE CAP"
@@ -792,21 +843,31 @@ object LivePointsEngine {
             activeChipLabel = chipDisplay,
             pendingAutoSubsCount = subbedInIds.size,
             hasAnyLiveMatch = hasLive,
-            playerInsights = badgeMap
+            playerInsights = badgeMap,
+            grossGwPoints = grossGwPoints,
+            rankDeltaPercent = rankDeltaPct,
+            tierAvgPlayersLeft = tierAvgPlayersLeft,
+            topRankHero = topHero,
+            topRankThreat = topThreat,
+            isUsingTierSampleEo = useSampledTierStats
         )
     }
 
-    /**
-     * يحسب صافي النقاط المباشرة لكل فريق في عينة الشريحة شاملاً التبديلات التلقائية والكابتن والبونص والسالب.
-     */
-    private fun computePeerLiveNetPoints(
+    private fun computePeerLiveOutcome(
         peer: SampledManagerEntry,
         playersById: Map<Int, PlayerDto>,
         pendingBonusByPlayer: Map<Int, Int>,
+        teamAllFinished: Map<Int, Boolean>,
         rawPointsOf: (PlayerDto) -> Int,
         didNotPlayAndFinished: (PlayerDto) -> Boolean
-    ): Int {
-        if (peer.picks.isEmpty()) return peer.fallbackEventTotal
+    ): PeerResolvedOutcome {
+        if (peer.picks.isEmpty()) {
+            return PeerResolvedOutcome(
+                netPoints = peer.fallbackEventTotal,
+                activeMultipliers = emptyMap(),
+                playersLeftCount = 0
+            )
+        }
 
         val isBenchBoost = peer.activeChip.equals("bboost", ignoreCase = true) ||
                 peer.picks.count { it.multiplier > 0 } > 11
@@ -861,6 +922,9 @@ object LivePointsEngine {
         val capMultiplier = if (captainPick != null && captainPick.multiplier >= 3) 3 else 2
 
         var grossPts = 0
+        var leftCount = 0
+        val multMap = mutableMapOf<Int, Int>()
+
         for (pick in peer.picks) {
             val player = playersById[pick.playerId] ?: continue
             val isStarter = pick.pitchPosition <= 11
@@ -871,12 +935,22 @@ object LivePointsEngine {
             }
             if (!isActive) continue
 
+            if (teamAllFinished[player.teamId] != true) {
+                leftCount++
+            }
+
             val mult = if (player.id == effectiveCaptainId) capMultiplier else 1
+            multMap[player.id] = mult
+
             val pts = rawPointsOf(player) + (pendingBonusByPlayer[player.id] ?: 0)
             grossPts += pts * mult
         }
 
-        return grossPts - peer.transferHitsCost.coerceAtLeast(0)
+        return PeerResolvedOutcome(
+            netPoints = grossPts - peer.transferHitsCost.coerceAtLeast(0),
+            activeMultipliers = multMap,
+            playersLeftCount = leftCount
+        )
     }
 
     /**
@@ -984,532 +1058,5 @@ object LivePointsEngine {
             }
         }
         return result
-    }
-}
-
-@Composable
-fun LiveRankHeaderCard(
-    insights: LiveTeamInsights,
-    gwId: Int,
-    modifier: Modifier = Modifier
-) {
-    val isRankUp = insights.rankDelta >= 0
-    val deltaColor = if (isRankUp) FplGreen else FplPink
-    val arrowSymbol = if (isRankUp) "▲" else "▼"
-    val formattedRank = String.format(Locale.US, "%,d", insights.liveOverallRank)
-    val formattedDelta = String.format(Locale.US, "%,d", abs(insights.rankDelta))
-
-    val safety = insights.safetyScore.coerceAtLeast(0)
-    val userPts = insights.liveGwPoints.coerceAtLeast(0)
-    val margin = insights.liveGwPoints - insights.safetyScore
-    val isAboveSafety = margin >= 0
-    val safetyStatusColor = if (isAboveSafety) FplGreen else FplPink
-
-    val pointsSubtitle = buildString {
-        if (insights.projectedBonusTotal > 0) {
-            append("+${insights.projectedBonusTotal} bonus")
-        } else {
-            append("Subs")
-        }
-        if (insights.transferHitsCost > 0) {
-            append(" (-${insights.transferHitsCost})")
-        }
-    }
-    val pointsSubColor = if (insights.transferHitsCost > 0) FplPink else FplCyan
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        FplPurple.copy(alpha = 0.85f),
-                        FplSurface,
-                        FplDarkBg
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                color = if (insights.hasAnyLiveMatch) FplGreen.copy(alpha = 0.5f) else FplCyan.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(18.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // 1. الصف العلوي المدمج: الترتيب العام (يسار) مقابل نقاط الجولة (يمين)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1.3f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "LIVE OVERALL RANK",
-                            color = FplText.copy(alpha = 0.65f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.5.sp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(deltaColor.copy(alpha = 0.16f))
-                                .border(0.7.dp, deltaColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                        ) {
-                            Text(
-                                text = if (insights.rankDelta == 0) "• 0" else "$arrowSymbol ${if (isRankUp) "+" else "-"}$formattedDelta",
-                                color = deltaColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formattedRank,
-                        color = FplText,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "GW$gwId POINTS",
-                            color = FplText.copy(alpha = 0.65f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.5.sp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(pointsSubColor.copy(alpha = 0.14f))
-                                .border(0.7.dp, pointsSubColor.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                        ) {
-                            Text(
-                                text = pointsSubtitle,
-                                color = pointsSubColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = "${insights.liveGwPoints}",
-                            color = FplGreen,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "PTS",
-                            color = FplGreen.copy(alpha = 0.85f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(bottom = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                thickness = 0.8.dp,
-                color = FplText.copy(alpha = 0.1f)
-            )
-
-            // 2. شريط قياس الأمان (Safety Score Gauge) بدون سطر تكرار سفلي
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "SAFETY: $safety PTS",
-                        color = FplText.copy(alpha = 0.9f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.4.sp
-                    )
-
-                    Text(
-                        text = if (isAboveSafety) "+$margin ABOVE SAFETY" else "${abs(margin)} BELOW SAFETY",
-                        color = safetyStatusColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.3.sp
-                    )
-                }
-
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val trackWidth = maxWidth
-                    val scaleMax = maxOf(
-                        (safety * 1.42f).toInt(),
-                        (userPts * 1.18f).toInt(),
-                        10
-                    ).toFloat()
-                    val safetyFraction = (safety / scaleMax).coerceIn(0.08f, 0.90f)
-                    val userFraction = (userPts / scaleMax).coerceIn(0.03f, 0.96f)
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        // المسار الخلفي
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(FplText.copy(alpha = 0.12f))
-                        )
-
-                        // شريط نقاطك الحالي
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(userFraction)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            safetyStatusColor.copy(alpha = 0.65f),
-                                            safetyStatusColor
-                                        )
-                                    )
-                                )
-                        )
-
-                        // علامة خط الأمان (Safety Threshold Tick)
-                        val safetyOffsetX = (trackWidth * safetyFraction - 1.25.dp)
-                            .coerceIn(0.dp, trackWidth - 2.5.dp)
-                        Box(
-                            modifier = Modifier
-                                .offset(x = safetyOffsetX)
-                                .width(2.5.dp)
-                                .height(13.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(FplCyan)
-                        )
-
-                        // مؤشر نقاطك الدائري
-                        val dotOffsetX = (trackWidth * userFraction - 5.dp)
-                            .coerceIn(0.dp, trackWidth - 10.dp)
-                        Box(
-                            modifier = Modifier
-                                .offset(x = dotOffsetX)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(safetyStatusColor)
-                                .border(1.5.dp, FplDarkBg, CircleShape)
-                        )
-                    }
-                }
-            }
-
-            // 3. شريط الحالة السفلي الموحد (الخاصية | التبديلات | المتبقي)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(FplDarkBg.copy(alpha = 0.72f))
-                    .border(0.8.dp, FplText.copy(alpha = 0.1f), RoundedCornerShape(10.dp))
-                    .padding(vertical = 5.dp, horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Bolt,
-                        contentDescription = null,
-                        tint = FplGreen,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "CHIP: ${insights.activeChipLabel ?: "NONE"}",
-                        color = if (insights.activeChipLabel != null) FplGreen else FplText.copy(alpha = 0.78f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(12.dp)
-                        .background(FplText.copy(alpha = 0.14f))
-                )
-
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Sync,
-                        contentDescription = null,
-                        tint = if (insights.pendingAutoSubsCount > 0) Color(0xFFFFB703) else FplCyan,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "SUBS: ${insights.pendingAutoSubsCount}",
-                        color = if (insights.pendingAutoSubsCount > 0) Color(0xFFFFB703) else FplText.copy(alpha = 0.78f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(12.dp)
-                        .background(FplText.copy(alpha = 0.14f))
-                )
-
-                val leftText = when {
-                    insights.playersLeftCount == 0 -> "ALL PLAYED"
-                    insights.isCaptainLeft -> "${insights.playersLeftCount} LEFT + (C)"
-                    else -> "${insights.playersLeftCount} LEFT"
-                }
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = if (insights.playersLeftCount > 0) FplCyan else FplText.copy(alpha = 0.6f),
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = leftText,
-                        color = if (insights.playersLeftCount > 0) FplCyan else FplText.copy(alpha = 0.68f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlayerLiveBreakdownSheet(
-    player: PlayerDto,
-    playerTitle: String,
-    badgeInfo: LivePlayerBadgeInfo?,
-    breakdown: PlayerLiveBreakdown?,
-    fixtures: List<FixtureDto>,
-    onDismiss: () -> Unit
-) {
-    val bpsRankInfo = remember(player.id, player.teamId, fixtures) {
-        val match = fixtures.find { it.teamH == player.teamId || it.teamA == player.teamId }
-        val bpsGroup = match?.stats?.find { it.identifier == "bps" }
-        val allBps = (bpsGroup?.home.orEmpty() + bpsGroup?.away.orEmpty()).sortedByDescending { it.value }
-        val idx = allBps.indexOfFirst { it.element == player.id }
-        if (idx != -1) Pair(idx + 1, allBps[idx].value) else null
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = FplSurface,
-        contentColor = FplText,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = playerTitle,
-                        color = FplText,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    if (bpsRankInfo != null) {
-                        Text(
-                            text = "Match BPS Rank: #${bpsRankInfo.first} (${bpsRankInfo.second} BPS)",
-                            color = FplCyan,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(FplGreen.copy(alpha = 0.18f))
-                        .border(1.dp, FplGreen.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    val total = badgeInfo?.totalLivePoints ?: breakdown?.totalPoints ?: player.gwPoints
-                    Text(
-                        text = "$total PTS",
-                        color = FplGreen,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-            }
-
-            if (badgeInfo != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(FplDarkBg.copy(alpha = 0.75f))
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            text = "EFFECTIVE OWNERSHIP",
-                            color = FplText.copy(alpha = 0.6f),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%.1f%%", badgeInfo.effectiveOwnershipPercent),
-                            color = FplText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "RANK IMPACT",
-                            color = FplText.copy(alpha = 0.6f),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val impact = badgeInfo.estimatedRankImpact
-                        val impactColor = if (impact >= 0) FplGreen else FplPink
-                        val formatted = String.format(Locale.US, "%,d", abs(impact))
-                        Text(
-                            text = if (impact == 0) "Neutral" else "${if (impact > 0) "▲ +" else "▼ -"}$formatted",
-                            color = impactColor,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = "POINTS BREAKDOWN",
-                color = FplText.copy(alpha = 0.65f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            val statRows = breakdown?.stats.orEmpty()
-            if (statRows.isEmpty()) {
-                Text(
-                    text = "No live match events recorded yet.",
-                    color = FplText.copy(alpha = 0.6f),
-                    fontSize = 13.sp
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    statRows.forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(FplDarkBg.copy(alpha = 0.55f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = item.label,
-                                color = FplText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            val ptsColor = if (item.points >= 0) FplGreen else FplPink
-                            Text(
-                                text = "${if (item.points > 0) "+" else ""}${item.points} pts",
-                                color = ptsColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (badgeInfo != null && badgeInfo.pendingBonus > 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(FplCyan.copy(alpha = 0.14f))
-                        .border(0.8.dp, FplCyan.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Projected Live Bonus (BPS)",
-                        color = FplCyan,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "+${badgeInfo.pendingBonus} pts",
-                        color = FplCyan,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-        }
     }
 }

@@ -17,16 +17,15 @@ import com.example.fawrikapl.core.notification.FplAlertManager
 import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
 import com.google.firebase.messaging.FirebaseMessaging
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 sealed interface PendingNotificationAction {
     data object ToggleDeadline : PendingNotificationAction
@@ -40,22 +39,21 @@ sealed interface PendingNotificationAction {
     ) : PendingNotificationAction
 }
 
-
 class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
     private val userPrefs = UserPrefs(app)
 
-    private val _state = MutableStateFlow(
-        UserDataState(
-            favoriteIds = userPrefs.favoriteIds,
-            boards = userPrefs.loadBoards(),
-            watchedPlayerIds = userPrefs.watchedPlayerIds,
-            myTeamNotifications = userPrefs.myTeamNotificationsEnabled,
-            allPricesNotifications = userPrefs.allPricesNotificationsEnabled,
-            deadlineNotifications = userPrefs.deadlineNotificationsEnabled
+    val state: StateFlow<UserDataState>
+        field = MutableStateFlow(
+            UserDataState(
+                favoriteIds = userPrefs.favoriteIds,
+                boards = userPrefs.loadBoards(),
+                watchedPlayerIds = userPrefs.watchedPlayerIds,
+                myTeamNotifications = userPrefs.myTeamNotificationsEnabled,
+                allPricesNotifications = userPrefs.allPricesNotificationsEnabled,
+                deadlineNotifications = userPrefs.deadlineNotificationsEnabled
+            )
         )
-    )
-    val state: StateFlow<UserDataState> = _state.asStateFlow()
 
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
@@ -83,7 +81,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncMyTeamAlerts(picks: List<PickDto>) {
         val teamIds = picks.map { it.playerId }.toSet()
-        val currentState = _state.value
+        val currentState = state.value
         FplAlertManager.syncMyTeamSubscriptions(
             context = appContext,
             newTeamIds = teamIds,
@@ -96,10 +94,10 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     //                            Favorites
     // ------------------------------------------------------------------
     fun toggleFav(id: Int) {
-        val current = _state.value.favoriteIds
+        val current = state.value.favoriteIds
         val updated = if (id in current) current - id else current + id
         userPrefs.favoriteIds = updated
-        _state.update { it.copy(favoriteIds = updated) }
+        state.update { it.copy(favoriteIds = updated) }
         if (updated.isNotEmpty()) FplNotificationHelper.schedulePeriodicChecks(appContext)
     }
 
@@ -107,20 +105,21 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     //                             Boards
     // ------------------------------------------------------------------
     fun createBoard(name: String) {
-        saveBoards(_state.value.boards + PlayerBoardDto(
-            id = UUID.randomUUID().toString(),
-            name = name
-        )
+        saveBoards(
+            state.value.boards + PlayerBoardDto(
+                id = UUID.randomUUID().toString(),
+                name = name
+            )
         )
     }
 
     fun deleteBoard(boardId: String) {
-        saveBoards(_state.value.boards.filterNot { it.id == boardId })
+        saveBoards(state.value.boards.filterNot { it.id == boardId })
     }
 
     fun togglePlayerInBoard(boardId: String, playerId: Int) {
         saveBoards(
-            _state.value.boards.map { board ->
+            state.value.boards.map { board ->
                 if (board.id != boardId) board
                 else board.copy(
                     playerIds = if (playerId in board.playerIds) board.playerIds - playerId
@@ -132,16 +131,16 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun saveBoards(updated: List<PlayerBoardDto>) {
         userPrefs.saveBoards(updated)
-        _state.update { it.copy(boards = updated) }
+        state.update { it.copy(boards = updated) }
     }
 
     // ------------------------------------------------------------------
     //                           Notifications
     // ------------------------------------------------------------------
     fun toggleDeadlineNotifications() {
-        val newState = !_state.value.deadlineNotifications
+        val newState = !state.value.deadlineNotifications
         userPrefs.deadlineNotificationsEnabled = newState
-        _state.update { it.copy(deadlineNotifications = newState) }
+        state.update { it.copy(deadlineNotifications = newState) }
         if (newState) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
             FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
@@ -153,9 +152,9 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleAllPricesNotifications() {
-        val newState = !_state.value.allPricesNotifications
+        val newState = !state.value.allPricesNotifications
         userPrefs.allPricesNotificationsEnabled = newState
-        _state.update { it.copy(allPricesNotifications = newState) }
+        state.update { it.copy(allPricesNotifications = newState) }
         if (newState) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
             toast("تم تفعيل ملخص تغيرات الأسعار 💰")
@@ -165,11 +164,11 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleWatchPlayer(player: PlayerDto, allPlayers: List<PlayerDto>) {
-        val current = _state.value.watchedPlayerIds
+        val current = state.value.watchedPlayerIds
         val isAdding = player.id !in current
         val updated = if (isAdding) current + player.id else current - player.id
         userPrefs.watchedPlayerIds = updated
-        _state.update { it.copy(watchedPlayerIds = updated) }
+        state.update { it.copy(watchedPlayerIds = updated) }
 
         val topic = "player_${player.id}"
 
@@ -181,7 +180,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     context = appContext,
                     freshPlayers = allPlayers,
                     myTeamIds = emptySet(),
-                    watchedIds = _state.value.watchedPlayerIds,
+                    watchedIds = updated,
                     trackAllPlayersPrices = false
                 )
             }
@@ -194,7 +193,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         } else {
-            val isProtectedByMyTeam = _state.value.myTeamNotifications &&
+            val isProtectedByMyTeam = state.value.myTeamNotifications &&
                     player.id in FplAlertManager.getSavedMyTeamIds(appContext)
 
             if (!isProtectedByMyTeam) {
@@ -212,15 +211,15 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         managerPicks: List<PickDto>,
         currentGwId: Int
     ) {
-        val newState = !_state.value.myTeamNotifications
+        val newState = !state.value.myTeamNotifications
         userPrefs.myTeamNotificationsEnabled = newState
-        _state.update { it.copy(myTeamNotifications = newState) }
+        state.update { it.copy(myTeamNotifications = newState) }
 
         syncMyTeamAlerts(managerPicks)
 
         if (newState) {
             val teamIds = managerPicks.map { it.playerId }.toSet()
-            val watchedSnapshot = _state.value.watchedPlayerIds
+            val watchedSnapshot = state.value.watchedPlayerIds
             managerInfo?.let { cacheMyTeamIds(appContext, it.id, currentGwId, managerPicks) }
 
             viewModelScope.launch(Dispatchers.Default) {
@@ -245,7 +244,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearAllWatchedPlayers() {
-        val current = _state.value
+        val current = state.value
         val protectedIds = if (current.myTeamNotifications) {
             FplAlertManager.getSavedMyTeamIds(appContext)
         } else emptySet()
@@ -253,17 +252,17 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
             FirebaseMessaging.getInstance().unsubscribeFromTopic("player_$id")
         }
         userPrefs.watchedPlayerIds = emptySet()
-        _state.update { it.copy(watchedPlayerIds = emptySet()) }
+        state.update { it.copy(watchedPlayerIds = emptySet()) }
     }
 
     fun clearManagerAlerts() {
         pendingAction = null
         userPrefs.myTeamNotificationsEnabled = false
         FplAlertManager.syncMyTeamSubscriptions(
-            appContext, emptySet(), false, _state.value.watchedPlayerIds
+            appContext, emptySet(), false, state.value.watchedPlayerIds
         )
         userPrefs.clearManagerCache()
-        _state.update { it.copy(myTeamNotifications = false) }
+        state.update { it.copy(myTeamNotifications = false) }
     }
 
     private fun toast(message: String) {

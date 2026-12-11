@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.fawrikapl.core.data.BootstrapRepository
 import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.data.FplRepository
 import com.example.fawrikapl.core.data.UserPrefs
@@ -13,6 +14,8 @@ import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.network.FplNativeNetwork
 import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.core.notification.NotificationCoordinator
+import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -20,21 +23,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
-import java.io.IOException
-import kotlin.time.Duration.Companion.milliseconds
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository: com.example.fawrikapl.core.data.BootstrapRepository = FplRepository(app)
+    private val repository: BootstrapRepository = FplRepository(app)
     private val userPrefs = UserPrefs(app)
 
-    private val _state = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))
-    val state: StateFlow<MainUiState> = _state.asStateFlow()
+    val state: StateFlow<MainUiState>
+        field = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))
 
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
@@ -55,10 +55,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     //               Initial load (كاش أولاً ثم الشبكة)
     // ------------------------------------------------------------------
     fun loadInitialData() {
-        if (_state.value.isRefreshing) return
+        if (state.value.isRefreshing) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.update { it.copy(errorMessage = null, isLoading = it.players.isEmpty()) }
+            state.update { it.copy(errorMessage = null, isLoading = it.players.isEmpty()) }
 
             val cached = try {
                 repository.getCachedBootstrap()
@@ -70,7 +70,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             if (cached != null) {
                 val (cachedPlayers, cachedTeams, cachedGw) = cached
-                _state.update {
+                state.update {
                     it.copy(
                         players = cachedPlayers,
                         teamsMap = cachedTeams,
@@ -82,8 +82,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (repository.isBootstrapCacheFresh(10)) {
                     val gwId = cachedGw?.id ?: 1
                     loadFixtures(gwId)
-                    val storedId = _state.value.savedManagerId
-                    if (storedId != null && _state.value.managerInfo == null) {
+                    val storedId = state.value.savedManagerId
+                    if (storedId != null && state.value.managerInfo == null) {
                         refreshManager(storedId, gwId)
                     }
                     return@launch
@@ -92,7 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             try {
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
-                _state.update {
+                state.update {
                     it.copy(
                         players = players,
                         teamsMap = teams,
@@ -105,7 +105,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val gwId = gw?.id ?: 1
 
                 loadFixtures(gwId)
-                _state.value.savedManagerId?.let { refreshManager(it, gwId) }
+                state.value.savedManagerId?.let { refreshManager(it, gwId) }
 
                 NotificationCoordinator.evaluate(
                     context = getApplication(),
@@ -121,7 +121,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "initial load failed", e)
-                _state.update {
+                state.update {
                     it.copy(
                         isLoading = false,
                         errorMessage = if (it.players.isEmpty()) {
@@ -139,13 +139,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------
 
     fun refreshData() {
-        if (_state.value.isRefreshing || loadJob?.isActive == true) return
-        _state.update { it.copy(isRefreshing = true) }
+        if (state.value.isRefreshing || loadJob?.isActive == true) return
+        state.update { it.copy(isRefreshing = true) }
         viewModelScope.launch {
             try {
                 FixturesRepository.invalidate()
                 val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
-                _state.update {
+                state.update {
                     it.copy(
                         players = players,
                         teamsMap = teams,
@@ -156,7 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val gwId = gw?.id ?: 1
                 loadFixtures(gwId)
-                _state.value.savedManagerId?.let { refreshManager(it, gwId) }
+                state.value.savedManagerId?.let { refreshManager(it, gwId) }
 
                 try {
                     NotificationCoordinator.evaluate(
@@ -176,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Log.w(TAG, "refresh failed", e)
                 _events.trySend(UiEvent.Toast("تعذر التحديث، تحقق من الاتصال"))
             } finally {
-                _state.update { it.copy(isRefreshing = false) }
+                state.update { it.copy(isRefreshing = false) }
             }
         }
     }
@@ -188,7 +188,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadManager(codeText: String, navigateHomeOnSuccess: Boolean = true) {
         val id = codeText.trim().toIntOrNull()
         if (id == null || id <= 0) {
-            _state.update {
+            state.update {
                 it.copy(managerError = "Please enter a valid team code using English numerals.")
             }
             return
@@ -196,19 +196,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         managerJob?.cancel()
         val generation = ++managerGeneration
         managerJob = viewModelScope.launch {
-            _state.update { it.copy(isManagerLoading = true, managerError = null) }
+            state.update { it.copy(isManagerLoading = true, managerError = null) }
             try {
                 var attempts = 0
                 while (true) {
                     attempts++
-                    val gwId = _state.value.currentGw?.id ?: 1
+                    val gwId = state.value.currentGw?.id ?: 1
                     val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(id, gwId)
 
                     if (generation != managerGeneration) return@launch
-                    if ((_state.value.currentGw?.id ?: 1) != gwId) {
+                    if ((state.value.currentGw?.id ?: 1) != gwId) {
                         // الجولة اتغيّرت والطلب لسه جاي: نعيد بالجولة الجديدة بحد أقصى
                         if (attempts >= MAX_MANAGER_LOAD_ATTEMPTS) {
-                            _state.update { it.copy(isManagerLoading = false) }
+                            state.update { it.copy(isManagerLoading = false) }
                             return@launch
                         }
                         continue
@@ -216,7 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     userPrefs.savedManagerId = id
                     lastManagerPoll = SystemClock.elapsedRealtime()
                     cacheMyTeamIds(getApplication(), id, gwId, picks)
-                    _state.update {
+                    state.update {
                         it.copy(
                             savedManagerId = id,
                             managerInfo = mgr,
@@ -236,7 +236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     e is IOException -> "Connection problem. Check your internet and try again."
                     else -> "Couldn't load this team right now. Try again later."
                 }
-                _state.update { it.copy(isManagerLoading = false, managerError = message) }
+                state.update { it.copy(isManagerLoading = false, managerError = message) }
             }
         }
     }
@@ -247,7 +247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastManagerPoll = 0L
         userPrefs.savedManagerId = null
         userPrefs.clearManagerCache()
-        _state.update {
+        state.update {
             it.copy(
                 savedManagerId = null,
                 managerInfo = null,
@@ -280,7 +280,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshData()
             return
         }
-        val snapshot = _state.value
+        val snapshot = state.value
         if (snapshot.isLoading || snapshot.isRefreshing || snapshot.players.isEmpty()) return
         val gwId = snapshot.currentGw?.id ?: return
 
@@ -289,7 +289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         val wasLive = snapshot.teamStatuses.containsValue(MatchStatus.LIVE)
         val isLive = statuses.containsValue(MatchStatus.LIVE)
-        _state.update { it.copy(teamStatuses = statuses) }
+        state.update { it.copy(teamStatuses = statuses) }
 
         if (wasLive && !isLive) {
             lastLiveEndedAt = elapsed
@@ -298,11 +298,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (wasLive || isLive) {
             val updated = repository.overlayLiveStats(snapshot.players, gwId)
             if (updated != null) {
-                _state.update { current ->
+                state.update { current ->
                     if (current.players === snapshot.players && current.currentGw?.id == gwId)
                         current.copy(players = updated) else current
                 }
-                if (_state.value.players === updated) {
+                if (state.value.players === updated) {
                     NotificationCoordinator.evaluate(getApplication(), updated, gwId, false)
                 }
             }
@@ -326,7 +326,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadFixtures(gwId: Int) {
         val bundle = FplNativeNetwork.fetchFixturesBundle(gwId)
-        _state.update {
+        state.update {
             it.copy(teamStatuses = bundle.statuses, upcomingFixtures = bundle.upcoming)
         }
         lastLiveSync = SystemClock.elapsedRealtime()
@@ -336,10 +336,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val generation = managerGeneration
         try {
             val (mgr, picks) = FplNativeNetwork.fetchManagerAndPicks(managerId, gwId)
-            if (generation != managerGeneration || _state.value.savedManagerId != managerId ||
-                _state.value.currentGw?.id != gwId) return
+            if (generation != managerGeneration || state.value.savedManagerId != managerId ||
+                state.value.currentGw?.id != gwId) return
             lastManagerPoll = SystemClock.elapsedRealtime()
-            _state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
+            state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
             cacheMyTeamIds(getApplication(), managerId, gwId, picks)
         } catch (e: CancellationException) {
             throw e

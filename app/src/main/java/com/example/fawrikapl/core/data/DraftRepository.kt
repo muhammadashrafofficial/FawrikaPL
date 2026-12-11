@@ -1,23 +1,18 @@
-// ==========================================
-// File: DraftRepository.kt
-// core/data/DraftRepository.kt
-// ==========================================
-
 package com.example.fawrikapl.core.data
 
 import android.content.Context
-import androidx.datastore.preferences.core.edit
-import kotlinx.coroutines.flow.first
-import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 
-
-// كل اللي محتاجينه من المسودة في مكان واحد
 data class DraftSnapshot(
     val slots: String? = null,
     val positions: String? = null,
@@ -29,9 +24,13 @@ data class DraftSnapshot(
 
 object DraftRepository {
 
-    // قراءة مسودة جولة معينة
     suspend fun load(context: Context, gw: Int): DraftSnapshot {
-        val p = context.draftDataStore.data.first()
+        val p = context.draftDataStore.data
+            .catch { e ->
+                if (e is IOException) emit(emptyPreferences()) else throw e
+            }
+            .first()
+
         return DraftSnapshot(
             slots = p[DraftKeys.draftSlotsKey(gw)],
             positions = p[DraftKeys.draftPositionsKey(gw)],
@@ -42,7 +41,6 @@ object DraftRepository {
         )
     }
 
-    // حفظ المسودة كلها مرة واحدة
     suspend fun save(
         context: Context,
         gw: Int,
@@ -63,7 +61,6 @@ object DraftRepository {
         }
     }
 
-    // تفريغ مسودة جولة
     suspend fun clear(context: Context, gw: Int) {
         context.draftDataStore.edit { p ->
             p.remove(DraftKeys.draftSlotsKey(gw))
@@ -81,7 +78,7 @@ private const val DRAFT_STORE_NAME = "fawrika_draft_prefs"
 val Context.draftDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DRAFT_STORE_NAME,
     produceMigrations = { context ->
-        listOf<DataMigration<Preferences>>(
+        listOf(
             SharedPreferencesMigration(
                 context = context,
                 sharedPreferencesName = DRAFT_STORE_NAME
@@ -98,4 +95,3 @@ object DraftKeys {
     fun draftViceKey(gw: Int) = intPreferencesKey("draft_vice_gw_$gw")
     fun draftManagerKey(gw: Int) = intPreferencesKey("draft_manager_gw_$gw")
 }
-

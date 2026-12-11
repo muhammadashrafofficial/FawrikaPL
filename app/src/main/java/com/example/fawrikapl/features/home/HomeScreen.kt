@@ -1,6 +1,5 @@
 package com.example.fawrikapl.features.home
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,8 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.edit
-import com.example.fawrikapl.core.data.FixturesRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppLanguage
@@ -68,11 +67,7 @@ import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.core.model.calculateSquadPoints
 import com.example.fawrikapl.core.model.resolveGwPoints
-import com.example.fawrikapl.core.network.RetrofitClient
-import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
-import com.example.fawrikapl.core.network.fetchEventLivePoints
 import com.example.fawrikapl.core.notification.FplNotificationHelper
 import com.example.fawrikapl.features.home.analysis.AnalyzeRoute
 import com.example.fawrikapl.features.home.home_cards.BenchRowView
@@ -80,11 +75,10 @@ import com.example.fawrikapl.features.home.home_cards.CaptainRadarCard
 import com.example.fawrikapl.features.home.home_cards.FootballPitchView
 import com.example.fawrikapl.features.home.home_cards.LiveMatchCenterCard
 import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
-import com.example.fawrikapl.features.home.live.LivePointsEngine
 import com.example.fawrikapl.features.home.live.LiveRankHeaderCard
+import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdown
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdownSheet
-import com.example.fawrikapl.features.home.live.PreGwContext
 import com.example.fawrikapl.features.planner.PlannerDraftStore
 import com.example.fawrikapl.features.planner.PlannerScreen
 import com.example.fawrikapl.ui.theme.FplCyan
@@ -96,9 +90,7 @@ import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSilver
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
-import com.example.fawrikapl.widget.LiveWidgetStorage
 import java.util.Locale
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,15 +113,32 @@ fun HomeScreen(
     onPlayerClick: (PlayerDto) -> Unit,
     onHighestManagerClick: (Int) -> Unit = {},
     onUpcomingDeadlineResolved: (Int, String) -> Unit = { _, _ -> },
-    bankTenths: Int = 0
+    bankTenths: Int = 0,
+    homeViewModel: HomeViewModel = viewModel()
 ) {
-    val context = LocalContext.current
+    val uiState by homeViewModel.uiState.collectAsState()
     val baseGwId = currentGw?.id ?: 1
     var showTeamAnalysis by remember { mutableStateOf(false) }
 
     val playersById = remember(players) { players.associateBy { it.id } }
-    val playerNamesById = remember(players) { players.associate { it.id to it.name } }
     val currentSquadIds = remember(managerPicks) { managerPicks.map { it.playerId }.toSet() }
+
+    LaunchedEffect(players, teamStatuses, currentGw, managerInfo, managerPicks) {
+        homeViewModel.syncInputs(
+            players = players,
+            teamStatuses = teamStatuses,
+            currentGw = currentGw,
+            managerInfo = managerInfo,
+            managerPicks = managerPicks
+        )
+    }
+
+    LaunchedEffect(showSquadsPage, teamsMap) {
+        if (showSquadsPage && teamsMap.isNotEmpty()) {
+            homeViewModel.ensureSeasonFixturesListLoaded()
+            homeViewModel.ensureSeasonFixturesMapLoaded(teamsMap)
+        }
+    }
 
     BackHandler(enabled = showTeamAnalysis) {
         showTeamAnalysis = false
@@ -145,39 +154,6 @@ fun HomeScreen(
         return
     }
 
-    var fixturesByGw by remember { mutableStateOf(emptyMap<Int, Map<Int, String>>()) }
-    var isLoadingFixtures by remember { mutableStateOf(false) }
-    var fixturesError by remember { mutableStateOf<String?>(null) }
-    var fixturesReloadKey by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(currentSquadIds) {
-        if (currentSquadIds.isNotEmpty()) {
-            context.getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
-                .edit {
-                    putStringSet(
-                        "latest_squad_cache",
-                        currentSquadIds.map { it.toString() }.toSet()
-                    )
-                }
-        }
-    }
-
-    LaunchedEffect(showSquadsPage, teamsMap, fixturesReloadKey) {
-        if (showSquadsPage && teamsMap.isNotEmpty() && fixturesByGw.isEmpty()) {
-            isLoadingFixtures = true
-            fixturesError = null
-            try {
-                fixturesByGw = fetchAllSeasonFixtures(teamsMap)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                fixturesError = "تعذر تحميل جدول المباريات القادمة"
-            } finally {
-                isLoadingFixtures = false
-            }
-        }
-    }
-
     BackHandler(enabled = showSquadsPage) {
         onShowSquadsPageChange(false)
     }
@@ -188,16 +164,19 @@ fun HomeScreen(
             teamsMap = teamsMap,
             teamStatuses = teamStatuses,
             baseGwId = baseGwId,
-            currentGw = currentGw,
             nextGw = nextGw,
             managerInfo = managerInfo,
             managerPicks = managerPicks,
             bankTenths = bankTenths,
             activeMode = activeMode,
-            fixturesByGw = fixturesByGw,
-            isLoadingFixtures = isLoadingFixtures,
-            fixturesError = fixturesError,
-            onRetryFixtures = { fixturesReloadKey++ },
+            liveInsights = uiState.liveInsights,
+            liveBreakdownMap = uiState.liveBreakdownMap,
+            gwFixtures = uiState.gwFixtures,
+            seasonFixtures = uiState.seasonFixtures,
+            fixturesByGw = uiState.fixturesByGw,
+            isLoadingFixtures = uiState.isLoadingFixtures,
+            fixturesError = uiState.fixturesError,
+            onRetryFixtures = { homeViewModel.ensureSeasonFixturesMapLoaded(teamsMap, force = true) },
             onSelectMode = onSelectMode,
             onPlayerClick = onPlayerClick,
             onGoToAccount = onGoToAccount,
@@ -226,112 +205,24 @@ fun HomeScreen(
         val upcomingGwId = upcomingGw?.id ?: baseGwId
         val upcomingDeadlineIso = upcomingGw?.deadlineTime.orEmpty()
 
-        var activeMatchCenterGw by remember(baseGwId) {
-            mutableIntStateOf(baseGwId)
-        }
-
         DeadlineCountdownBanner(
             gwId = upcomingGwId,
             deadlineIso = upcomingDeadlineIso,
+            onCheckNextDeadline = { id, iso, onResolved ->
+                homeViewModel.resolveUpcomingDeadlineIfNeeded(id, iso, onResolved)
+            },
             onDeadlineResolved = onUpcomingDeadlineResolved,
             onDeadlineReached = { reachedGwId ->
-                if (reachedGwId >= activeMatchCenterGw) {
-                    activeMatchCenterGw = reachedGwId
-                }
+                homeViewModel.onDeadlineReached(reachedGwId)
             }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        var livePointsByPlayerId: Map<Int, Int> by remember(activeMatchCenterGw) {
-            mutableStateOf(emptyMap())
-        }
-        val hasAnyLiveMatch = remember(teamStatuses) {
-            teamStatuses.values.any { it == MatchStatus.LIVE }
-        }
-
-        LaunchedEffect(activeMatchCenterGw, managerInfo?.id, hasAnyLiveMatch) {
-            if (managerInfo != null) {
-                while (true) {
-                    val freshPoints = fetchEventLivePoints(activeMatchCenterGw)
-                    if (freshPoints.isNotEmpty()) {
-                        livePointsByPlayerId = freshPoints
-                    }
-                    if (!hasAnyLiveMatch) break
-                    delay(45_000L.milliseconds)
-                }
-            }
-        }
-
-        // جلب سياق ما قبل الجولة مرة واحدة فقط لكل مدير/جولة
-        var homePreGwContext by remember(managerInfo?.id, baseGwId) {
-            mutableStateOf(PreGwContext(preGwOverallRank = null, transferHitsCost = 0))
-        }
-
-        LaunchedEffect(managerInfo?.id, baseGwId) {
-            val mId = managerInfo?.id ?: return@LaunchedEffect
-            if (mId > 0 && baseGwId > 0) {
-                homePreGwContext = LivePointsEngine.fetchPreGwContext(
-                    managerId = mId,
-                    currentGwId = baseGwId
-                )
-            }
-        }
-
-        // مزامنة بيانات الويدجت مباشرة من الشاشة الرئيسية دون إعادة طلب سياق ما قبل الجولة
-        LaunchedEffect(
-            managerInfo?.id,
-            baseGwId,
-            livePointsByPlayerId,
-            managerPicks,
-            homePreGwContext,
-            hasAnyLiveMatch
-        ) {
-            val mInfo = managerInfo ?: return@LaunchedEffect
-            if (managerPicks.isEmpty() || players.isEmpty()) return@LaunchedEffect
-            try {
-                val homeFixtures = FixturesRepository.getGameweek(baseGwId, force = hasAnyLiveMatch)
-                val homeInsights = LivePointsEngine.calculate(
-                    players = players,
-                    managerInfo = mInfo,
-                    managerPicks = managerPicks,
-                    teamStatuses = teamStatuses,
-                    fixtures = homeFixtures,
-                    currentGw = currentGw,
-                    livePointsOverride = livePointsByPlayerId,
-                    preGameweekOverallRank = homePreGwContext.preGwOverallRank,
-                    transferHitsCost = homePreGwContext.transferHitsCost,
-                    sampledTierEntries = homePreGwContext.sampledPeerPicks
-                )
-                if (homeInsights != null) {
-                    LiveWidgetStorage.saveFromApp(
-                        context = context,
-                        managerId = mInfo.id,
-                        gwId = baseGwId,
-                        insights = homeInsights,
-                        picks = managerPicks,
-                        playerNamesById = playerNamesById
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-
-        val liveCalculatedGwPoints: Int? =
-            remember(managerPicks, livePointsByPlayerId, managerInfo) {
-                if (managerInfo == null || managerPicks.isEmpty() || livePointsByPlayerId.isEmpty()) {
-                    null
-                } else {
-                    calculateSquadPoints(managerPicks, livePointsByPlayerId)
-                }
-            }
-
         GameweekBanner(
             gw = currentGw,
             manager = managerInfo,
-            liveEventPoints = liveCalculatedGwPoints,
+            liveEventPoints = uiState.liveCalculatedGwPoints,
             onYourPointsClick = { onShowSquadsPageChange(true) },
             onHighestClick = onHighestManagerClick
         )
@@ -340,7 +231,7 @@ fun HomeScreen(
 
         if (teamsMap.isNotEmpty()) {
             LiveMatchCenterCard(
-                currentGwId = activeMatchCenterGw,
+                currentGwId = uiState.activeMatchCenterGw,
                 players = players,
                 teamsMap = teamsMap,
                 myTeamPlayerIds = currentSquadIds,
@@ -485,12 +376,15 @@ fun SquadsScreen(
     teamsMap: Map<Int, TeamDto>,
     teamStatuses: Map<Int, MatchStatus>,
     baseGwId: Int,
-    currentGw: GameweekDto? = null,
     nextGw: GameweekDto? = null,
     managerInfo: ManagerDto?,
     managerPicks: List<PickDto>,
     bankTenths: Int = 0,
     activeMode: SquadDisplayMode,
+    liveInsights: LiveTeamInsights?,
+    liveBreakdownMap: Map<Int, PlayerLiveBreakdown>,
+    gwFixtures: List<FixtureDto>,
+    seasonFixtures: List<FixtureDto>,
     fixturesByGw: Map<Int, Map<Int, String>>,
     isLoadingFixtures: Boolean = false,
     fixturesError: String? = null,
@@ -501,7 +395,6 @@ fun SquadsScreen(
     onBack: () -> Unit,
     onAnalyze: () -> Unit = {}
 ) {
-    val playerNamesById = remember(players) { players.associate { it.id to it.name } }
     val squadsContext = LocalContext.current
 
     // 0: My Team | 1: Planner | 2: GW Team | 3: Dream Team
@@ -511,19 +404,7 @@ fun SquadsScreen(
     )
     val coroutineScope = rememberCoroutineScope()
     var futureGwOffset by remember { mutableIntStateOf(0) }
-    var gwFixtures by remember(baseGwId) { mutableStateOf<List<FixtureDto>>(emptyList()) }
-    var seasonFixtures by remember { mutableStateOf<List<FixtureDto>>(emptyList()) }
-
-    var preGwContext by remember(managerInfo?.id, baseGwId) {
-        mutableStateOf(PreGwContext(preGwOverallRank = null, transferHitsCost = 0))
-    }
-    var livePointsMap by remember(baseGwId) { mutableStateOf(emptyMap<Int, Int>()) }
-    var liveBreakdownMap by remember(baseGwId) { mutableStateOf(emptyMap<Int, PlayerLiveBreakdown>()) }
     var selectedLivePlayer by remember { mutableStateOf<PlayerDto?>(null) }
-
-    val hasLiveMatches = remember(teamStatuses) {
-        teamStatuses.values.any { it == MatchStatus.LIVE }
-    }
 
     val nextGwIdForPlanner = nextGw?.id ?: (baseGwId + 1)
     val hasPlannerDraft = remember(managerInfo?.id, nextGwIdForPlanner, pagerState.settledPage) {
@@ -535,86 +416,6 @@ fun SquadsScreen(
                 ?.any { !it.value.isEmpty } == true
         } else {
             false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        try {
-            seasonFixtures = FixturesRepository.getSeason()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
-
-    LaunchedEffect(managerInfo?.id, baseGwId) {
-        val mId = managerInfo?.id
-        preGwContext = if (mId != null && mId > 0 && baseGwId > 0) {
-            LivePointsEngine.fetchPreGwContext(
-                managerId = mId,
-                currentGwId = baseGwId
-            )
-        } else {
-            PreGwContext(preGwOverallRank = null, transferHitsCost = 0)
-        }
-    }
-
-    LaunchedEffect(baseGwId, hasLiveMatches) {
-        while (true) {
-            try {
-                gwFixtures = FixturesRepository.getGameweek(baseGwId, force = hasLiveMatches)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-            val freshPts = fetchEventLivePoints(baseGwId)
-            if (freshPts.isNotEmpty()) {
-                livePointsMap = freshPts
-            }
-            val freshBreakdown = LivePointsEngine.fetchEventLiveBreakdown(baseGwId)
-            if (freshBreakdown.isNotEmpty()) {
-                liveBreakdownMap = freshBreakdown
-            }
-            if (!hasLiveMatches) break
-            delay(45_000L.milliseconds)
-        }
-    }
-
-    val liveInsights = remember(
-        players,
-        managerInfo,
-        managerPicks,
-        teamStatuses,
-        gwFixtures,
-        currentGw,
-        livePointsMap,
-        preGwContext
-    ) {
-        LivePointsEngine.calculate(
-            players = players,
-            managerInfo = managerInfo,
-            managerPicks = managerPicks,
-            teamStatuses = teamStatuses,
-            fixtures = gwFixtures,
-            currentGw = currentGw,
-            livePointsOverride = livePointsMap,
-            preGameweekOverallRank = preGwContext.preGwOverallRank,
-            transferHitsCost = preGwContext.transferHitsCost,
-            sampledTierEntries = preGwContext.sampledPeerPicks
-        )
-    }
-
-    LaunchedEffect(liveInsights, managerInfo?.id, baseGwId) {
-        val mInfo = managerInfo
-        if (liveInsights != null && mInfo != null) {
-            LiveWidgetStorage.saveFromApp(
-                context = squadsContext,
-                managerId = mInfo.id,
-                gwId = baseGwId,
-                insights = liveInsights,
-                picks = managerPicks,
-                playerNamesById = playerNamesById
-            )
         }
     }
 
@@ -954,6 +755,7 @@ private fun FixturesErrorBanner(
 fun DeadlineCountdownBanner(
     gwId: Int,
     deadlineIso: String,
+    onCheckNextDeadline: (Int, String, (Int, String) -> Unit) -> Unit = { _, _, _ -> },
     onDeadlineReached: (Int) -> Unit = {},
     onDeadlineResolved: (Int, String) -> Unit = { _, _ -> }
 ) {
@@ -962,21 +764,11 @@ fun DeadlineCountdownBanner(
     var resolvedGwId by remember(gwId) { mutableIntStateOf(gwId) }
     var resolvedIso by remember(deadlineIso) { mutableStateOf(deadlineIso) }
 
-    val context = LocalContext.current
-
-    LaunchedEffect(deadlineIso) {
-        val initialMillis = FplNotificationHelper.parseIsoDeadlineMillis(deadlineIso)
-        if (initialMillis in 1..System.currentTimeMillis()) {
-            val cached = FplNotificationHelper.savedNextDeadline(context)
-                ?.takeIf {
-                    FplNotificationHelper.parseIsoDeadlineMillis(it.second) > System.currentTimeMillis()
-                }
-            val next = cached ?: fetchNextUpcomingDeadline()
-            next?.let { (nextId, nextIso) ->
-                resolvedGwId = nextId
-                resolvedIso = nextIso
-                onDeadlineResolved(nextId, nextIso)
-            }
+    LaunchedEffect(gwId, deadlineIso) {
+        onCheckNextDeadline(gwId, deadlineIso) { nextId, nextIso ->
+            resolvedGwId = nextId
+            resolvedIso = nextIso
+            onDeadlineResolved(nextId, nextIso)
         }
     }
 
@@ -1101,25 +893,6 @@ private fun TimeUnitPill(
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold
         )
-    }
-}
-
-private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? {
-    return try {
-        val bootstrap = RetrofitClient.api.getBootstrap()
-        val now = System.currentTimeMillis()
-        val nextEvent = bootstrap.events.firstOrNull { ev ->
-            val deadlineMillis =
-                FplNotificationHelper.parseIsoDeadlineMillis(ev.deadlineTime)
-            deadlineMillis > now
-        }
-
-        nextEvent?.let { Pair(it.id, it.deadlineTime) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        android.util.Log.e("FplDeadline", "Failed to fetch upcoming deadline", e)
-        null
     }
 }
 

@@ -2,26 +2,21 @@
 // FILE: DraftRepository.kt
 // ==========================================
 
-// ==========================================
-// File: DraftRepository.kt
-// core/data/DraftRepository.kt
-// ==========================================
-
 package com.example.fawrikapl.core.data
 
 import android.content.Context
-import androidx.datastore.preferences.core.edit
-import kotlinx.coroutines.flow.first
-import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 
-
-// كل اللي محتاجينه من المسودة في مكان واحد
 data class DraftSnapshot(
     val slots: String? = null,
     val positions: String? = null,
@@ -33,9 +28,13 @@ data class DraftSnapshot(
 
 object DraftRepository {
 
-    // قراءة مسودة جولة معينة
     suspend fun load(context: Context, gw: Int): DraftSnapshot {
-        val p = context.draftDataStore.data.first()
+        val p = context.draftDataStore.data
+            .catch { e ->
+                if (e is IOException) emit(emptyPreferences()) else throw e
+            }
+            .first()
+
         return DraftSnapshot(
             slots = p[DraftKeys.draftSlotsKey(gw)],
             positions = p[DraftKeys.draftPositionsKey(gw)],
@@ -46,7 +45,6 @@ object DraftRepository {
         )
     }
 
-    // حفظ المسودة كلها مرة واحدة
     suspend fun save(
         context: Context,
         gw: Int,
@@ -67,7 +65,6 @@ object DraftRepository {
         }
     }
 
-    // تفريغ مسودة جولة
     suspend fun clear(context: Context, gw: Int) {
         context.draftDataStore.edit { p ->
             p.remove(DraftKeys.draftSlotsKey(gw))
@@ -85,7 +82,7 @@ private const val DRAFT_STORE_NAME = "fawrika_draft_prefs"
 val Context.draftDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DRAFT_STORE_NAME,
     produceMigrations = { context ->
-        listOf<DataMigration<Preferences>>(
+        listOf(
             SharedPreferencesMigration(
                 context = context,
                 sharedPreferencesName = DRAFT_STORE_NAME
@@ -102,8 +99,6 @@ object DraftKeys {
     fun draftViceKey(gw: Int) = intPreferencesKey("draft_vice_gw_$gw")
     fun draftManagerKey(gw: Int) = intPreferencesKey("draft_manager_gw_$gw")
 }
-
-
 
 // ==========================================
 // FILE: FixturesRepository.kt
@@ -168,6 +163,8 @@ object FixturesRepository {
     /** آخر نسخة محفوظة (حتى لو قديمة) لعرض فوري من غير انتظار. */
     fun peekSeason(): List<FixtureDto>? = seasonEntry?.data
 
+    /** آخر نسخة محفوظة لجولة معينة لعرض فوري من غير انتظار. */
+    fun peekGameweek(gw: Int): List<FixtureDto>? = gwEntries[gw]?.data
     suspend fun getSeason(force: Boolean = false): List<FixtureDto> {
         return seasonMutex.withLock {
             val cached = seasonEntry
@@ -220,6 +217,7 @@ object FixturesRepository {
 }
 
 
+
 // ==========================================
 // FILE: FplRepository.kt
 // ==========================================
@@ -245,6 +243,7 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -254,8 +253,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 data class StandingsLoadResult(
     val entries: List<LeagueStandingEntryDto>,
-    /** false لو صفحة فشلت أو الليج أكبر من maxPages: يعني ممكن الأول الحقيقي مش في القايمة */
-    val isComplete: Boolean
+    val isComplete: Boolean,
+    val hasFailedPages: Boolean = false
 )
 
 private fun StandingResultRawDto.toEntryDto() = LeagueStandingEntryDto(
@@ -295,30 +294,77 @@ private suspend fun fetchStandingsPage(
 suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int,
-    maxPages: Int = 100
-): StandingsLoadResult {
+    maxPages: Int = 300,
+    batchSize: Int = 5,
+    onBatchLoaded: (suspend (List<LeagueStandingEntryDto>) -> Unit)? = null
+): StandingsLoadResult = coroutineScope {
     val list = ArrayList<LeagueStandingEntryDto>()
-    var page = 1
-    var hasNext = true
+
+    // 1. تحميل الصفحة الأولى فوراً لعرض البيانات بدون انتظار باقي الصفحات
+    val firstResponse = fetchStandingsPage(leagueId, page = 1, phaseId = phaseId)
+        ?: return@coroutineScope StandingsLoadResult(
+            entries = emptyList(),
+            isComplete = false,
+            hasFailedPages = true
+        )
+
+    val firstResults = firstResponse.standings?.results ?: firstResponse.newEntries?.results
+    ?: return@coroutineScope StandingsLoadResult(
+        entries = emptyList(),
+        isComplete = false,
+        hasFailedPages = true
+    )
+
+    firstResults.mapTo(list) { it.toEntryDto() }
+    var hasNext = firstResponse.standings?.hasNext ?: false
     var failed = false
 
-    while (hasNext && page <= maxPages) {
-        val response = fetchStandingsPage(leagueId, page, phaseId)
-        if (response == null) {
-            failed = true
-            break
-        }
-        val results = response.standings?.results ?: response.newEntries?.results
-        if (results == null) {
-            failed = true
-            break
+    onBatchLoaded?.invoke(list.toList())
+
+    // 2. تحميل باقي الصفحات بالتوازي (5 صفحات في كل دفعة)
+    var nextPage = 2
+    while (hasNext && nextPage <= maxPages) {
+        val endPage = minOf(nextPage + batchSize - 1, maxPages)
+        val batchResponses = (nextPage..endPage).map { p ->
+            async { p to fetchStandingsPage(leagueId, page = p, phaseId = phaseId) }
+        }.awaitAll()
+
+        for ((_, response) in batchResponses) {
+            if (!hasNext) break
+
+            if (response == null) {
+                failed = true
+                hasNext = false
+                break
+            }
+
+            val results = response.standings?.results ?: response.newEntries?.results
+            if (results == null) {
+                failed = true
+                hasNext = false
+                break
+            }
+
+            if (results.isEmpty()) {
+                hasNext = false
+                break
+            }
+
+            results.mapTo(list) { it.toEntryDto() }
+            hasNext = response.standings?.hasNext ?: false
         }
 
-        results.mapTo(list) { it.toEntryDto() }
-        hasNext = response.standings?.hasNext ?: false
-        page++
+        if (list.isNotEmpty()) {
+            onBatchLoaded?.invoke(list.toList())
+        }
+        nextPage = endPage + 1
     }
-    return StandingsLoadResult(entries = list, isComplete = !failed && !hasNext)
+
+    StandingsLoadResult(
+        entries = list,
+        isComplete = !failed && !hasNext,
+        hasFailedPages = failed
+    )
 }
 
 

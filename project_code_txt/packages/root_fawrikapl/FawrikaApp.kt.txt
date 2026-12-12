@@ -4,10 +4,9 @@
 
 package com.example.fawrikapl
 
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import android.app.Application
-import com.example.fawrikapl.core.network.RetrofitClient
-import com.example.fawrikapl.core.notification.NotificationChannels
+import com.example.fawrikapl.core.notifications.NotificationChannels
 
 
 class FawrikaApp : Application() {

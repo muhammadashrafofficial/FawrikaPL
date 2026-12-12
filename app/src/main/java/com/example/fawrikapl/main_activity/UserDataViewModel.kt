@@ -62,6 +62,24 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pendingAction: PendingNotificationAction? = null
 
+    init {
+        if (!userPrefs.isLoaded) {
+            viewModelScope.launch {
+                userPrefs.awaitLoaded()
+                state.update {
+                    it.copy(
+                        favoriteIds = userPrefs.favoriteIds,
+                        boards = userPrefs.loadBoards(),
+                        watchedPlayerIds = userPrefs.watchedPlayerIds,
+                        myTeamNotifications = userPrefs.myTeamNotificationsEnabled,
+                        allPricesNotifications = userPrefs.allPricesNotificationsEnabled,
+                        deadlineNotifications = userPrefs.deadlineNotificationsEnabled
+                    )
+                }
+            }
+        }
+    }
+
     fun setPendingNotificationAction(action: PendingNotificationAction?) {
         pendingAction = action
     }

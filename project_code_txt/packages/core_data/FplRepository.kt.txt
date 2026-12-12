@@ -19,6 +19,7 @@ import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -28,8 +29,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 data class StandingsLoadResult(
     val entries: List<LeagueStandingEntryDto>,
-    /** false لو صفحة فشلت أو الليج أكبر من maxPages: يعني ممكن الأول الحقيقي مش في القايمة */
-    val isComplete: Boolean
+    val isComplete: Boolean,
+    val hasFailedPages: Boolean = false
 )
 
 private fun StandingResultRawDto.toEntryDto() = LeagueStandingEntryDto(
@@ -69,30 +70,77 @@ private suspend fun fetchStandingsPage(
 suspend fun fetchLeagueStandingsByPhase(
     leagueId: Int,
     phaseId: Int,
-    maxPages: Int = 100
-): StandingsLoadResult {
+    maxPages: Int = 300,
+    batchSize: Int = 5,
+    onBatchLoaded: (suspend (List<LeagueStandingEntryDto>) -> Unit)? = null
+): StandingsLoadResult = coroutineScope {
     val list = ArrayList<LeagueStandingEntryDto>()
-    var page = 1
-    var hasNext = true
+
+    // 1. تحميل الصفحة الأولى فوراً لعرض البيانات بدون انتظار باقي الصفحات
+    val firstResponse = fetchStandingsPage(leagueId, page = 1, phaseId = phaseId)
+        ?: return@coroutineScope StandingsLoadResult(
+            entries = emptyList(),
+            isComplete = false,
+            hasFailedPages = true
+        )
+
+    val firstResults = firstResponse.standings?.results ?: firstResponse.newEntries?.results
+    ?: return@coroutineScope StandingsLoadResult(
+        entries = emptyList(),
+        isComplete = false,
+        hasFailedPages = true
+    )
+
+    firstResults.mapTo(list) { it.toEntryDto() }
+    var hasNext = firstResponse.standings?.hasNext ?: false
     var failed = false
 
-    while (hasNext && page <= maxPages) {
-        val response = fetchStandingsPage(leagueId, page, phaseId)
-        if (response == null) {
-            failed = true
-            break
-        }
-        val results = response.standings?.results ?: response.newEntries?.results
-        if (results == null) {
-            failed = true
-            break
+    onBatchLoaded?.invoke(list.toList())
+
+    // 2. تحميل باقي الصفحات بالتوازي (5 صفحات في كل دفعة)
+    var nextPage = 2
+    while (hasNext && nextPage <= maxPages) {
+        val endPage = minOf(nextPage + batchSize - 1, maxPages)
+        val batchResponses = (nextPage..endPage).map { p ->
+            async { p to fetchStandingsPage(leagueId, page = p, phaseId = phaseId) }
+        }.awaitAll()
+
+        for ((_, response) in batchResponses) {
+            if (!hasNext) break
+
+            if (response == null) {
+                failed = true
+                hasNext = false
+                break
+            }
+
+            val results = response.standings?.results ?: response.newEntries?.results
+            if (results == null) {
+                failed = true
+                hasNext = false
+                break
+            }
+
+            if (results.isEmpty()) {
+                hasNext = false
+                break
+            }
+
+            results.mapTo(list) { it.toEntryDto() }
+            hasNext = response.standings?.hasNext ?: false
         }
 
-        results.mapTo(list) { it.toEntryDto() }
-        hasNext = response.standings?.hasNext ?: false
-        page++
+        if (list.isNotEmpty()) {
+            onBatchLoaded?.invoke(list.toList())
+        }
+        nextPage = endPage + 1
     }
-    return StandingsLoadResult(entries = list, isComplete = !failed && !hasNext)
+
+    StandingsLoadResult(
+        entries = list,
+        isComplete = !failed && !hasNext,
+        hasFailedPages = failed
+    )
 }
 
 

@@ -60,6 +60,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             state.update { it.copy(errorMessage = null, isLoading = it.players.isEmpty()) }
 
+            userPrefs.awaitLoaded()
+            val persistedManagerId = userPrefs.savedManagerId
+            if (managerGeneration == 0L && state.value.savedManagerId != persistedManagerId) {
+                state.update { it.copy(savedManagerId = persistedManagerId) }
+            }
+
             val cached = try {
                 repository.getCachedBootstrap()
             } catch (e: CancellationException) {

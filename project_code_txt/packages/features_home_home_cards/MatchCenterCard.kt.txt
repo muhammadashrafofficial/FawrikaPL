@@ -102,7 +102,7 @@ import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.FixtureStatEntryDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.TeamDto
-import com.example.fawrikapl.core.notification.FplAlertManager
+import com.example.fawrikapl.core.notifications.FplAlertManager
 import com.example.fawrikapl.core.overlay.LiveMatchOverlayService
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplDarkBg
@@ -126,12 +126,11 @@ private object MatchCenterUiCache {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveMatchCenterCard(
+fun MatchCenterCard(
     currentGwId: Int,
     players: List<PlayerDto>,
     teamsMap: Map<Int, TeamDto>,
     myTeamPlayerIds: Set<Int> = emptySet(),
-
     nextGwId: Int? = null,
     onPlayerClick: (PlayerDto) -> Unit
 ) {
@@ -140,7 +139,12 @@ fun LiveMatchCenterCard(
     val scope = rememberCoroutineScope()
     val playersById = remember(players) { players.associateBy { it.id } }
 
-    var selectedGwId by remember(currentGwId) { mutableIntStateOf(currentGwId.coerceIn(1, 38)) }
+    var userPickedGw by remember { mutableStateOf(false) }
+    var lastAutoGw by remember { mutableIntStateOf(-1) }
+    var selectedGwId by remember {
+        mutableIntStateOf(if (currentGwId in 1..38) currentGwId else 1)
+    }
+
     var fixtures by remember(selectedGwId) {
         mutableStateOf(MatchCenterUiCache.fixturesByGw[selectedGwId].orEmpty())
     }
@@ -152,26 +156,72 @@ fun LiveMatchCenterCard(
     var profileTeamStack by remember { mutableStateOf<List<TeamDto>>(emptyList()) }
     var showAllMatches by remember { mutableStateOf(false) }
 
-    var userPickedGw by remember(currentGwId) { mutableStateOf(false) }
+    suspend fun fetchAndCacheGameweek(gw: Int, force: Boolean = false): List<FixtureDto> {
+        val list = FixturesRepository.getGameweek(gw, force)
+        val sorted = list.sortedWith(
+            compareByDescending<FixtureDto> {
+                it.started == true && !it.finished && !it.finishedProvisional
+            }.thenBy { it.kickoffTime ?: "9999" }
+        )
+        if (sorted.isNotEmpty()) {
+            MatchCenterUiCache.fixturesByGw[gw] = sorted
+            MatchCenterUiCache.lastUpdatedByGw[gw] = System.currentTimeMillis()
+        }
+        return sorted
+    }
 
     suspend fun loadFixtures(gw: Int, showSpinner: Boolean = true, force: Boolean = false) {
         val hasCached = !MatchCenterUiCache.fixturesByGw[gw].isNullOrEmpty()
         if (showSpinner && !hasCached) isLoading = true
         try {
-            val list = FixturesRepository.getGameweek(gw, force)
-            val sorted = list.sortedWith(
-                compareByDescending<FixtureDto> {
-                    it.started == true && !it.finished && !it.finishedProvisional
-                }.thenBy { it.kickoffTime ?: "9999" }
-            )
+            val sorted = fetchAndCacheGameweek(gw, force)
             fixtures = sorted
-            MatchCenterUiCache.fixturesByGw[gw] = sorted
-            MatchCenterUiCache.lastUpdatedByGw[gw] = System.currentTimeMillis()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         } finally {
             isLoading = false
+        }
+    }
+
+    // تثبيت الماتش سنتر على الجولة النشطة فعلياً ومنعه من القفز للجولة التالية طالما الحالية لم تنتهِ
+    LaunchedEffect(currentGwId, nextGwId) {
+        if (userPickedGw || currentGwId !in 1..38) return@LaunchedEffect
+        if (lastAutoGw == currentGwId) return@LaunchedEffect
+        lastAutoGw = currentGwId
+
+        var resolvedGw = currentGwId
+
+        // 1. لو القيمة القادمة تشير للجولة التالية (is_next) فور بدء الجولة بينما الجولة السابقة ما زالت شغالة
+        if (resolvedGw > 1) {
+            val currentList = MatchCenterUiCache.fixturesByGw[resolvedGw]
+                ?: runCatching { fetchAndCacheGameweek(resolvedGw, false) }.getOrDefault(emptyList())
+            val currentNotStartedYet = currentList.isNotEmpty() &&
+                    currentList.none { it.started == true || it.finished || it.finishedProvisional }
+
+            if (currentNotStartedYet) {
+                val prevGw = resolvedGw - 1
+                val prevList = MatchCenterUiCache.fixturesByGw[prevGw]
+                    ?: runCatching { fetchAndCacheGameweek(prevGw, false) }.getOrDefault(emptyList())
+                val prevStillActive = prevList.isNotEmpty() && prevList.any { !it.finished }
+                if (prevStillActive) {
+                    resolvedGw = prevGw
+                }
+            }
+        }
+
+        // 2. لا تنتقل للجولة التالية إلا إذا كانت الجولة الحالية انتهت بالكامل (100% finished)
+        val targetNext = nextGwId?.takeIf { it in 1..38 && it > resolvedGw }
+        if (targetNext != null) {
+            val resolvedList = MatchCenterUiCache.fixturesByGw[resolvedGw]
+                ?: runCatching { fetchAndCacheGameweek(resolvedGw, false) }.getOrDefault(emptyList())
+            if (resolvedList.isNotEmpty() && resolvedList.all { it.finished }) {
+                resolvedGw = targetNext
+            }
+        }
+
+        if (selectedGwId != resolvedGw) {
+            selectedGwId = resolvedGw
         }
     }
 
@@ -591,7 +641,6 @@ private fun groupFixturesByDay(fixtures: List<FixtureDto>): List<FixtureDaySecti
     }.sortedByDescending { it.hasLiveMatch }
 }
 
-
 @Composable
 private fun FixtureMatchItem(
     fixture: FixtureDto,
@@ -969,7 +1018,6 @@ private fun MatchDetailBottomSheet(
                 )
             }
 
-
             // 1. الهيدر العلوي (زر إغلاق دائري + العنوان + زر الجرس لتفعيل إشعارات الماتش)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1088,7 +1136,7 @@ private fun MatchDetailBottomSheet(
                 }
             }
 
-            // 2. كارت لوحة النتيجة الرئيسية (مطابق لتصميم الصورة بألوان التطبيق)
+            // 2. كارت لوحة النتيجة الرئيسية
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1114,7 +1162,7 @@ private fun MatchDetailBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // الفريق المضيف (يسار) - قابل للضغط لفتح بروفايل النادي
+                    // الفريق المضيف (يسار)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -1147,12 +1195,11 @@ private fun MatchDetailBottomSheet(
                         )
                     }
 
-                    // المنتصف: شارة LIVE + الشوط + الدقيقة + النتيجة الكبيرة (2:0)
+                    // المنتصف: شارة LIVE + الشوط + الدقيقة + النتيجة الكبيرة
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        // شارة الحالة
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1184,7 +1231,6 @@ private fun MatchDetailBottomSheet(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // الشوط أو حالة المباراة
                         Text(
                             text = when {
                                 isLive && fixture.minutes <= 45 -> "1ST"
@@ -1200,7 +1246,6 @@ private fun MatchDetailBottomSheet(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // كبسولة الوقت / الدقيقة
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -1221,7 +1266,6 @@ private fun MatchDetailBottomSheet(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // النتيجة الكبيرة في المنتصف
                         if (fixture.started == true || isFinished) {
                             Text(
                                 text = "${fixture.teamHScore ?: 0}:${fixture.teamAScore ?: 0}",
@@ -1240,7 +1284,7 @@ private fun MatchDetailBottomSheet(
                         }
                     }
 
-                    // الفريق الضيف (يمين) - قابل للضغط لفتح بروفايل النادي
+                    // الفريق الضيف (يمين)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -1296,7 +1340,6 @@ private fun MatchDetailBottomSheet(
 
             // 4. محتوى التاب المختار
             if (selectedTab == 0) {
-                // ================= TAB 1: GAME (تفاصيل الماتش والـ BPS) =================
                 if (fixture.started != true && !isFinished) {
                     Box(
                         modifier = Modifier
@@ -1335,7 +1378,6 @@ private fun MatchDetailBottomSheet(
                         }
                     }
                 } else {
-                    // أحداث المباراة (الأهداف، الأسيست، الكروت، البونص)
                     MatchStatsAndEventsSection(
                         fixture = fixture,
                         homeTeam = homeTeam,
@@ -1346,7 +1388,6 @@ private fun MatchDetailBottomSheet(
                     )
                 }
             } else {
-                // ================= TAB 2: LINE-UP (التشكيلات الرسمية) =================
                 MatchOfficialLineupsSection(
                     fixture = fixture,
                     homeTeam = homeTeam,
@@ -1599,7 +1640,6 @@ private fun MatchStatsAndEventsSection(
 
                     HorizontalDivider(color = FplText.copy(alpha = 0.08f))
 
-                    // حساب البونص المتوقع (3, 2, 1) بناءً على ترتيب الـ BPS
                     val projectedBonusMap = if (isFinished) {
                         (bonusGroup?.home.orEmpty() + bonusGroup?.away.orEmpty())
                             .associate { it.element to it.value }
@@ -1733,7 +1773,6 @@ private fun RedesignedFixtureEventRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // شارة الحدث المركزية
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -1759,14 +1798,12 @@ private fun RedesignedFixtureEventRow(
             }
         }
 
-        // عمودا الفريقين (أصحاب الأرض يساراً | خط فاصل | الضيوف يميناً)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.Top
         ) {
-            // لاعبو الفريق المضيف (Home)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1788,7 +1825,6 @@ private fun RedesignedFixtureEventRow(
                 }
             }
 
-            // الخط الفاصل الأوسط
             Box(
                 modifier = Modifier
                     .width(1.dp)
@@ -1796,7 +1832,6 @@ private fun RedesignedFixtureEventRow(
                     .background(FplText.copy(alpha = 0.08f))
             )
 
-            // لاعبو الفريق الضيف (Away)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1941,7 +1976,6 @@ private fun MatchOfficialLineupsSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // شريط التبديل بين تشكيلة الفريق المضيف والضيف
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2006,7 +2040,6 @@ private fun MatchOfficialLineupsSection(
             val formation = if (showHomeLineup) result?.homeFormation else result?.awayFormation
 
             if (result?.isOfficial != true) {
-                // التوليد التلقائي للتشكيلة المتوقعة بناءً على أفضل لاعبي الفريق نقاطاً
                 val fallbackPool = allPlayersList
                     .filter { it.teamCode == activeTeam?.code }
                     .sortedByDescending { it.totalPoints }
@@ -2042,7 +2075,6 @@ private fun MatchOfficialLineupsSection(
                         }
                     }
 
-                    // التشكيلة المتوقعة على شكل ملعب
                     LineupPitchView(
                         starters = probStarters,
                         team = activeTeam,
@@ -2051,7 +2083,6 @@ private fun MatchOfficialLineupsSection(
                         approximateNote = "Approximate positions (probable XI, not an official formation)"
                     )
 
-                    // دكة البدلاء المتوقعة
                     if (probSubs.isNotEmpty()) {
                         LineupBenchCard(
                             benchPlayers = probSubs,
@@ -2062,7 +2093,6 @@ private fun MatchOfficialLineupsSection(
                     }
                 }
             } else {
-                // التشكيلة الرسمية المؤكدة من API المباراة
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2095,7 +2125,7 @@ private fun MatchOfficialLineupsSection(
                         team = activeTeam,
                         myTeamPlayerIds = myTeamPlayerIds,
                         onPlayerClick = onPlayerClick,
-                        slots = (if (showHomeLineup) result?.homeSlots else result?.awaySlots).orEmpty(),
+                        slots = (if (showHomeLineup) result.homeSlots else result.awaySlots).orEmpty(),
                         formation = formation
                     )
 
@@ -2113,9 +2143,6 @@ private fun MatchOfficialLineupsSection(
     }
 }
 
-
-// أرقام "العمق" لمراكز ESPN: بتحدد أي لاعب في خط أقرب للمرمى. القيم دي مأخوذة من تسميات الخانات الفعلية
-// اللي ESPN بيرجّعها (G, CD, CD-L, CD-R, LB, RB, DM, CM, CM-L, CM-R, LM, RM, AM, AM-L, AM-R, CF, CF-L, CF-R, LF, RF, F).
 private fun slotDepth(abbr: String): Int? = when (abbr) {
     "CD", "CD-L", "CD-R", "LB", "RB", "LWB", "RWB", "SW" -> 1
     "DM", "DM-L", "DM-R" -> 2
@@ -2126,7 +2153,6 @@ private fun slotDepth(abbr: String): Int? = when (abbr) {
     else -> null
 }
 
-// ترتيب العرض من شمال الشاشة ليمينها. الحارس فوق والفريق بيهاجم لتحت، يعني يمين اللاعب (R) على شمال الشاشة.
 private fun slotLateral(abbr: String): Int = when {
     abbr == "RB" || abbr == "RM" || abbr == "RF" || abbr == "RWB" -> 0
     abbr.endsWith("-R") -> 1
@@ -2135,7 +2161,6 @@ private fun slotLateral(abbr: String): Int = when {
     else -> 2
 }
 
-// يرجّع صفوف الملعب (الحارس أولاً) حسب خطة المباراة وخانات ESPN الحقيقية، أو null لو أي حاجة مش مؤكدة.
 private fun lineupRowsFromSlots(
     starters: List<PlayerDto>,
     slots: Map<Int, LineupSlot>,
@@ -2163,7 +2188,6 @@ private fun lineupRowsFromSlots(
     val rows = mutableListOf(gk)
     var start = 0
     for ((lineIndex, n) in counts.withIndex()) {
-        // لو آخر لاعب في الخط اللي قبله وأول لاعب في الخط ده بنفس العمق، التقسيم مش مؤكد
         if (lineIndex > 0 &&
             slotDepth(slots[sorted[start - 1].id]!!.abbreviation)!! >=
             slotDepth(slots[sorted[start].id]!!.abbreviation)!!
@@ -2181,7 +2205,6 @@ private fun lineupRowsFromSlots(
     return rows
 }
 
-
 @Composable
 private fun LineupPitchView(
     starters: List<PlayerDto>,
@@ -2192,11 +2215,9 @@ private fun LineupPitchView(
     formation: String? = null,
     approximateNote: String = "Approximate positions (exact formation slots unavailable)"
 ) {
-    // صفوف الملعب: من خانات ESPN الحقيقية لو مؤكدة، وإلا التقسيم القديم بمراكز FPL
     val slotRows = remember(starters, slots, formation) {
         lineupRowsFromSlots(starters, slots, formation)
     }
-    // false = الصفوف مأخوذة من مراكز FPL التقريبية، مش من خانات التشكيلة الرسمية
     val isExactFormation = slotRows != null
     val rows: List<List<PlayerDto>> = slotRows ?: run {
         listOf(
@@ -2221,7 +2242,6 @@ private fun LineupPitchView(
                 .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                // خطوط قص النجيلة: شرائط أفقية متبادلة الدرجة
                 val stripes = 10
                 val stripeH = size.height / stripes
                 for (i in 0 until stripes) {
@@ -2267,7 +2287,6 @@ private fun LineupPitchView(
         }
     }
 }
-
 
 @Composable
 private fun LineupPitchRow(

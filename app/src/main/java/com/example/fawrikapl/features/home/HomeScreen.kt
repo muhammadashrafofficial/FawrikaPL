@@ -73,7 +73,7 @@ import com.example.fawrikapl.features.home.analysis.AnalyzeRoute
 import com.example.fawrikapl.features.home.home_cards.BenchRowView
 import com.example.fawrikapl.features.home.home_cards.CaptainRadarCard
 import com.example.fawrikapl.features.home.home_cards.FootballPitchView
-import com.example.fawrikapl.features.home.home_cards.MatchCenterCard
+import com.example.fawrikapl.features.home.home_cards.match_center.MatchCenterCard
 import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
 import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdown

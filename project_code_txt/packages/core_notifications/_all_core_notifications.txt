@@ -6,7 +6,7 @@
 // File: FawrikaFirebaseMessagingService.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 
 import android.annotation.SuppressLint
@@ -98,7 +98,7 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
 // File: FplAlertManager.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 import android.Manifest
 import android.app.NotificationManager
@@ -242,6 +242,696 @@ object FplAlertManager {
 
 
 // ==========================================
+// FILE: FplAlertNotificationHelper.kt
+// ==========================================
+
+package com.example.fawrikapl.core.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import com.example.fawrikapl.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+object FplAlertNotificationHelper {
+
+    const val CHANNEL_PRICE_ALERTS = "fpl_price_alerts"
+    const val CHANNEL_LIVE_DEFCON = "fpl_live_defcon"
+
+    private const val PREFS_NAME = "fpl_smart_alerts_prefs"
+    private const val KEY_PRICE_ENABLED = "alerts_price_enabled"
+    private const val KEY_DEFCON_ENABLED = "alerts_defcon_enabled"
+
+    fun isPriceAlertsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PRICE_ENABLED, true)
+
+    @Suppress("unused")
+    fun setPriceAlertsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_PRICE_ENABLED, enabled)
+        }
+    }
+
+    fun isDefconAlertsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DEFCON_ENABLED, true)
+
+    @Suppress("unused")
+    fun setDefconAlertsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_DEFCON_ENABLED, enabled)
+        }
+    }
+
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            val priceChannel = NotificationChannel(
+                CHANNEL_PRICE_ALERTS,
+                "توقعات تغير أسعار اللاعبين",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "تنبيهات باحتمالية ارتفاع أو انخفاض أسعار لاعبي الفانتازي"
+            }
+
+            val defconChannel = NotificationChannel(
+                CHANNEL_LIVE_DEFCON,
+                "نقاط DEFCON المباشرة",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيهات فورية عند اقتراب أو تحقيق لاعبيك لنقاط المساهمات الدفاعية (+2)"
+            }
+
+            manager.createNotificationChannel(priceChannel)
+            manager.createNotificationChannel(defconChannel)
+        }
+    }
+
+    /**
+     * إشعار احتمالية ارتفاع أو انخفاض السعر (مرة واحدة لكل دورة تحديث يومية بتوقيت بريطانيا)
+     */
+    fun notifyPricePrediction(
+        context: Context,
+        playerId: Int,
+        playerName: String,
+        teamShort: String,
+        currentPriceMillions: Double,
+        isRise: Boolean,
+        probabilityPercent: Int,
+        isOwnedByUser: Boolean
+    ) {
+        if (!isPriceAlertsEnabled(context) || !hasNotificationPermission(context)) return
+
+        val ukCycleFormat = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Europe/London")
+        }
+        // طرح ساعتين يوحّد تاريخ الدورة قبل وبعد منتصف الليل حتى موعد التحديث الرسمي 01:30 UK
+        val todayKey = ukCycleFormat.format(Date(System.currentTimeMillis() - 2 * 60 * 60 * 1000L))
+        val direction = if (isRise) "RISE" else "FALL"
+        val dedupKey = "price_${todayKey}_${direction}_$playerId"
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(dedupKey, false)) return
+
+        ensureChannels(context)
+
+        val priceFormatted = String.format(Locale.US, "£%.1fm", currentPriceMillions)
+        val nextPriceFormatted = String.format(
+            Locale.US,
+            "£%.1fm",
+            if (isRise) currentPriceMillions + 0.1 else currentPriceMillions - 0.1
+        )
+
+        val title = if (isRise) {
+            "📈 مرشح للارتفاع الليلة: $playerName ($teamShort)"
+        } else {
+            val ownedTag = if (isOwnedByUser) "⚠️ في تشكيلتك • " else ""
+            "📉 ${ownedTag}مرشح للانخفاض: $playerName ($teamShort)"
+        }
+
+        val body = if (isRise) {
+            "نسبة احتمالية الارتفاع $probabilityPercent% • السعر الحالي $priceFormatted (قد يصبح $nextPriceFormatted)"
+        } else {
+            "نسبة احتمالية الانخفاض $probabilityPercent% • السعر الحالي $priceFormatted (قد ينخفض إلى $nextPriceFormatted)"
+        }
+
+        showNotification(
+            context = context,
+            channelId = CHANNEL_PRICE_ALERTS,
+            notificationId = 10_000 + (playerId * 2) + (if (isRise) 1 else 0),
+            title = title,
+            body = body
+        )
+
+        prefs.edit { putBoolean(dedupKey, true) }
+    }
+
+    /**
+     * إشعار المساهمات الدفاعية DEFCON أثناء المباراة (مرة واحدة لكل مرحلة في الجولة)
+     */
+    fun notifyLiveDefcon(
+        context: Context,
+        gwId: Int,
+        playerId: Int,
+        playerName: String,
+        teamShort: String,
+        currentActions: Int,
+        targetThreshold: Int,
+        isCompleted: Boolean
+    ) {
+        if (!isDefconAlertsEnabled(context) || !hasNotificationPermission(context)) return
+
+        val stage = if (isCompleted) "HIT" else "NEAR"
+        val dedupKey = "defcon_gw${gwId}_${stage}_$playerId"
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(dedupKey, false)) return
+
+        ensureChannels(context)
+
+        val title = if (isCompleted) {
+            "🛡️ +2 نقطة DEFCON! $playerName ($teamShort)"
+        } else {
+            "🔥 على بُعد تدخل واحد من DEFCON: $playerName ($teamShort)"
+        }
+
+        val body = if (isCompleted) {
+            "أكمل $currentActions/$targetThreshold مساهمة دفاعية وحصل على +2 نقطة إضافية رسمياً!"
+        } else {
+            "وصل إلى $currentActions/$targetThreshold مساهمة دفاعية — متبقي تدخل واحد فقط للحصول على +2 نقطة."
+        }
+
+        showNotification(
+            context = context,
+            channelId = CHANNEL_LIVE_DEFCON,
+            notificationId = 50_000 + (playerId * 2) + (if (isCompleted) 1 else 0),
+            title = title,
+            body = body
+        )
+
+        prefs.edit { putBoolean(dedupKey, true) }
+    }
+
+    private fun showNotification(
+        context: Context,
+        channelId: String,
+        notificationId: Int,
+        title: String,
+        body: String
+    ) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                notificationId,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(
+                if (channelId == CHANNEL_LIVE_DEFCON) NotificationCompat.PRIORITY_HIGH
+                else NotificationCompat.PRIORITY_DEFAULT
+            )
+            .setAutoCancel(true)
+            .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+}
+
+// ==========================================
+// FILE: FplAlertsEngines.kt
+// ==========================================
+
+package com.example.fawrikapl.core.notifications
+
+
+import android.content.Context
+import com.example.fawrikapl.core.data.UserPrefs
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+object FplAlertsEngines {
+
+    /**
+     * 1. فحص احتمالية ارتفاع أو انخفاض أسعار اللاعبين وإرسال إشعارات
+     */
+    suspend fun checkAndNotifyPriceChanges(context: Context) = withContext(Dispatchers.IO) {
+        if (!FplAlertNotificationHelper.isPriceAlertsEnabled(context)) return@withContext
+
+        val bootstrapBody = httpGet("https://fantasy.premierleague.com/api/bootstrap-static/")
+            ?: return@withContext
+
+        try {
+            val root = JSONObject(bootstrapBody)
+            val totalPlayers = root.optInt("total_players", 11_000_000).coerceAtLeast(1_000_000)
+
+            // خريطة أسماء الفرق
+            val teamsMap = mutableMapOf<Int, String>()
+            val teamsArr = root.optJSONArray("teams")
+            if (teamsArr != null) {
+                for (i in 0 until teamsArr.length()) {
+                    val t = teamsArr.optJSONObject(i) ?: continue
+                    teamsMap[t.optInt("id")] = t.optString("short_name", "FPL")
+                }
+            }
+
+            // رقم الجولة الحالية لجلب تشكيلة المستخدم
+            var currentGw = 1
+            val eventsArr = root.optJSONArray("events")
+            if (eventsArr != null) {
+                for (i in 0 until eventsArr.length()) {
+                    val ev = eventsArr.optJSONObject(i) ?: continue
+                    if (ev.optBoolean("is_current", false)) {
+                        currentGw = ev.optInt("id", 1)
+                        break
+                    }
+                }
+            }
+
+            val mySquadIds = fetchUserSquadIds(context, currentGw)
+
+            val elementsArr = root.optJSONArray("elements") ?: return@withContext
+
+            data class PriceCandidate(
+                val id: Int,
+                val name: String,
+                val teamShort: String,
+                val priceMillions: Double,
+                val isRise: Boolean,
+                val probability: Int,
+                val isOwned: Boolean
+            )
+
+            val riseCandidates = mutableListOf<PriceCandidate>()
+            val fallCandidates = mutableListOf<PriceCandidate>()
+
+            for (i in 0 until elementsArr.length()) {
+                val el = elementsArr.optJSONObject(i) ?: continue
+                val id = el.optInt("id", -1)
+                if (id <= 0) continue
+
+                val webName = el.optString("web_name", "")
+                val teamId = el.optInt("team", 0)
+                val teamShort = teamsMap[teamId] ?: "FPL"
+                val nowCost = el.optInt("now_cost", 50)
+                val costChangeEvent = el.optInt("cost_change_event", 0)
+                val transfersIn = el.optInt("transfers_in_event", 0)
+                val transfersOut = el.optInt("transfers_out_event", 0)
+                val ownership = el.optString("selected_by_percent", "0.0").toDoubleOrNull() ?: 0.0
+                val status = el.optString("status", "a")
+                val isOwned = id in mySquadIds
+
+                val netTransfers = transfersIn - transfersOut
+                val ownersCount = (ownership / 100.0) * totalPlayers
+
+                // أ) حساب احتمالية الارتفاع (حد أقصى +0.3 في الجولة الواحدة)
+                if (netTransfers > 35_000 && costChangeEvent < 3) {
+                    val riseThreshold = max(55_000.0, ownersCount * 0.085)
+                    val progress = ((netTransfers / riseThreshold) * 100.0).toInt()
+                    if (progress >= 90) {
+                        riseCandidates.add(
+                            PriceCandidate(
+                                id = id,
+                                name = webName,
+                                teamShort = teamShort,
+                                priceMillions = nowCost / 10.0,
+                                isRise = true,
+                                probability = min(progress, 99),
+                                isOwned = isOwned
+                            )
+                        )
+                    }
+                }
+
+                // ب) حساب احتمالية الانخفاض (حد أقصى -0.3 في الجولة الواحدة)
+                if (netTransfers < -30_000 && costChangeEvent > -3) {
+                    // اللاعبون المصابون أو الموقوفون ينخفض سعرهم عند عتبة بيع أقل
+                    val statusFactor = if (status != "a") 0.65 else 1.0
+                    val fallThreshold = max(45_000.0, ownersCount * 0.075 * statusFactor)
+                    val progress = ((abs(netTransfers) / fallThreshold) * 100.0).toInt()
+                    val minTrigger = if (isOwned) 85 else 93
+
+                    if (progress >= minTrigger) {
+                        fallCandidates.add(
+                            PriceCandidate(
+                                id = id,
+                                name = webName,
+                                teamShort = teamShort,
+                                priceMillions = nowCost / 10.0,
+                                isRise = false,
+                                probability = min(progress, 99),
+                                isOwned = isOwned
+                            )
+                        )
+                    }
+                }
+            }
+
+            // إرسال أهم 3 مرشحين للارتفاع (مع إعطاء الأولوية للاعبي تشكيلتك)
+            riseCandidates
+                .sortedWith(compareByDescending<PriceCandidate> { it.isOwned }.thenByDescending { it.probability })
+                .take(3)
+                .forEach { c ->
+                    FplAlertNotificationHelper.notifyPricePrediction(
+                        context = context,
+                        playerId = c.id,
+                        playerName = c.name,
+                        teamShort = c.teamShort,
+                        currentPriceMillions = c.priceMillions,
+                        isRise = true,
+                        probabilityPercent = c.probability,
+                        isOwnedByUser = c.isOwned
+                    )
+                }
+
+            // إرسال كل لاعبي تشكيلتك المهددين بالانخفاض + أعلى مرشح عام
+            val ownedFalls = fallCandidates.filter { it.isOwned }.sortedByDescending { it.probability }
+            val topMarketFalls = fallCandidates.filter { !it.isOwned }.sortedByDescending { it.probability }.take(2)
+            (ownedFalls + topMarketFalls).forEach { c ->
+                FplAlertNotificationHelper.notifyPricePrediction(
+                    context = context,
+                    playerId = c.id,
+                    playerName = c.name,
+                    teamShort = c.teamShort,
+                    currentPriceMillions = c.priceMillions,
+                    isRise = false,
+                    probabilityPercent = c.probability,
+                    isOwnedByUser = c.isOwned
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * 2. فحص نقاط DEFCON الحية للاعبي تشكيلتك أثناء المباريات
+     */
+    suspend fun checkAndNotifyLiveDefcon(context: Context) = withContext(Dispatchers.IO) {
+        if (!FplAlertNotificationHelper.isDefconAlertsEnabled(context)) return@withContext
+
+        val bootstrapBody = httpGet("https://fantasy.premierleague.com/api/bootstrap-static/")
+            ?: return@withContext
+
+        try {
+            val root = JSONObject(bootstrapBody)
+
+            var currentGw = -1
+            var isGwFinished = true
+            val eventsArr = root.optJSONArray("events")
+            if (eventsArr != null) {
+                for (i in 0 until eventsArr.length()) {
+                    val ev = eventsArr.optJSONObject(i) ?: continue
+                    if (ev.optBoolean("is_current", false)) {
+                        currentGw = ev.optInt("id", -1)
+                        isGwFinished = ev.optBoolean("finished", false)
+                        break
+                    }
+                }
+            }
+            if (currentGw <= 0 || isGwFinished) return@withContext
+
+            val mySquadIds = fetchUserSquadIds(context, currentGw)
+            if (mySquadIds.isEmpty()) return@withContext
+
+            // خريطة بيانات اللاعبين (الاسم، المركز، الفريق)
+            val teamsMap = mutableMapOf<Int, String>()
+            val teamsArr = root.optJSONArray("teams")
+            if (teamsArr != null) {
+                for (i in 0 until teamsArr.length()) {
+                    val t = teamsArr.optJSONObject(i) ?: continue
+                    teamsMap[t.optInt("id")] = t.optString("short_name", "FPL")
+                }
+            }
+
+            data class PlayerMeta(val name: String, val position: Int, val teamShort: String)
+            val playerMetaMap = mutableMapOf<Int, PlayerMeta>()
+            val elementsArr = root.optJSONArray("elements") ?: return@withContext
+            for (i in 0 until elementsArr.length()) {
+                val el = elementsArr.optJSONObject(i) ?: continue
+                val id = el.optInt("id", -1)
+                if (id in mySquadIds) {
+                    playerMetaMap[id] = PlayerMeta(
+                        name = el.optString("web_name", "Player"),
+                        position = el.optInt("element_type", 3),
+                        teamShort = teamsMap[el.optInt("team", 0)] ?: "FPL"
+                    )
+                }
+            }
+
+            // جلب الإحصائيات المباشرة للجولة
+            val liveBody = httpGet("https://fantasy.premierleague.com/api/event/$currentGw/live/")
+                ?: return@withContext
+            val liveRoot = JSONObject(liveBody)
+            val liveElements = liveRoot.optJSONArray("elements") ?: return@withContext
+
+            for (i in 0 until liveElements.length()) {
+                val item = liveElements.optJSONObject(i) ?: continue
+                val playerId = item.optInt("id", -1)
+                val meta = playerMetaMap[playerId] ?: continue
+
+                // حراس المرمى (position == 1) لا يحصلون على نقاط DEFCON
+                if (meta.position == 1) continue
+
+                val stats = item.optJSONObject("stats") ?: continue
+                val minutes = stats.optInt("minutes", 0)
+                if (minutes <= 0) continue
+
+                val defconCount = stats.optInt("defensive_contribution", 0)
+                // المدافع يحتاج 10 (CBIT) | الوسط والمهاجم يحتاج 12 (CBIRT)
+                val targetThreshold = if (meta.position == 2) 10 else 12
+
+                when {
+                    defconCount >= targetThreshold -> {
+                        FplAlertNotificationHelper.notifyLiveDefcon(
+                            context = context,
+                            gwId = currentGw,
+                            playerId = playerId,
+                            playerName = meta.name,
+                            teamShort = meta.teamShort,
+                            currentActions = defconCount,
+                            targetThreshold = targetThreshold,
+                            isCompleted = true
+                        )
+                    }
+                    defconCount == targetThreshold - 1 -> {
+                        FplAlertNotificationHelper.notifyLiveDefcon(
+                            context = context,
+                            gwId = currentGw,
+                            playerId = playerId,
+                            playerName = meta.name,
+                            teamShort = meta.teamShort,
+                            currentActions = defconCount,
+                            targetThreshold = targetThreshold,
+                            isCompleted = false
+                        )
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun fetchUserSquadIds(context: Context, gwId: Int): Set<Int> {
+        val managerId = runCatching { UserPrefs(context).savedManagerId }.getOrNull() ?: return emptySet()
+        if (managerId <= 0 || gwId <= 0) return emptySet()
+
+        val picksBody = httpGet("https://fantasy.premierleague.com/api/entry/$managerId/event/$gwId/picks/")
+            ?: return emptySet()
+
+        return try {
+            val root = JSONObject(picksBody)
+            val picksArr = root.optJSONArray("picks") ?: return emptySet()
+            val ids = mutableSetOf<Int>()
+            for (i in 0 until picksArr.length()) {
+                val el = picksArr.optJSONObject(i)?.optInt("element", -1) ?: -1
+                if (el > 0) ids.add(el)
+            }
+            ids
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun httpGet(urlStr: String, timeoutMs: Int = 8_000): String? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
+
+// ==========================================
+// FILE: FplAlertsWorker.kt
+// ==========================================
+
+package com.example.fawrikapl.core.notifications
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.Calendar
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+
+class PriceAlertsWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        FplAlertsEngines.checkAndNotifyPriceChanges(applicationContext)
+        return Result.success()
+    }
+}
+
+class LiveDefconWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        FplAlertsEngines.checkAndNotifyLiveDefcon(applicationContext)
+        return Result.success()
+    }
+}
+
+object FplAlertsScheduler {
+
+    private const val LEGACY_WORK_PRICE_ALERTS = "fpl_periodic_price_alerts"
+    private const val WORK_PRICE_ALERTS = "fpl_daily_price_alerts_2h_before"
+    private const val WORK_PRICE_IMMEDIATE = "fpl_immediate_price_alert_window"
+    private const val WORK_DEFCON_ALERTS = "fpl_periodic_defcon_alerts"
+
+    fun scheduleAll(context: Context) {
+        FplAlertNotificationHelper.ensureChannels(context)
+
+        val networkConstraint = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val wm = WorkManager.getInstance(context)
+
+        // إلغاء الجدولة القديمة (كل ساعتين) إن وجدت
+        wm.cancelUniqueWork(LEGACY_WORK_PRICE_ALERTS)
+
+        // 1. جدولة إشعار الأسعار يومياً قبل التحديث الرسمي بساعتين (23:30 بتوقيت بريطانيا)
+        val initialDelayMs = calculateDelayUntilTwoHoursBeforePriceChange()
+        val priceWork = PeriodicWorkRequestBuilder<PriceAlertsWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+            .setConstraints(networkConstraint)
+            .build()
+
+        wm.enqueueUniquePeriodicWork(
+            WORK_PRICE_ALERTS,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            priceWork
+        )
+
+        // لو التطبيق اتفتح بالفعل خلال نافذة الساعتين قبل تحديث الأسعار (23:30 إلى 01:20 UK)، افحص فوراً
+        if (isInsideTwoHourPriceWindow()) {
+            val immediateWork = OneTimeWorkRequestBuilder<PriceAlertsWorker>()
+                .setConstraints(networkConstraint)
+                .build()
+            wm.enqueueUniqueWork(
+                WORK_PRICE_IMMEDIATE,
+                ExistingWorkPolicy.KEEP,
+                immediateWork
+            )
+        }
+
+        // 2. فحص DEFCON كل 15 دقيقة أثناء المباريات
+        val defconWork = PeriodicWorkRequestBuilder<LiveDefconWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(networkConstraint)
+            .build()
+
+        wm.enqueueUniquePeriodicWork(
+            WORK_DEFCON_ALERTS,
+            ExistingPeriodicWorkPolicy.KEEP,
+            defconWork
+        )
+    }
+
+    /**
+     * يحسب الوقت المتبقي حتى الساعة 23:30 بتوقيت بريطانيا (قبل تحديث الأسعار الرسمي 01:30 بساعتين)
+     */
+    private fun calculateDelayUntilTwoHoursBeforePriceChange(): Long {
+        val ukTimeZone = TimeZone.getTimeZone("Europe/London")
+        val now = Calendar.getInstance(ukTimeZone)
+
+        val target = Calendar.getInstance(ukTimeZone).apply {
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        if (!target.after(now)) {
+            target.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        return (target.timeInMillis - now.timeInMillis).coerceAtLeast(0L)
+    }
+
+    /**
+     * يتحقق هل الوقت الحالي يقع بين 23:30 و 01:20 بتوقيت بريطانيا (نافذة الساعتين قبل التحديث)
+     */
+    private fun isInsideTwoHourPriceWindow(): Boolean {
+        val ukNow = Calendar.getInstance(TimeZone.getTimeZone("Europe/London"))
+        val hour = ukNow.get(Calendar.HOUR_OF_DAY)
+        val minute = ukNow.get(Calendar.MINUTE)
+        return (hour == 23 && minute >= 30) || (hour == 0) || (hour == 1 && minute < 20)
+    }
+}
+
+// ==========================================
 // FILE: FplNotificationWorker.kt
 // ==========================================
 
@@ -249,7 +939,7 @@ object FplAlertManager {
 //         FplNotificationWorker.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 import android.Manifest
 import android.app.AlarmManager
@@ -1049,7 +1739,7 @@ fun sendPriceSummary(
 // File: NotificationChannels.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -1125,7 +1815,7 @@ object NotificationChannels {
 // File: NotificationCoordinator.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 import android.content.Context
 import android.content.SharedPreferences

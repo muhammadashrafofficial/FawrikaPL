@@ -39,7 +39,7 @@ import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.network.FplNativeNetwork
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import com.example.fawrikapl.features.account.ManagerAccountScreen
 import com.example.fawrikapl.features.alanejila.AlaNejilaScreen
 import com.example.fawrikapl.features.boards.BoardsScreen

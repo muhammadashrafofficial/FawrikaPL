@@ -35,10 +35,6 @@ fun resolveGwPoints(liveGwPoints: Int?, settledGwPoints: Int): Int =
 // FILE: LeagueSummaryDto.kt
 // ==========================================
 
-// ==========================================
-// File: LeagueSummaryDto.kt
-// ==========================================
-
 package com.example.fawrikapl.core.model
 
 enum class LeagueCategory { INVITATIONAL, GENERAL, BROADCASTER }
@@ -59,6 +55,7 @@ data class LeagueSummaryDto(
                 isBroadcaster && leagueType != "x" -> LeagueCategory.BROADCASTER
                 leagueType == "x" -> LeagueCategory.INVITATIONAL
                 leagueType == "s" -> LeagueCategory.GENERAL
+                entryRank > 50_000 -> LeagueCategory.GENERAL
                 else -> LeagueCategory.INVITATIONAL
             }
         }
@@ -79,9 +76,13 @@ data class LeagueStandingEntryDto(
     val rank: Int,
     val lastRank: Int,
     val eventPoints: Int,
-    val totalPoints: Int
+    val totalPoints: Int,
+    val transferHitsCost: Int = 0,
+    val gwTransfersCount: Int = Int.MAX_VALUE,
+    val playersLeftCount: Int? = null,
+    val activeChip: String? = null,
+    val isLiveCalculated: Boolean = false
 )
-
 
 // ==========================================
 // FILE: ManagerDto.kt

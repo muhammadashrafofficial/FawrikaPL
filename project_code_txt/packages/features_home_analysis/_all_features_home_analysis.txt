@@ -356,7 +356,7 @@ data class AnalyzeUiState(
 
 package com.example.fawrikapl.features.home.analysis
 
-
+import com.example.fawrikapl.core.data.FixturesRepository
 import com.example.fawrikapl.core.model.FixtureDto
 import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.PickDto
@@ -365,6 +365,7 @@ import com.example.fawrikapl.core.model.SeasonHistoryEventRawDto
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.toPickDto
 import com.example.fawrikapl.core.network.RetrofitClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -420,7 +421,7 @@ object AnalyzeRepository {
             val api = RetrofitClient.api
 
             val bootstrapDeferred = async { api.getBootstrap() }
-            val fixturesDeferred = async { api.getFixtures() }
+            val fixturesDeferred = async { FixturesRepository.getSeason() }
             val entryDeferred = async { api.getManagerEntry(managerId) }
             val historyDeferred = async { api.getManagerHistory(managerId) }
 
@@ -429,7 +430,15 @@ object AnalyzeRepository {
             val targetGw = requestedGameweek.takeIf { it > 0 } ?: entry.currentEvent
 
             val picksDeferred = async { api.getManagerPicks(managerId, targetGw) }
-            val liveDeferred = async { runCatching { api.getEventLive(targetGw) }.getOrNull() }
+            val liveDeferred = async {
+                try {
+                    api.getEventLive(targetGw)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
 
             val fixtures = fixturesDeferred.await()
             val history = historyDeferred.await()
@@ -490,7 +499,7 @@ object AnalyzeRepository {
                 .maxByOrNull { it.liveRawPoints }
                 ?: squadPlayers.maxByOrNull { it.liveRawPoints }
 
-            val benchPoints = entryHist?.pointsOnBench?.takeIf { it > 0 }
+            val benchPoints = entryHist?.pointsOnBench
                 ?: squadPlayers.filter { it.pick.pitchPosition in 12..15 }.sumOf { it.liveRawPoints }
 
             val rawValue = entryHist?.value?.takeIf { it > 0 } ?: currentHist?.value ?: 0
@@ -917,9 +926,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class AnalyzeViewModel(
@@ -927,27 +936,30 @@ class AnalyzeViewModel(
     private val gameweek: Int
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<AnalyzeScreenState>(AnalyzeScreenState.Loading)
-    val uiState: StateFlow<AnalyzeScreenState> = _uiState.asStateFlow()
+    val uiState: StateFlow<AnalyzeScreenState>
+        field = MutableStateFlow<AnalyzeScreenState>(AnalyzeScreenState.Loading)
+
+    private var loadJob: Job? = null
 
     init {
         loadAnalysis()
     }
 
     fun loadAnalysis() {
-        viewModelScope.launch {
-            _uiState.value = AnalyzeScreenState.Loading
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            uiState.value = AnalyzeScreenState.Loading
             try {
                 val bundle = AnalyzeRepository.loadFullAnalysis(
                     managerId = managerId,
                     requestedGameweek = gameweek
                 )
                 val mapped = AnalyzeMapper.toUiState(managerId = managerId, bundle = bundle)
-                _uiState.value = AnalyzeScreenState.Success(mapped)
+                uiState.value = AnalyzeScreenState.Success(mapped)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = AnalyzeScreenState.Error(
+                uiState.value = AnalyzeScreenState.Error(
                     e.localizedMessage ?: "Failed to load team analysis"
                 )
             }
@@ -2272,7 +2284,7 @@ import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppLanguage
 import com.example.fawrikapl.core.model.PickDto
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import com.example.fawrikapl.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch

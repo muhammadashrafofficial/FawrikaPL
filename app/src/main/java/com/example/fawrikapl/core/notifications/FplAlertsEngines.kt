@@ -278,8 +278,10 @@ object FplAlertsEngines {
         }
     }
 
-    private fun fetchUserSquadIds(context: Context, gwId: Int): Set<Int> {
-        val managerId = runCatching { UserPrefs(context).savedManagerId }.getOrNull() ?: return emptySet()
+    private suspend fun fetchUserSquadIds(context: Context, gwId: Int): Set<Int> {
+        val managerId = runCatching {
+            UserPrefs(context).apply { awaitLoaded() }.savedManagerId
+        }.getOrNull() ?: return emptySet()
         if (managerId <= 0 || gwId <= 0) return emptySet()
 
         val picksBody = httpGet("https://fantasy.premierleague.com/api/entry/$managerId/event/$gwId/picks/")

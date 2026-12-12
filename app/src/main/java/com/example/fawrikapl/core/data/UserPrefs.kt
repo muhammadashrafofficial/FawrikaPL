@@ -5,6 +5,7 @@
 package com.example.fawrikapl.core.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.SharedPreferencesMigration
@@ -22,12 +23,14 @@ import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.validManagerId
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 // ==========================================
 // مخزن إعدادات المستخدم
@@ -77,8 +80,8 @@ private object K {
 /**
  * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم عبر كل طبقات التطبيق.
  *
- * القراءة فورية من كاش في الذاكرة، والكتابة بتوصل للكاش فورًا وللمخزن في الخلفية.
- * كده أي كود متزامن (شاشة أو BroadcastReceiver) يفضل شغال زي ما هو.
+ * التهيئة تتم في الخلفية على Dispatchers.IO بدون حجب الخيط الرئيسي (بدون runBlocking)،
+ * مع إتاحة [awaitLoaded] للكوروتينات للانتظار اللطيف عند الإقلاع البارد.
  */
 class UserPrefs(context: Context) {
 
@@ -89,20 +92,40 @@ class UserPrefs(context: Context) {
     private val gson = Gson()
 
     init {
-        ensureLoaded(appContext)
+        ensureStarted(appContext)
     }
 
-    // ---------- القراءة ----------
+    val isLoaded: Boolean
+        get() = initDeferred.isCompleted
+
+    suspend fun awaitLoaded() {
+        initDeferred.await()
+    }
+
+    // ---------- القراءة والكتابة ----------
 
     private val cache: Preferences
         get() = sharedCache
 
     private fun write(block: (MutablePreferences) -> Unit) {
-        val mutable = sharedCache.toMutablePreferences()
-        block(mutable)
-        sharedCache = mutable
+        inFlightWrites.incrementAndGet()
+        synchronized(cacheLock) {
+            val mutable = sharedCache.toMutablePreferences()
+            block(mutable)
+            sharedCache = mutable
+        }
         writeScope.launch {
-            appContext.userPrefsDataStore.edit { block(it) }
+            try {
+                val committed = appContext.userPrefsDataStore.edit { block(it) }
+                synchronized(cacheLock) {
+                    if (inFlightWrites.decrementAndGet() == 0) {
+                        sharedCache = committed
+                    }
+                }
+            } catch (e: Exception) {
+                inFlightWrites.decrementAndGet()
+                Log.w(TAG, "Failed to persist UserPrefs update", e)
+            }
         }
     }
 
@@ -114,6 +137,7 @@ class UserPrefs(context: Context) {
                 ?: p[K.managerIdString]?.toIntOrNull()
                 ?: -1
             if (current > 0) return current
+            if (!isLoaded) return null
 
             val legacyId = migrateLegacyManagerId()
             if (legacyId > 0) write { it[K.managerId] = legacyId }
@@ -239,6 +263,7 @@ class UserPrefs(context: Context) {
     )
 
     companion object {
+        private const val TAG = "UserPrefs"
         const val PREFS_NAME = "fpl_prefs"
         const val KEY_MANAGER_ID = "saved_manager_id"
         const val KEY_FAVORITES = "favorite_player_ids"
@@ -250,8 +275,11 @@ class UserPrefs(context: Context) {
         const val KEY_TRANSFER_PLAN = "saved_transfer_plan"
         private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
 
-        // كاش واحد مشترك بين كل النسخ من الكلاس
+        // كاش واحد مشترك بين كل النسخ من الكلاس يتم تحميله في الخلفية بدون حجب الخيط الرئيسي
         private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val cacheLock = Any()
+        private val inFlightWrites = AtomicInteger(0)
+        private val initDeferred = CompletableDeferred<Unit>()
 
         @Volatile
         private var sharedCache: Preferences = emptyPreferences()
@@ -259,17 +287,35 @@ class UserPrefs(context: Context) {
         @Volatile
         private var started = false
 
-        private fun ensureLoaded(context: Context) {
+        fun preload(context: Context) {
+            ensureStarted(context.applicationContext)
+        }
+
+        private fun ensureStarted(context: Context) {
             if (started) return
             synchronized(this) {
                 if (started) return
-                val ctx = context.applicationContext
-                // قراءة أولى مرة واحدة عند أول استخدام
-                sharedCache = runBlocking { ctx.userPrefsDataStore.data.first() }
-                writeScope.launch {
-                    ctx.userPrefsDataStore.data.collect { sharedCache = it }
-                }
                 started = true
+                val ctx = context.applicationContext
+                writeScope.launch {
+                    try {
+                        ctx.userPrefsDataStore.data
+                            .catch { e ->
+                                if (e is IOException) emit(emptyPreferences()) else throw e
+                            }
+                            .collect { prefsFromDisk ->
+                                synchronized(cacheLock) {
+                                    if (inFlightWrites.get() == 0) {
+                                        sharedCache = prefsFromDisk
+                                    }
+                                }
+                                initDeferred.complete(Unit)
+                            }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "UserPrefs initial DataStore load failed", e)
+                        initDeferred.complete(Unit)
+                    }
+                }
             }
         }
     }

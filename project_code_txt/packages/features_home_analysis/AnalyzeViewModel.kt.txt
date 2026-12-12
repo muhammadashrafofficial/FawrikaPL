@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class AnalyzeViewModel(
@@ -14,27 +14,30 @@ class AnalyzeViewModel(
     private val gameweek: Int
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<AnalyzeScreenState>(AnalyzeScreenState.Loading)
-    val uiState: StateFlow<AnalyzeScreenState> = _uiState.asStateFlow()
+    val uiState: StateFlow<AnalyzeScreenState>
+        field = MutableStateFlow<AnalyzeScreenState>(AnalyzeScreenState.Loading)
+
+    private var loadJob: Job? = null
 
     init {
         loadAnalysis()
     }
 
     fun loadAnalysis() {
-        viewModelScope.launch {
-            _uiState.value = AnalyzeScreenState.Loading
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            uiState.value = AnalyzeScreenState.Loading
             try {
                 val bundle = AnalyzeRepository.loadFullAnalysis(
                     managerId = managerId,
                     requestedGameweek = gameweek
                 )
                 val mapped = AnalyzeMapper.toUiState(managerId = managerId, bundle = bundle)
-                _uiState.value = AnalyzeScreenState.Success(mapped)
+                uiState.value = AnalyzeScreenState.Success(mapped)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = AnalyzeScreenState.Error(
+                uiState.value = AnalyzeScreenState.Error(
                     e.localizedMessage ?: "Failed to load team analysis"
                 )
             }

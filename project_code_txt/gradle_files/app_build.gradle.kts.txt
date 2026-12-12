@@ -14,7 +14,7 @@ val keystoreProps = Properties().apply {
     }
 }
 
-android {
+configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.example.fawrikapl"
     compileSdk {
         version = release(37) {
@@ -24,10 +24,10 @@ android {
 
     defaultConfig {
         applicationId = "com.fawrika.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

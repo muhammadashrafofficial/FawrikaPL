@@ -40,6 +40,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
@@ -64,7 +67,7 @@ class FplNotificationWorker(
         }
 
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val userPrefs = UserPrefs(appContext)
+        val userPrefs = UserPrefs(appContext).apply { awaitLoaded() }
         val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
         val allPricesAlertsEnabled = userPrefs.allPricesNotificationsEnabled
         val deadlineAlertsEnabled = userPrefs.deadlineNotificationsEnabled
@@ -159,8 +162,32 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
         val deadlineMillis = intent.getLongExtra("deadline_millis", 0L)
         if (gwId <= 0 || deadlineMillis <= System.currentTimeMillis()) return
 
+        val appContext = context.applicationContext
+        val userPrefs = UserPrefs(appContext)
+        if (userPrefs.isLoaded) {
+            deliverDeadlineAlarm(appContext, userPrefs, gwId, deadlineMillis)
+        } else {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    userPrefs.awaitLoaded()
+                    deliverDeadlineAlarm(appContext, userPrefs, gwId, deadlineMillis)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
+    }
+
+    private fun deliverDeadlineAlarm(
+        context: Context,
+        userPrefs: UserPrefs,
+        gwId: Int,
+        deadlineMillis: Long
+    ) {
+        if (deadlineMillis <= System.currentTimeMillis()) return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!UserPrefs(context).deadlineNotificationsEnabled) return
+        if (!userPrefs.deadlineNotificationsEnabled) return
         if (prefs.getInt("last_alerted_deadline_gw", -1) == gwId) return
 
         val minutesLeft = ((deadlineMillis - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1)

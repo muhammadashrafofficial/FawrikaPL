@@ -22,7 +22,7 @@
         android:theme="@style/Theme.FawrikaPL">
 
         <service
-            android:name=".core.notification.FawrikaFirebaseMessagingService"
+            android:name=".core.notifications.FawrikaFirebaseMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -67,7 +67,7 @@
         </service>
 
         <receiver
-            android:name=".core.notification.DeadlineAlarmReceiver"
+            android:name=".core.notifications.DeadlineAlarmReceiver"
             android:exported="false" />
 
         <provider

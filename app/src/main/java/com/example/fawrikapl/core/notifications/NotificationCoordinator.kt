@@ -21,7 +21,7 @@ object NotificationCoordinator {
         fetchMissingTeamIds: Boolean
     ) = withContext(Dispatchers.Default) {
         val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-        val userPrefs = UserPrefs(context)
+        val userPrefs = UserPrefs(context).apply { awaitLoaded() }
 
         val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
         val allPricesEnabled = userPrefs.allPricesNotificationsEnabled

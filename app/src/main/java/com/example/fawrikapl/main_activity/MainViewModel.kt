@@ -12,8 +12,8 @@ import com.example.fawrikapl.core.data.UserPrefs
 import com.example.fawrikapl.core.data.cacheMyTeamIds
 import com.example.fawrikapl.core.model.MatchStatus
 import com.example.fawrikapl.core.network.FplNativeNetwork
-import com.example.fawrikapl.core.notification.FplNotificationHelper
-import com.example.fawrikapl.core.notification.NotificationCoordinator
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.NotificationCoordinator
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException

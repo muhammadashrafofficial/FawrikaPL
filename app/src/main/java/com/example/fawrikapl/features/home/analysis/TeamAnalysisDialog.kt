@@ -34,7 +34,7 @@ import com.example.fawrikapl.core.designsystem.TeamKitIcon
 import com.example.fawrikapl.core.localization.AppLanguage
 import com.example.fawrikapl.core.localization.LocalAppLanguage
 import com.example.fawrikapl.core.model.PickDto
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import com.example.fawrikapl.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch

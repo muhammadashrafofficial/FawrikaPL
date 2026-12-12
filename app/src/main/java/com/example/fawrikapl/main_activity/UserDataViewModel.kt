@@ -13,9 +13,9 @@ import com.example.fawrikapl.core.model.ManagerDto
 import com.example.fawrikapl.core.model.PickDto
 import com.example.fawrikapl.core.model.PlayerBoardDto
 import com.example.fawrikapl.core.model.PlayerDto
-import com.example.fawrikapl.core.notification.FplAlertManager
-import com.example.fawrikapl.core.notification.FplNotificationHelper
-import com.example.fawrikapl.core.notification.evaluateAndSendNotifications
+import com.example.fawrikapl.core.notifications.FplAlertManager
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.evaluateAndSendNotifications
 import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers

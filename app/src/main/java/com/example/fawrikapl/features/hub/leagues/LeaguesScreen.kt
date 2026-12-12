@@ -27,33 +27,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fawrikapl.core.data.fetchLeagueStandingsByPhase
 import com.example.fawrikapl.core.designsystem.EmptyState
 import com.example.fawrikapl.core.designsystem.ErrorView
 import com.example.fawrikapl.core.designsystem.FplHomeSkeleton
 import com.example.fawrikapl.core.designsystem.bottomBarContentPadding
-import com.example.fawrikapl.core.data.fetchLeagueStandingsByPhase
+import com.example.fawrikapl.core.model.GameweekDto
 import com.example.fawrikapl.core.model.LeagueCategory
 import com.example.fawrikapl.core.model.LeagueSortMode
 import com.example.fawrikapl.core.model.LeagueStandingEntryDto
 import com.example.fawrikapl.core.model.LeagueSummaryDto
 import com.example.fawrikapl.core.model.ManagerDto
+import com.example.fawrikapl.core.model.MatchStatus
+import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.ui.theme.FplCyan
 import com.example.fawrikapl.ui.theme.FplGreen
 import com.example.fawrikapl.ui.theme.FplPink
 import com.example.fawrikapl.ui.theme.FplPurple
 import com.example.fawrikapl.ui.theme.FplSurface
 import com.example.fawrikapl.ui.theme.FplText
+import java.util.Calendar
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import kotlin.math.abs
 
 data class FplMonthPhase(val phaseId: Int, val nameAr: String)
 
@@ -88,15 +92,30 @@ fun getCurrentDefaultMonthPhase(): FplMonthPhase {
     return fplMonthsList.find { it.phaseId == phaseId } ?: fplMonthsList.first()
 }
 
+private fun formatShortChip(chip: String?): String? = when (chip?.lowercase()) {
+    "3xc" -> "TC"
+    "bboost" -> "BB"
+    "freehit" -> "FH"
+    "wildcard" -> "WC"
+    else -> null
+}
+
 @Composable
 fun LeaguesScreen(
     managerInfo: ManagerDto?,
     onGoToAccount: () -> Unit,
-    onManagerClick: (Int) -> Unit
+    onManagerClick: (Int) -> Unit,
+    currentGw: GameweekDto? = null,
+    players: List<PlayerDto> = emptyList(),
+    teamStatuses: Map<Int, MatchStatus> = emptyMap()
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
     var rawStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
+    var liveWeeklyStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
+    var isLiveGwCalculated by remember { mutableStateOf(false) }
+    var isCalculatingLiveGw by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
     BackHandler(enabled = selectedLeague != null) {
@@ -107,25 +126,93 @@ fun LeaguesScreen(
     var isLoadingStandings by remember { mutableStateOf(false) }
     var standingsError by remember { mutableStateOf<String?>(null) }
 
-    var standingsComplete by remember { mutableStateOf(true) }
-    var loadJob by remember { mutableStateOf<Job?>(null) }
 
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var liveGwJob by remember { mutableStateOf<Job?>(null) }
+
+    var standingsComplete by remember { mutableStateOf(true) }
+    var hasFailedPages by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(LeagueSortMode.OVERALL) }
     var selectedMonth by remember { mutableStateOf(getCurrentDefaultMonthPhase()) }
 
-    fun loadLeagueData(leagueId: Int, mode: LeagueSortMode, monthPhase: FplMonthPhase) {
-        loadJob?.cancel() // نلغي أي تحميل قديم عشان ما يكتبش فوق الجديد
+    val activeGwId = remember(currentGw?.id, managerInfo?.currentEvent) {
+        (currentGw?.id ?: managerInfo?.currentEvent ?: 0).coerceAtLeast(0)
+    }
+
+    fun computeLiveWeekly(entries: List<LeagueStandingEntryDto>, forceRefresh: Boolean) {
+        liveGwJob?.cancel()
+        if (entries.isEmpty()) {
+            liveWeeklyStandings = emptyList()
+            isLiveGwCalculated = false
+            isCalculatingLiveGw = false
+            return
+        }
+        liveGwJob = scope.launch {
+            isCalculatingLiveGw = true
+            try {
+                val outcome = LeagueLiveGwEngine.calculateLeagueGwStandings(
+                    context = context,
+                    rawEntries = entries,
+                    gwId = activeGwId,
+                    players = players,
+                    teamStatuses = teamStatuses,
+                    forceLiveRefresh = forceRefresh
+                )
+                liveWeeklyStandings = outcome.entries
+                isLiveGwCalculated = outcome.isLiveCalculated
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                isLiveGwCalculated = false
+            } finally {
+                if (isActive) isCalculatingLiveGw = false
+            }
+        }
+    }
+
+
+    fun loadLeagueData(
+        league: LeagueSummaryDto,
+        mode: LeagueSortMode,
+        monthPhase: FplMonthPhase,
+        forceLiveRefresh: Boolean = false
+    ) {
+        loadJob?.cancel()
+        liveGwJob?.cancel()
         loadJob = scope.launch {
             isLoadingStandings = true
             standingsError = null
+            hasFailedPages = false
             try {
                 val phaseToFetch = if (mode == LeagueSortMode.MONTHLY) monthPhase.phaseId else 1
-                val result = fetchLeagueStandingsByPhase(leagueId, phaseToFetch)
+                // الدوريات الخاصة تحمّل بالكامل (حتى 5000 فريق)، والعامة العملاقة Top 100
+                val maxPages = if (league.category == LeagueCategory.INVITATIONAL) 500 else 2
+
+                val result = fetchLeagueStandingsByPhase(
+                    leagueId = league.id,
+                    phaseId = phaseToFetch,
+                    maxPages = maxPages,
+                    onBatchLoaded = { partialList ->
+                        if (partialList.isNotEmpty()) {
+                            rawStandings = partialList
+                            isLoadingStandings = false
+                        }
+                    }
+                )
+
                 if (result.entries.isEmpty() && !result.isComplete) {
                     standingsError = "تعذر تحميل ترتيب الدوري."
                 } else {
                     rawStandings = result.entries
                     standingsComplete = result.isComplete
+                    hasFailedPages = result.hasFailedPages
+                    liveWeeklyStandings = emptyList()
+                    isLiveGwCalculated = false
+
+                    if (mode == LeagueSortMode.WEEKLY) {
+                        isLoadingStandings = false
+                        computeLiveWeekly(result.entries, forceRefresh = forceLiveRefresh)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -133,38 +220,46 @@ fun LeaguesScreen(
                 android.util.Log.e("Leagues", "standings failed", e)
                 standingsError = "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName})."
             } finally {
-                // لو اتلغينا بطلب أحدث، هو اللي بيتحكم في الـ loading
                 if (isActive) isLoadingStandings = false
             }
         }
     }
 
+
     LaunchedEffect(managerInfo?.id) {
         loadJob?.cancel()
+        liveGwJob?.cancel()
         selectedLeague = null
         rawStandings = emptyList()
+        liveWeeklyStandings = emptyList()
+        isLiveGwCalculated = false
+        isCalculatingLiveGw = false
         searchQuery = ""
         standingsError = null
         standingsComplete = true
         isLoadingStandings = false
     }
 
-    val displayedStandings = remember(rawStandings, sortMode) {
+    val displayedStandings = remember(rawStandings, liveWeeklyStandings, sortMode) {
         if (sortMode == LeagueSortMode.WEEKLY) {
-            rawStandings
-                .sortedWith(
-                    compareByDescending<LeagueStandingEntryDto> { it.eventPoints }
-                        .thenByDescending { it.totalPoints }
-                )
-                .let { sorted ->
-                    var previousPoints: Int? = null
-                    var rank = 0
-                    sorted.mapIndexed { idx, item ->
-                        if (previousPoints != item.eventPoints) rank = idx + 1
-                        previousPoints = item.eventPoints
-                        item.copy(rank = rank)
+            if (liveWeeklyStandings.isNotEmpty()) {
+                liveWeeklyStandings
+            } else {
+                rawStandings
+                    .sortedWith(
+                        compareByDescending<LeagueStandingEntryDto> { it.eventPoints }
+                            .thenByDescending { it.totalPoints }
+                    )
+                    .let { sorted ->
+                        var previousPoints: Int? = null
+                        var rank = 0
+                        sorted.mapIndexed { idx, item ->
+                            if (previousPoints != item.eventPoints) rank = idx + 1
+                            previousPoints = item.eventPoints
+                            item.copy(rank = rank)
+                        }
                     }
-                }
+            }
         } else {
             rawStandings
         }
@@ -264,24 +359,45 @@ fun LeaguesScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val subTitle = if (!standingsComplete) {
-                            "⚠ Partial list: some pages failed to load"
-                        } else when (sortMode) {
-                            LeagueSortMode.OVERALL -> if (currentLeague.entryRank > 0) "Overall rank: #${currentLeague.entryRank}" else "الترتيب العام للموسم"
-                            LeagueSortMode.WEEKLY -> "Sort by points for the current rank"
-                            LeagueSortMode.MONTHLY -> "Rank for ${selectedMonth.nameAr}"
+                        val subTitle = when {
+                            hasFailedPages ->
+                                "⚠ Partial list: some pages failed to load"
+                            !standingsComplete ->
+                                "Top ${rawStandings.size} managers"
+                            sortMode == LeagueSortMode.WEEKLY && isCalculatingLiveGw ->
+                                "Calculating live GW points, BPS & auto-subs..."
+                            sortMode == LeagueSortMode.WEEKLY && isLiveGwCalculated ->
+                                "Live GW$activeGwId Rank (BPS + Auto-Subs + Hits)"
+                            sortMode == LeagueSortMode.WEEKLY ->
+                                "Sort by points for the current GW"
+                            sortMode == LeagueSortMode.MONTHLY ->
+                                "Rank for ${selectedMonth.nameAr}"
+                            else ->
+                                if (currentLeague.entryRank > 0) "Overall rank: #${currentLeague.entryRank}" else "الترتيب العام للموسم"
                         }
                         Text(
                             text = subTitle,
-                            color = if (standingsComplete) FplGreen else FplPink,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            color = when {
+                                hasFailedPages -> FplPink
+                                sortMode == LeagueSortMode.WEEKLY && isLiveGwCalculated -> FplCyan
+                                else -> FplGreen
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 IconButton(
-                    onClick = { loadLeagueData(currentLeague.id, sortMode, selectedMonth) },
+                    onClick = {
+                        if (sortMode == LeagueSortMode.WEEKLY && rawStandings.isNotEmpty()) {
+                            computeLiveWeekly(rawStandings, forceRefresh = true)
+                        } else {
+                            loadLeagueData(currentLeague, sortMode, selectedMonth, forceLiveRefresh = true)
+                        }
+                    },
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(FplSurface)
@@ -310,7 +426,9 @@ fun LeaguesScreen(
                                     val prevMode = sortMode
                                     sortMode = mode
                                     if (mode == LeagueSortMode.MONTHLY || prevMode == LeagueSortMode.MONTHLY) {
-                                        loadLeagueData(currentLeague.id, mode, selectedMonth)
+                                        loadLeagueData(currentLeague, mode, selectedMonth)
+                                    } else if (mode == LeagueSortMode.WEEKLY && liveWeeklyStandings.isEmpty() && rawStandings.isNotEmpty()) {
+                                        computeLiveWeekly(rawStandings, forceRefresh = false)
                                     }
                                 }
                             }
@@ -327,6 +445,18 @@ fun LeaguesScreen(
                 }
             }
 
+            if (sortMode == LeagueSortMode.WEEKLY && isCalculatingLiveGw) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .height(3.dp)
+                        .clip(CircleShape),
+                    color = FplCyan,
+                    trackColor = FplSurface
+                )
+            }
+
             if (sortMode == LeagueSortMode.MONTHLY) {
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(
@@ -340,7 +470,7 @@ fun LeaguesScreen(
                             onClick = {
                                 if (!isMonthSelected) {
                                     selectedMonth = monthItem
-                                    loadLeagueData(currentLeague.id, LeagueSortMode.MONTHLY, monthItem)
+                                    loadLeagueData(currentLeague, LeagueSortMode.MONTHLY, monthItem)
                                 }
                             },
                             label = {
@@ -419,7 +549,7 @@ fun LeaguesScreen(
             } else if (standingsError != null) {
                 ErrorView(
                     message = standingsError!!,
-                    onRetry = { loadLeagueData(currentLeague.id, sortMode, selectedMonth) }
+                    onRetry = { loadLeagueData(currentLeague, sortMode, selectedMonth) }
                 )
             } else if (displayedStandings.isEmpty()) {
                 EmptyState(
@@ -552,7 +682,7 @@ fun LeaguesScreen(
                                     selectedLeague = league
                                     searchQuery = ""
                                     sortMode = LeagueSortMode.OVERALL
-                                    loadLeagueData(league.id, LeagueSortMode.OVERALL, selectedMonth)
+                                    loadLeagueData(league, LeagueSortMode.OVERALL, selectedMonth)
                                 }
                             )
                         }
@@ -686,6 +816,7 @@ fun StandingRowItem(
     onClick: () -> Unit
 ) {
     val displayRank = if (entry.rank > 0) entry.rank else fallbackRank
+    val isWeeklyLeader = sortMode == LeagueSortMode.WEEKLY && displayRank == 1 && entry.eventPoints > 0
     val rankDiff = if (sortMode != LeagueSortMode.WEEKLY && entry.lastRank > 0 && displayRank > 0) {
         entry.lastRank - displayRank
     } else {
@@ -697,18 +828,25 @@ fun StandingRowItem(
         else -> FplText.copy(alpha = 0.6f)
     }
 
+    val goldAccent = Color(0xFFFFD166)
+    val borderModifier = when {
+        isWeeklyLeader -> Modifier.border(1.5.dp, goldAccent, RoundedCornerShape(14.dp))
+        isCurrentUser -> Modifier.border(1.5.dp, FplGreen, RoundedCornerShape(14.dp))
+        else -> Modifier
+    }
+    val containerColor = when {
+        isWeeklyLeader -> goldAccent.copy(alpha = 0.12f)
+        isCurrentUser -> FplGreen.copy(alpha = 0.12f)
+        else -> FplSurface
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .then(
-                if (isCurrentUser) Modifier.border(1.5.dp, FplGreen, RoundedCornerShape(14.dp))
-                else Modifier
-            ),
+            .then(borderModifier),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentUser) FplGreen.copy(alpha = 0.12f) else FplSurface
-        )
+        colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Row(
             modifier = Modifier
@@ -722,35 +860,88 @@ fun StandingRowItem(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.width(48.dp)
                 ) {
-                    Text(
-                        text = "$displayRank",
-                        color = if (isCurrentUser) FplGreen else FplText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
-                    )
-                    if (rankDiff != 0) {
-                        Text(
-                            text = if (rankDiff > 0) "▲$rankDiff" else "▼${abs(rankDiff)}",
-                            color = rankColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                    if (isWeeklyLeader) {
+                        Icon(
+                            imageVector = Icons.Default.EmojiEvents,
+                            contentDescription = "GW Leader",
+                            tint = goldAccent,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Text(
+                            text = "#1",
+                            color = goldAccent,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Text(
+                            text = "$displayRank",
+                            color = if (isCurrentUser) FplGreen else FplText,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                        if (rankDiff != 0) {
+                            Text(
+                                text = if (rankDiff > 0) "▲$rankDiff" else "▼${abs(rankDiff)}",
+                                color = rankColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = entry.teamName.ifEmpty { "FPL Team" },
+                            color = when {
+                                isWeeklyLeader -> goldAccent
+                                isCurrentUser -> FplGreen
+                                else -> FplText
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+
+                        if (sortMode == LeagueSortMode.WEEKLY) {
+                            val chipShort = formatShortChip(entry.activeChip)
+                            if (chipShort != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(FplCyan.copy(alpha = 0.18f))
+                                        .border(0.6.dp, FplCyan.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = chipShort,
+                                        color = FplCyan,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val subtitleText = if (sortMode == LeagueSortMode.WEEKLY && entry.playersLeftCount != null) {
+                        val leftLabel = if (entry.playersLeftCount == 0) "All played" else "${entry.playersLeftCount} left"
+                        "${entry.playerName.ifEmpty { "Manager" }} • $leftLabel"
+                    } else {
+                        entry.playerName.ifEmpty { "Manager" }
+                    }
+
                     Text(
-                        text = entry.teamName.ifEmpty { "FPL Team" },
-                        color = if (isCurrentUser) FplGreen else FplText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = entry.playerName.ifEmpty { "Manager" },
+                        text = subtitleText,
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -762,12 +953,33 @@ fun StandingRowItem(
             Column(horizontalAlignment = Alignment.End) {
                 when (sortMode) {
                     LeagueSortMode.WEEKLY -> {
-                        Text(
-                            text = "${entry.eventPoints} P",
-                            color = FplCyan,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${entry.eventPoints} P",
+                                color = if (isWeeklyLeader) goldAccent else FplCyan,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                            if (entry.transferHitsCost > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(FplPink.copy(alpha = 0.18f))
+                                        .border(0.7.dp, FplPink.copy(alpha = 0.65f), CircleShape)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "(-${entry.transferHitsCost})",
+                                        color = FplPink,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "Total points: ${entry.totalPoints}",
                             color = FplText.copy(alpha = 0.65f),

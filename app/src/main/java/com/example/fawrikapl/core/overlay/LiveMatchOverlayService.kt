@@ -116,7 +116,7 @@ class LiveMatchOverlayService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_fawrika)
             .setContentTitle("$homeShort vs $awayShort")
             .setContentText("تتبع مباشر للمباراة على الشاشة الرئيسية")
             .setOngoing(true)

@@ -2,7 +2,7 @@
 // File: FplAlertManager.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 import android.Manifest
 import android.app.NotificationManager

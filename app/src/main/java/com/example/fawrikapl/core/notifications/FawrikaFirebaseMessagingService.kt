@@ -2,7 +2,7 @@
 // File: FawrikaFirebaseMessagingService.kt
 // ==========================================
 
-package com.example.fawrikapl.core.notification
+package com.example.fawrikapl.core.notifications
 
 
 import android.annotation.SuppressLint

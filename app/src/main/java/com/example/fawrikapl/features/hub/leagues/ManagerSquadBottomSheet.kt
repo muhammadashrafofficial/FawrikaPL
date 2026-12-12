@@ -108,6 +108,7 @@ fun ManagerSquadBottomSheet(
     var playerName by remember { mutableStateOf("Manager") }
     var activeChip by remember { mutableStateOf<String?>(null) }
     var showRivalComparison by remember { mutableStateOf(false) }
+    var liveGwResult by remember { mutableStateOf<ManagerLiveGwResult?>(null) }
 
     // توحيد قائمة وخريطة اللاعبين مع دمج النقاط المباشرة إن وجدت
     val resolvedPlayers = remember(players, livePointsByPlayerId) {
@@ -160,6 +161,7 @@ fun ManagerSquadBottomSheet(
         managerPicks = emptyList()
         myPicks = emptyList()
         activeChip = null
+        liveGwResult = null
 
         val mySavedId = runCatching { getSafeSavedManagerId(context) }.getOrNull()
 
@@ -194,9 +196,24 @@ fun ManagerSquadBottomSheet(
         isLoading = false
     }
 
-    val totalGwPts = remember(managerPicks, pointsLookup) {
-        calculateSquadPoints(managerPicks, pointsLookup)
+    LaunchedEffect(managerId, currentGwId, managerPicks, activeChip) {
+        if (managerId > 0 && currentGwId > 0) {
+            liveGwResult = LeagueLiveGwEngine.calculateSingleManagerLiveScore(
+                context = context,
+                managerId = managerId,
+                gwId = currentGwId,
+                players = resolvedPlayers,
+                teamStatuses = teamStatuses,
+                preloadedPicks = managerPicks,
+                preloadedActiveChip = activeChip
+            )
+        }
     }
+
+    val totalGwPts = remember(liveGwResult, managerPicks, pointsLookup) {
+        liveGwResult?.netGwPoints ?: calculateSquadPoints(managerPicks, pointsLookup)
+    }
+    val transferHitsCost = liveGwResult?.transferHitsCost ?: 0
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -216,6 +233,7 @@ fun ManagerSquadBottomSheet(
                 playerName = playerName,
                 currentGwId = currentGwId,
                 totalGwPts = totalGwPts,
+                transferHitsCost = transferHitsCost,
                 activeChip = activeChip,
                 onDismiss = onDismiss
             )
@@ -297,6 +315,7 @@ private fun ManagerSheetHeader(
     playerName: String,
     currentGwId: Int,
     totalGwPts: Int,
+    transferHitsCost: Int = 0,
     activeChip: String?,
     onDismiss: () -> Unit
 ) {
@@ -362,12 +381,25 @@ private fun ManagerSheetHeader(
                     .border(1.dp, FplGreen.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = "$totalGwPts",
-                    color = FplGreen,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "$totalGwPts",
+                        color = FplGreen,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (transferHitsCost > 0) {
+                        Text(
+                            text = "(-$transferHitsCost)",
+                            color = FplPink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
                 Text(
                     text = "GW PTS",
                     color = FplText.copy(alpha = 0.6f),

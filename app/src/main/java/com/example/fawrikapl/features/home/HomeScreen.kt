@@ -68,14 +68,13 @@ import com.example.fawrikapl.core.model.PlayerDto
 import com.example.fawrikapl.core.model.SquadDisplayMode
 import com.example.fawrikapl.core.model.TeamDto
 import com.example.fawrikapl.core.model.resolveGwPoints
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import com.example.fawrikapl.features.home.analysis.AnalyzeRoute
 import com.example.fawrikapl.features.home.home_cards.BenchRowView
 import com.example.fawrikapl.features.home.home_cards.CaptainRadarCard
 import com.example.fawrikapl.features.home.home_cards.FootballPitchView
-import com.example.fawrikapl.features.home.home_cards.LiveMatchCenterCard
+import com.example.fawrikapl.features.home.home_cards.MatchCenterCard
 import com.example.fawrikapl.features.home.home_cards.buildSquadForMode
-import com.example.fawrikapl.features.home.live.LiveRankHeaderCard
 import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdown
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdownSheet
@@ -219,10 +218,14 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val effectiveLivePoints = uiState.liveInsights?.liveGwPoints
+            ?: uiState.liveCalculatedGwPoints?.let { it - uiState.transferHitsCost }
+
         GameweekBanner(
             gw = currentGw,
             manager = managerInfo,
-            liveEventPoints = uiState.liveCalculatedGwPoints,
+            liveEventPoints = effectiveLivePoints,
+            transferHitsCost = uiState.transferHitsCost,
             onYourPointsClick = { onShowSquadsPageChange(true) },
             onHighestClick = onHighestManagerClick
         )
@@ -230,7 +233,7 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         if (teamsMap.isNotEmpty()) {
-            LiveMatchCenterCard(
+            MatchCenterCard(
                 currentGwId = uiState.activeMatchCenterGw,
                 players = players,
                 teamsMap = teamsMap,
@@ -578,14 +581,6 @@ fun SquadsScreen(
                         .padding(bottom = bottomBarContentPadding())
                 ) {
                     if (pageMode == SquadDisplayMode.MY_TEAM) {
-                        if (liveInsights != null) {
-                            LiveRankHeaderCard(
-                                insights = liveInsights,
-                                gwId = baseGwId
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-
                         FutureGwSelectorBar(
                             baseGwId = baseGwId,
                             futureGwOffset = futureGwOffset,
@@ -901,6 +896,7 @@ fun GameweekBanner(
     gw: GameweekDto?,
     manager: ManagerDto?,
     liveEventPoints: Int? = null,
+    transferHitsCost: Int = 0,
     onYourPointsClick: () -> Unit = {},
     onHighestClick: (Int) -> Unit = {}
 ) {
@@ -908,7 +904,7 @@ fun GameweekBanner(
     val averageScore = gw?.averageScore ?: 0
     val highestScore = gw?.highestScore ?: 0
     val highestManagerId = gw?.highestScoringEntry
-    val baseSavedPoints = manager?.eventPoints ?: 0
+    val baseSavedPoints = (manager?.eventPoints ?: 0) - transferHitsCost
     val myPoints = liveEventPoints ?: baseSavedPoints
     val pointsDelta = myPoints - baseSavedPoints
     val diffFromAvg = myPoints - averageScore
@@ -998,7 +994,7 @@ fun GameweekBanner(
 
                     Row(
                         verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = if (manager != null) "$myPoints" else "$highestScore",
@@ -1014,6 +1010,24 @@ fun GameweekBanner(
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
+
+                        if (manager != null && transferHitsCost > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(bottom = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(FplPink.copy(alpha = 0.18f))
+                                    .border(0.8.dp, FplPink.copy(alpha = 0.65f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "(-$transferHitsCost)",
+                                    color = FplPink,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
                     }
                 }
 

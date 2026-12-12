@@ -18,7 +18,7 @@ import com.example.fawrikapl.core.model.calculateSquadPoints
 import com.example.fawrikapl.core.network.RetrofitClient
 import com.example.fawrikapl.core.network.fetchAllSeasonFixtures
 import com.example.fawrikapl.core.network.fetchEventLivePoints
-import com.example.fawrikapl.core.notification.FplNotificationHelper
+import com.example.fawrikapl.core.notifications.FplNotificationHelper
 import com.example.fawrikapl.features.home.live.LivePointsEngine
 import com.example.fawrikapl.features.home.live.LiveTeamInsights
 import com.example.fawrikapl.features.home.live.PlayerLiveBreakdown
@@ -50,7 +50,10 @@ data class HomeUiState(
     val preGwContext: PreGwContext = PreGwContext(preGwOverallRank = null, transferHitsCost = 0),
     val liveInsights: LiveTeamInsights? = null,
     val liveCalculatedGwPoints: Int? = null
-)
+) {
+    val transferHitsCost: Int
+        get() = preGwContext.transferHitsCost
+}
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -128,7 +131,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
 
-        // 2. جلب سياق ما قبل الجولة مرة واحدة لكل (مدير + جولة)
+        // 2. جلب سياق ما قبل الجولة (تكلفة الماينص) مرة واحدة لكل (مدير + جولة)
         val managerId = managerInfo?.id ?: 0
         if (managerId > 0 && newBaseGwId > 0) {
             val preGwKey = managerId to newBaseGwId
@@ -354,9 +357,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     fixtures = state.gwFixtures,
                     currentGw = currentGw,
                     livePointsOverride = state.baseGwLivePoints,
-                    preGameweekOverallRank = state.preGwContext.preGwOverallRank,
+                    preGameweekOverallRank = null,
                     transferHitsCost = state.preGwContext.transferHitsCost,
-                    sampledTierEntries = state.preGwContext.sampledPeerPicks
+                    sampledTierEntries = emptyList()
                 )
             }
 

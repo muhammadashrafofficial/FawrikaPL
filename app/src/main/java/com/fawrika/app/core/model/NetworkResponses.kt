@@ -1,0 +1,180 @@
+// ==========================================
+// File: NetworkResponses.kt
+// ==========================================
+
+package com.fawrika.app.core.model
+
+import com.google.gson.annotations.SerializedName
+
+data class BootstrapResponse(
+    val elements: List<PlayerDto>,
+    val teams: List<TeamDto>,
+    val events: List<GameweekDto>
+)
+
+
+data class FixtureDto(
+    val id: Int,
+    val event: Int?,
+    val finished: Boolean = false,
+    @SerializedName("finished_provisional") val finishedProvisional: Boolean = false,
+    val started: Boolean? = false,
+    val minutes: Int = 0,
+    @SerializedName("kickoff_time") val kickoffTime: String? = null,
+    @SerializedName("team_h") val teamH: Int,
+    @SerializedName("team_a") val teamA: Int,
+    @SerializedName("team_h_score") val teamHScore: Int? = null,
+    @SerializedName("team_a_score") val teamAScore: Int? = null,
+    @SerializedName("team_h_difficulty") val teamHDifficulty: Int = 3,
+    @SerializedName("team_a_difficulty") val teamADifficulty: Int = 3,
+    val stats: List<FixtureStatGroupDto>? = emptyList()
+)
+
+val FixtureDto.isFinished: Boolean
+    get() = finished || finishedProvisional
+
+data class FixtureStatGroupDto(
+    @SerializedName("identifier") val identifier: String = "",
+    @SerializedName("h") val home: List<FixtureStatEntryDto>? = emptyList(),
+    @SerializedName("a") val away: List<FixtureStatEntryDto>? = emptyList()
+)
+
+data class FixtureStatEntryDto(
+    @SerializedName("value") val value: Int = 0,
+    @SerializedName("element") val element: Int = 0
+)
+data class UpcomingFixtureUi(
+    val event: Int,
+    val opponentShortName: String,
+    val isHome: Boolean,
+    val difficulty: Int
+)
+
+data class ManagerEntryResponse(
+    val id: Int,
+    @SerializedName("player_first_name") val firstName: String?,
+    @SerializedName("player_last_name") val lastName: String?,
+    @SerializedName("name") val teamName: String?,
+    @SerializedName("summary_overall_points") val overallPoints: Int = 0,
+    @SerializedName("summary_overall_rank") val overallRank: Int = 0,
+    @SerializedName("summary_event_points") val eventPoints: Int = 0,
+    @SerializedName("current_event") val currentEvent: Int = 1,
+    val leagues: ManagerLeaguesWrapper?
+)
+data class ManagerLeaguesWrapper(
+    val classic: List<ClassicLeagueRawDto>?
+)
+
+data class ClassicLeagueRawDto(
+    val id: Int,
+    val name: String?,
+    @SerializedName("entry_rank") val entryRank: Int = 0,
+    @SerializedName("entry_last_rank") val entryLastRank: Int = 0,
+    @SerializedName("league_type") val leagueType: String? = null,
+    @SerializedName("short_name") val shortName: String? = null
+)
+
+data class ManagerPicksResponse(
+    @SerializedName("active_chip") val activeChip: String?,
+    val picks: List<PickRawDto>?,
+    @SerializedName("entry_history") val entryHistory: EntryHistoryRawDto?
+)
+
+data class PickRawDto(
+    val element: Int,
+    val position: Int,
+    val multiplier: Int,
+    @SerializedName("is_captain") val isCaptain: Boolean,
+    @SerializedName("is_vice_captain") val isViceCaptain: Boolean = false
+)
+
+data class EntryHistoryRawDto(
+    val points: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("overall_rank") val overallRank: Int = 0,
+    @SerializedName("event_transfers") val eventTransfers: Int = 0,
+    @SerializedName("event_transfers_cost") val transfersCost: Int = 0,
+    @SerializedName("points_on_bench") val pointsOnBench: Int = 0,
+    val bank: Int = 0,
+    val value: Int = 0
+)
+
+data class LeagueStandingsResponse(
+    val standings: StandingsPageWrapper?,
+    @SerializedName("new_entries") val newEntries: StandingsPageWrapper?
+)
+
+data class StandingsPageWrapper(
+    val results: List<StandingResultRawDto>?,
+    @SerializedName("has_next") val hasNext: Boolean = false
+)
+
+data class EventLiveResponse(
+    val elements: List<LiveElementDto>? = emptyList()
+)
+
+data class LiveElementDto(
+    val id: Int,
+    val stats: LiveElementStatsDto?
+)
+
+data class LiveElementStatsDto(
+    val minutes: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    val bonus: Int = 0
+)
+
+data class StandingResultRawDto(
+    val id: Long = 0,
+    val entry: Long = 0,
+    @SerializedName("player_name") val playerName: String?,
+    @SerializedName("player_first_name") val playerFirstName: String?,
+    @SerializedName("player_last_name") val playerLastName: String?,
+    @SerializedName("entry_name") val teamName: String?,
+    val rank: Int = 0,
+    @SerializedName("last_rank") val lastRank: Int = 0,
+    @SerializedName("event_total") val eventPoints: Int = 0,
+    val total: Int = 0
+)
+
+data class ElementSummaryResponse(
+    val history: List<PlayerHistoryRawDto>?
+)
+
+data class PlayerHistoryRawDto(
+    val round: Int = 0,
+    @SerializedName("opponent_team") val opponentTeam: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    @SerializedName("was_home") val wasHome: Boolean = true,
+    @SerializedName("team_h_score") val teamHScore: Int? = null,
+    @SerializedName("team_a_score") val teamAScore: Int? = null,
+    val minutes: Int = 0,
+    @SerializedName("goals_scored") val goalsScored: Int = 0,
+    val assists: Int = 0,
+    val bonus: Int = 0
+)
+
+
+data class ChipUsageRawDto(
+    /** wildcard / freehit / bboost / 3xc */
+    val name: String = "",
+    @SerializedName("event") val event: Int = 0
+)
+
+data class ManagerHistoryResponse(
+    val current: List<SeasonHistoryEventRawDto>? = emptyList(),
+    val chips: List<ChipUsageRawDto>? = emptyList()
+)
+
+data class SeasonHistoryEventRawDto(
+    val event: Int = 0,
+    val points: Int = 0,
+    @SerializedName("total_points") val totalPoints: Int = 0,
+    val rank: Int? = null,
+    @SerializedName("overall_rank") val overallRank: Int = 0,
+    val bank: Int = 0,
+    val value: Int = 0,
+    @SerializedName("event_transfers") val eventTransfers: Int = 0,
+    @SerializedName("event_transfers_cost") val eventTransfersCost: Int = 0,
+    @SerializedName("points_on_bench") val pointsOnBench: Int = 0
+)

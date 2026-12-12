@@ -15,7 +15,7 @@ val keystoreProps = Properties().apply {
 }
 
 configure<com.android.build.api.dsl.ApplicationExtension> {
-    namespace = "com.example.fawrikapl"
+    namespace = "com.fawrika.app"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

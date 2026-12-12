@@ -21,22 +21,22 @@
 }
 
 # 3. App Models & Local Cache (Gson only needs fields)
--keep class com.example.fawrikapl.core.model.** {
+-keep class com.fawrika.app.core.model.** {
     <fields>;
 }
--keep class com.example.fawrikapl.core.data.SlimBootstrapCache {
+-keep class com.fawrika.app.core.data.SlimBootstrapCache {
     <fields>;
 }
 
 # 4. Analysis Feature Models
--keep class com.example.fawrikapl.features.home.analysis.AnalysisPlayer { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisEventRaw { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisTeam { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisBootstrap { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisHistoryRaw { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisHistoryResponse { *; }
--keep class com.example.fawrikapl.features.home.analysis.AnalysisFixtureRaw { *; }
--keep interface com.example.fawrikapl.features.home.analysis.AnalysisApi { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisPlayer { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisEventRaw { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisTeam { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisBootstrap { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisHistoryRaw { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisHistoryResponse { *; }
+-keep class com.fawrika.app.features.home.analysis.AnalysisFixtureRaw { *; }
+-keep interface com.fawrika.app.features.home.analysis.AnalysisApi { *; }
 
 # 5. Strip Log calls in Release builds
 -assumenosideeffects class android.util.Log {

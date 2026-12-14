@@ -4,7 +4,6 @@
 
 package com.fawrika.app.core.network
 
-import android.os.SystemClock
 import android.util.Log
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -19,9 +18,6 @@ import kotlinx.coroutines.CancellationException
 object RetrofitClient {
     private const val BASE_URL = "https://fantasy.premierleague.com/"
 
-    @Volatile
-    var httpLoggingEnabled: Boolean = false
-
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
@@ -35,8 +31,6 @@ object RetrofitClient {
                 chain.proceed(request)
             }
             .addInterceptor(RetryInterceptor(maxRetries = 2))
-
-            .addInterceptor(LoggingInterceptor { httpLoggingEnabled })
             .build()
     }
 
@@ -98,30 +92,6 @@ private class RetryInterceptor(private val maxRetries: Int) : Interceptor {
     }
 }
 
-
-private class LoggingInterceptor(private val enabled: () -> Boolean) : Interceptor {
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        if (!enabled()) return chain.proceed(request)
-
-        val start = SystemClock.elapsedRealtime()
-        return try {
-            val response = chain.proceed(request)
-            val took = SystemClock.elapsedRealtime() - start
-            Log.d(TAG, "${request.method} ${request.url} -> ${response.code} (${took}ms)")
-            response
-        } catch (e: IOException) {
-            val took = SystemClock.elapsedRealtime() - start
-            Log.w(TAG, "${request.method} ${request.url} failed after ${took}ms: ${e.javaClass.simpleName}")
-            throw e
-        }
-    }
-
-    private companion object {
-        const val TAG = "FplHttp"
-    }
-}
 
 suspend fun <T> safeApiCall(tag: String, block: suspend () -> T): T? =
     try {

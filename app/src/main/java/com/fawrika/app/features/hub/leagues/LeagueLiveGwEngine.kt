@@ -164,13 +164,13 @@ object LeagueLiveGwEngine {
         }
 
         val pendingBonusByPlayer = computeAllPendingBonus(fixtures, liveMap, playersById)
-        val teamAllFinished = computeTeamFinishedMap(fixtures, teamStatuses)
+        val teamAllFinished = computeTeamFinishedMap(fixtures, teamStatuses, playersById.values)
 
         // جلب تشكيلات أعضاء الدوري بالتوازي المنضبط (5 طلبات كحد أقصى) + كاش دائم للجولة
         val computedEntries = coroutineScope {
             rawEntries.map { entry ->
                 async {
-                    runCatching {
+                    try {
                         val picksData = getOrFetchManagerPicks(entry.entryId, gwId)
                         if (picksData == null || picksData.picks.isEmpty()) {
                             entry
@@ -193,7 +193,11 @@ object LeagueLiveGwEngine {
                                 isLiveCalculated = true
                             )
                         }
-                    }.getOrElse { entry }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        entry
+                    }
                 }
             }.awaitAll()
         }
@@ -243,7 +247,7 @@ object LeagueLiveGwEngine {
         }
 
         val pendingBonusByPlayer = computeAllPendingBonus(fixtures, liveMap, playersById)
-        val teamAllFinished = computeTeamFinishedMap(fixtures, teamStatuses)
+        val teamAllFinished = computeTeamFinishedMap(fixtures, teamStatuses, playersById.values)
 
         return evaluateManagerScore(
             picksData = effectivePicksData,
@@ -615,16 +619,18 @@ object LeagueLiveGwEngine {
 
     private fun computeTeamFinishedMap(
         fixtures: List<LiveFixtureSnapshot>,
-        fallbackStatuses: Map<Int, MatchStatus>
+        fallbackStatuses: Map<Int, MatchStatus>,
+        players: Collection<PlayerDto> = emptyList()
     ): Map<Int, Boolean> {
         if (fixtures.isEmpty()) {
             return fallbackStatuses.mapValues { (_, status) -> status == MatchStatus.FINISHED }
         }
         val map = mutableMapOf<Int, Boolean>()
-        val allTeams = fixtures.flatMap { listOf(it.teamH, it.teamA) }.distinct()
+        val allTeams = (players.map { it.teamId } + fixtures.flatMap { listOf(it.teamH, it.teamA) }).distinct()
         for (tId in allTeams) {
             val teamFix = fixtures.filter { it.teamH == tId || it.teamA == tId }
-            map[tId] = teamFix.isNotEmpty() && teamFix.all { it.finished || it.finishedProvisional }
+            // Team with no fixtures in a populated GW (Blank GW) has no remaining matches
+            map[tId] = teamFix.all { it.finished || it.finishedProvisional }
         }
         return map
     }
@@ -634,64 +640,33 @@ object LeagueLiveGwEngine {
         liveMap: Map<Int, LiveElementSnapshot>,
         playersById: Map<Int, PlayerDto>
     ): Map<Int, Int> {
-        val result = mutableMapOf<Int, Int>()
+        val totalBonusByPlayer = mutableMapOf<Int, Int>()
         for (fixture in fixtures) {
             if (!fixture.started && !fixture.finished && !fixture.finishedProvisional) continue
 
             val matchBonusMap = if (fixture.hasConfirmedBonus) {
                 fixture.officialBonusByPlayer
             } else {
-                projectBonusFromBps(fixture.bpsEntries)
+                com.fawrika.app.features.home.live.LivePointsEngine.projectBonusFromBps(
+                    fixture.bpsEntries.map { it.elementId to it.value }
+                )
             }
 
             matchBonusMap.forEach { (playerId, bonusPts) ->
+                totalBonusByPlayer[playerId] = (totalBonusByPlayer[playerId] ?: 0) + bonusPts
+            }
+        }
+
+        // Subtract cumulative GW bonus once after summing across all fixtures (handles DGW accurately)
+        return buildMap {
+            totalBonusByPlayer.forEach { (playerId, totalBonus) ->
                 val alreadyInGw = liveMap[playerId]?.officialBonus
                     ?: playersById[playerId]?.gwBonus
                     ?: 0
-                val pending = (bonusPts - alreadyInGw).coerceAtLeast(0)
-                if (pending > 0) {
-                    result[playerId] = (result[playerId] ?: 0) + pending
-                }
+                val pending = (totalBonus - alreadyInGw).coerceAtLeast(0)
+                if (pending > 0) put(playerId, pending)
             }
         }
-        return result
-    }
-
-    private fun projectBonusFromBps(bpsEntries: List<BpsStatEntry>): Map<Int, Int> {
-        if (bpsEntries.isEmpty()) return emptyMap()
-        val sorted = bpsEntries.sortedByDescending { it.value }
-        val result = mutableMapOf<Int, Int>()
-
-        val top1Val = sorted[0].value
-        if (top1Val <= 0) return result
-        val top1List = sorted.filter { it.value == top1Val }
-
-        if (top1List.size >= 3) {
-            top1List.forEach { result[it.elementId] = 3 }
-        } else if (top1List.size == 2) {
-            top1List.forEach { result[it.elementId] = 3 }
-            val rem = sorted.filter { it.value < top1Val }
-            if (rem.isNotEmpty() && rem[0].value > 0) {
-                rem.filter { it.value == rem[0].value }.forEach { result[it.elementId] = 1 }
-            }
-        } else {
-            result[top1List[0].elementId] = 3
-            val rem1 = sorted.filter { it.value < top1Val }
-            if (rem1.isNotEmpty() && rem1[0].value > 0) {
-                val top2Val = rem1[0].value
-                val top2List = rem1.filter { it.value == top2Val }
-                if (top2List.size >= 2) {
-                    top2List.forEach { result[it.elementId] = 2 }
-                } else {
-                    result[top2List[0].elementId] = 2
-                    val rem2 = rem1.filter { it.value < top2Val }
-                    if (rem2.isNotEmpty() && rem2[0].value > 0) {
-                        rem2.filter { it.value == rem2[0].value }.forEach { result[it.elementId] = 1 }
-                    }
-                }
-            }
-        }
-        return result
     }
 
     private suspend fun httpGetWithRetry(

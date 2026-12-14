@@ -39,6 +39,7 @@ import com.fawrika.app.core.model.PlayerBoardDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.SquadDisplayMode
 import com.fawrika.app.core.network.FplNativeNetwork
+import com.fawrika.app.core.notifications.FplAlertManager
 import com.fawrika.app.core.notifications.FplNotificationHelper
 import com.fawrika.app.features.account.ManagerAccountScreen
 import com.fawrika.app.features.alanejila.AlaNejilaScreen
@@ -112,9 +113,19 @@ fun FplMainScreen(
         }
     }
 
-    LaunchedEffect(main.managerPicks, main.savedManagerId) {
+    LaunchedEffect(
+        main.isPrefsLoaded,
+        user.isPrefsLoaded,
+        main.managerPicks,
+        main.savedManagerId,
+        user.myTeamNotifications,
+        user.watchedPlayerIds
+    ) {
+        if (!main.isPrefsLoaded || !user.isPrefsLoaded) return@LaunchedEffect
         if (main.savedManagerId == null) {
-            userVm.clearManagerAlerts()
+            if (user.myTeamNotifications || FplAlertManager.getSavedMyTeamIds(context).isNotEmpty()) {
+                userVm.clearManagerAlerts()
+            }
         } else if (main.managerPicks.isNotEmpty()) {
             userVm.syncMyTeamAlerts(main.managerPicks)
         }
@@ -294,7 +305,6 @@ fun FplMainScreen(
                                         pendingAction = PendingNotificationAction.ToggleDeadline
                                     ) {
                                         userVm.toggleDeadlineNotifications()
-                                        ensureExactAlarmPermission(context)
                                     }
                                 },
                                 currentLanguage = currentLanguage,

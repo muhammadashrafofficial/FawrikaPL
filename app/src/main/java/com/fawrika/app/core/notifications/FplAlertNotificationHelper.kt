@@ -29,7 +29,7 @@ object FplAlertNotificationHelper {
 
     fun isPriceAlertsEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PRICE_ENABLED, true)
+            .getBoolean(KEY_PRICE_ENABLED, false)
 
     @Suppress("unused")
     fun setPriceAlertsEnabled(context: Context, enabled: Boolean) {
@@ -130,7 +130,13 @@ object FplAlertNotificationHelper {
             body = body
         )
 
-        prefs.edit { putBoolean(dedupKey, true) }
+        prefs.edit {
+            val todayPrefix = "price_${todayKey}_"
+            prefs.all.keys
+                .filter { it.startsWith("price_") && !it.startsWith(todayPrefix) }
+                .forEach { remove(it) }
+            putBoolean(dedupKey, true)
+        }
     }
 
     /**
@@ -176,7 +182,13 @@ object FplAlertNotificationHelper {
             body = body
         )
 
-        prefs.edit { putBoolean(dedupKey, true) }
+        prefs.edit {
+            val currentGwPrefix = "defcon_gw${gwId}_"
+            prefs.all.keys
+                .filter { it.startsWith("defcon_gw") && !it.startsWith(currentGwPrefix) }
+                .forEach { remove(it) }
+            putBoolean(dedupKey, true)
+        }
     }
 
     private fun showNotification(

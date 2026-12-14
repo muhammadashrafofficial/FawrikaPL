@@ -19,6 +19,7 @@ sealed interface UiEvent {
 }
 
 data class MainUiState(
+    val isPrefsLoaded: Boolean = false,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -37,6 +38,7 @@ data class MainUiState(
 )
 
 data class UserDataState(
+    val isPrefsLoaded: Boolean = false,
     val favoriteIds: Set<Int> = emptySet(),
     val boards: List<PlayerBoardDto> = emptyList(),
     val watchedPlayerIds: Set<Int> = emptySet(),

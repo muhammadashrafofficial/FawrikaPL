@@ -133,22 +133,18 @@ class ModelsTest {
         """.trimIndent()
 
         val picksRes = gson.fromJson(picksJson, ManagerPicksResponse::class.java)
-        val firstRaw = picksRes.picks?.first()
-        assertNotNull(firstRaw)
-        assertEquals(308, firstRaw!!.element)
-        assertEquals(1, firstRaw.position)
-        assertTrue(firstRaw.isCaptain)
-        assertEquals(2, firstRaw.multiplier)
+        val dto = picksRes.picks?.first()
+        assertNotNull(dto)
+        assertEquals(308, dto!!.playerId)
+        assertEquals(308, dto.element)
+        assertEquals(1, dto.pitchPosition)
+        assertEquals(1, dto.position)
+        assertEquals(2, dto.multiplier)
+        assertTrue(dto.isCaptain)
+        assertFalse(dto.isViceCaptain)
 
         assertEquals(812, picksRes.entryHistory?.totalPoints)
         assertEquals(4, picksRes.entryHistory?.transfersCost)
         assertEquals(17, picksRes.entryHistory?.bank)
-
-        val dto = firstRaw.toPickDto()
-        assertEquals(308, dto.playerId)
-        assertEquals(1, dto.pitchPosition)
-        assertEquals(2, dto.multiplier)
-        assertTrue(dto.isCaptain)
-        assertFalse(dto.isViceCaptain)
     }
 }

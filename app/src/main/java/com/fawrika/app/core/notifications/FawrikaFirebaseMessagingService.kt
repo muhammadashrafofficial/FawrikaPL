@@ -4,24 +4,47 @@
 
 package com.fawrika.app.core.notifications
 
-
-import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
-@SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        val appCtx = applicationContext
+        reconcileScope.launch {
+            runCatching {
+                FplAlertManager.reconcileAllTopics(appCtx, forceResubscribe = true)
+            }.onFailure { e ->
+                Log.w(TAG, "Failed to re-sync FCM topics on token refresh", e)
+            }
+        }
+    }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
 
         val title = message.data["title"] ?: message.notification?.title
         val body = message.data["body"] ?: message.notification?.body
+        if (title.isNullOrBlank() && body.isNullOrBlank()) {
+            return
+        }
+
         val dataToken = message.data["token"]
         val token = dataToken ?: "${title}_${System.currentTimeMillis()}"
+        val channelId = message.data["channel_id"]
+            ?.takeIf { it.isNotBlank() }
+            ?: NotificationChannels.LIVE_MATCHES_AND_GOALS
+        val pushedPlayerId = extractPlayerId(message, dataToken)
 
-        if (isDuplicate(applicationContext, dataToken, title, body)) {
+        if (isDuplicate(applicationContext, dataToken, title, body, pushedPlayerId)) {
             return
         }
 
@@ -29,24 +52,103 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
             context = applicationContext,
             uniqueKey = token,
             title = title,
-            body = body
+            body = body,
+            channelId = channelId
         )
     }
 
-    private companion object {
-        const val DEDUPE_PREFS = "fawrika_push_dedupe"
-        const val TOKEN_WINDOW_MS = 15 * 60 * 1000L
-        const val TEXT_WINDOW_MS = 10 * 60 * 1000L
-        const val PLAYER_PREFIX = "player_"
-        const val TOKEN_TAG = "t:"
-        const val TEXT_TAG = "x:"
-        val lock = Any()
+    internal companion object {
+        private const val TAG = "FawrikaFCM"
+        private const val DEDUPE_PREFS = "fawrika_push_dedupe"
+        private const val TOKEN_WINDOW_MS = 15 * 60 * 1000L
+        private const val TEXT_WINDOW_MS = 10 * 60 * 1000L
+        private const val PLAYER_PUSH_WINDOW_MS = 12 * 60 * 1000L
+        private const val PLAYER_PREFIX = "player_"
+        private const val TOPIC_PLAYER_PREFIX = "/topics/player_"
+        private const val TOKEN_TAG = "t:"
+        private const val TEXT_TAG = "x:"
+        private const val PLAYER_TAG = "p:"
+        private val lock = Any()
+        private val reconcileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private fun extractPlayerId(message: RemoteMessage, rawToken: String?): Int? {
+            message.data["player_id"]?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+            message.from?.takeIf { it.startsWith(TOPIC_PLAYER_PREFIX) }
+                ?.removePrefix(TOPIC_PLAYER_PREFIX)
+                ?.takeWhile { it.isDigit() }
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { return it }
+            rawToken?.takeIf { it.startsWith(PLAYER_PREFIX) }
+                ?.removePrefix(PLAYER_PREFIX)
+                ?.takeWhile { it.isDigit() }
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { return it }
+            return null
+        }
+
+        fun wasPlayerRecentlyNotified(
+            context: Context,
+            playerId: Int,
+            windowMs: Long = PLAYER_PUSH_WINDOW_MS
+        ): Boolean {
+            synchronized(lock) {
+                if (playerId <= 0) return false
+                val now = System.currentTimeMillis()
+                val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+                val targetKey = "$PLAYER_TAG$playerId"
+                for (entry in prefs.getStringSet("seen", emptySet()).orEmpty()) {
+                    val i = entry.lastIndexOf('|')
+                    if (i <= 0) continue
+                    val key = entry.substring(0, i)
+                    if (key != targetKey) continue
+                    val time = entry.substring(i + 1).toLongOrNull() ?: continue
+                    if (now - time in 0..windowMs) return true
+                }
+                return false
+            }
+        }
+
+        fun markPlayerNotified(context: Context, playerId: Int) {
+            if (playerId <= 0) return
+            synchronized(lock) {
+                val now = System.currentTimeMillis()
+                val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+                val seen = loadActiveEntriesLocked(prefs, now)
+                seen["$PLAYER_TAG$playerId"] = now
+                prefs.edit()
+                    .putStringSet("seen", seen.map { "${it.key}|${it.value}" }.toSet())
+                    .commit()
+            }
+        }
+
+        private fun loadActiveEntriesLocked(
+            prefs: android.content.SharedPreferences,
+            now: Long
+        ): HashMap<String, Long> {
+            val seen = HashMap<String, Long>()
+            for (entry in prefs.getStringSet("seen", emptySet()).orEmpty()) {
+                val i = entry.lastIndexOf('|')
+                if (i <= 0) continue
+                val key = entry.substring(0, i)
+                val time = entry.substring(i + 1).toLongOrNull() ?: continue
+                val window = when {
+                    key.startsWith(TOKEN_TAG) -> TOKEN_WINDOW_MS
+                    key.startsWith(PLAYER_TAG) -> PLAYER_PUSH_WINDOW_MS
+                    else -> TEXT_WINDOW_MS
+                }
+                if (now - time in 0..window) seen[key] = time
+            }
+            return seen
+        }
 
         fun isDuplicate(
             context: Context,
             rawToken: String?,
             title: String?,
-            body: String?
+            body: String?,
+            playerId: Int? = null
         ): Boolean = synchronized(lock) {
             val now = System.currentTimeMillis()
             val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
@@ -58,16 +160,7 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
                 TEXT_TAG + "${title.orEmpty()}\u0001${body.orEmpty()}"
             } else null
 
-
-            val seen = HashMap<String, Long>()
-            for (entry in prefs.getStringSet("seen", emptySet()).orEmpty()) {
-                val i = entry.lastIndexOf('|')
-                if (i <= 0) continue
-                val key = entry.substring(0, i)
-                val time = entry.substring(i + 1).toLongOrNull() ?: continue
-                val window = if (key.startsWith(TOKEN_TAG)) TOKEN_WINDOW_MS else TEXT_WINDOW_MS
-                if (now - time in 0..window) seen[key] = time
-            }
+            val seen = loadActiveEntriesLocked(prefs, now)
 
             val duplicate = (tokenKey != null && seen.containsKey(tokenKey)) ||
                     (textKey != null && seen.containsKey(textKey))
@@ -75,11 +168,12 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
             if (!duplicate) {
                 if (tokenKey != null) seen[tokenKey] = now
                 if (textKey != null) seen[textKey] = now
+                if (playerId != null && playerId > 0) seen["$PLAYER_TAG$playerId"] = now
             }
 
             prefs.edit()
                 .putStringSet("seen", seen.map { "${it.key}|${it.value}" }.toSet())
-                .apply()
+                .commit()
             duplicate
         }
     }

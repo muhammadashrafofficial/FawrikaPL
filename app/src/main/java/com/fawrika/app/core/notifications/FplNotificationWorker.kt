@@ -6,6 +6,8 @@ package com.fawrika.app.core.notifications
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,8 +24,10 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -50,12 +54,36 @@ private const val PREFS_NAME = "fpl_prefs"
 private const val SNAPSHOT_PREFS = "fpl_notif_snapshots"
 private const val LIVE_FAST_WORK_NAME = "fpl_live_match_fast_poll"
 private const val PRICE_SNIPER_WORK_NAME = "fpl_daily_price_sniper"
+private const val IMMEDIATE_EXPEDITED_WORK_NAME = "fpl_immediate_expedited_check"
+private const val BG_SYNC_SILENT_CHANNEL = "fawrika_bg_sync_silent"
+private const val BG_SYNC_NOTIFICATION_ID = 9410
+private const val BG_WAKE_ALARM_REQUEST_CODE = 9411
 private const val KEY_LAST_PRICE_CHANGE_UTC_DAY = "last_price_change_utc_day"
 
 class FplNotificationWorker(
     private val appContext: Context,
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = NotificationChannel(
+                BG_SYNC_SILENT_CHANNEL,
+                "مزامنة الإشعارات في الخلفية",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { setShowBadge(false) }
+            nm.createNotificationChannel(ch)
+        }
+        val notification = NotificationCompat.Builder(appContext, BG_SYNC_SILENT_CHANNEL)
+            .setSmallIcon(R.drawable.notification)
+            .setContentTitle(appContext.getString(R.string.app_name))
+            .setContentText("جاري تحديث تنبيهات الفانتازي...")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .build()
+        return ForegroundInfo(BG_SYNC_NOTIFICATION_ID, notification)
+    }
 
     override suspend fun doWork(): Result {
         // لو المستخدم رفض صلاحية الإشعارات مفيش داعي نعمل polling ونستهلك بطارية/شبكة
@@ -68,6 +96,15 @@ class FplNotificationWorker(
 
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val userPrefs = UserPrefs(appContext).apply { awaitLoaded() }
+
+        // إعادة مزامنة أي اشتراكات FCM فشلت سابقاً (مثلاً أثناء انقطاع الإنترنت)
+        try {
+            FplAlertManager.reconcileAllTopics(appContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+
         val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
         val allPricesAlertsEnabled = userPrefs.allPricesNotificationsEnabled
         val deadlineAlertsEnabled = userPrefs.deadlineNotificationsEnabled
@@ -83,17 +120,16 @@ class FplNotificationWorker(
 
         return try {
             val repo = FplRepository(appContext)
-            val cachedGwId = repo.getCachedBootstrap()?.third?.id
+            val cachedBootstrap = repo.getCachedBootstrap()
+            val cachedGw = cachedBootstrap?.third
+            val cachedGwId = cachedGw?.id
 
-            val hasLiveMatch = !(cachedGwId != null && cachedGwId > 0) || try {
-                val fixtures = FixturesRepository.getGameweek(cachedGwId)
-                fixtures.any { it.started == true && !it.finished && !it.finishedProvisional }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
+            // فحص المباريات الجارية أو التي انطلقت للتو (مع اكتشاف انتهاء الجولة المخزنة في الكاش)
+            val preFixtureStatus = if (cachedGw != null && cachedGwId != null && cachedGwId > 0 && !cachedGw.finished) {
+                inspectGwMatchWindow(cachedGwId)
+            } else null
 
+            val preHasLiveMatch = preFixtureStatus?.first ?: true
             val inPriceWindow = shouldPollForDailyPriceChange(prefs)
 
             val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
@@ -103,19 +139,44 @@ class FplNotificationWorker(
             val needsDeadlineSync =
                 deadlineAlertsEnabled && savedDeadlineMs <= System.currentTimeMillis()
             val isDueForHourlySync =
-                (System.currentTimeMillis() - lastFullSync) >= oneHourMs || needsDeadlineSync
+                (System.currentTimeMillis() - lastFullSync) >= oneHourMs ||
+                    needsDeadlineSync ||
+                    cachedGw == null ||
+                    cachedGw.finished
 
             if (deadlineAlertsEnabled) {
-                FplNotificationHelper.evaluateAndSendDeadlineAlert(appContext)
-                FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
+                FplNotificationHelper.evaluateAndSendDeadlineAlert(
+                    appContext,
+                    deadlineEnabledOverride = true
+                )
+                FplNotificationHelper.scheduleDeadlineReminderCheck(
+                    appContext,
+                    deadlineEnabledOverride = true
+                )
             }
 
-            if (!hasLiveMatch && !inPriceWindow && !isDueForHourlySync) {
+            if (!preHasLiveMatch && !inPriceWindow && !isDueForHourlySync) {
+                scheduleNextWakeupStrategy(
+                    hasLiveMatch = false,
+                    stillWaitingForPriceChange = false,
+                    nextKickoffMs = preFixtureStatus.second
+                )
                 return Result.success()
             }
 
             val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
             prefs.edit { putLong("worker_last_full_sync_ms", System.currentTimeMillis()) }
+
+            if (deadlineAlertsEnabled) {
+                FplNotificationHelper.evaluateAndSendDeadlineAlert(
+                    appContext,
+                    deadlineEnabledOverride = true
+                )
+                FplNotificationHelper.scheduleDeadlineReminderCheck(
+                    appContext,
+                    deadlineEnabledOverride = true
+                )
+            }
 
             val currentGwId = freshGw?.id ?: cachedGwId ?: 1
 
@@ -126,11 +187,16 @@ class FplNotificationWorker(
                 fetchMissingTeamIds = true
             )
 
-            // إعادة فحص ما إذا تم رصد تغير أسعار اليوم بعد التقييم لإيقاف الفحص المكثف تلقائياً
+            // إعادة فحص حالة المباريات للجولة الحقيقية المحدثة + نافذة تغير الأسعار
+            val postFixtureStatus = inspectGwMatchWindow(currentGwId)
+            val hasLiveMatchNow = postFixtureStatus?.first ?: preHasLiveMatch
             val stillWaitingForPriceChange = shouldPollForDailyPriceChange(prefs)
-            if (hasLiveMatch || stillWaitingForPriceChange) {
-                FplNotificationHelper.scheduleNextFastCheck(appContext, delayMinutes = 5)
-            }
+
+            scheduleNextWakeupStrategy(
+                hasLiveMatch = hasLiveMatchNow,
+                stillWaitingForPriceChange = stillWaitingForPriceChange,
+                nextKickoffMs = postFixtureStatus?.second
+            )
 
             FplNotificationHelper.scheduleDailyPriceWindowCheck(appContext)
 
@@ -140,6 +206,69 @@ class FplNotificationWorker(
         } catch (e: Exception) {
             e.printStackTrace()
             Result.retry()
+        }
+    }
+
+    /**
+     * يرجّع Pair(hasLiveOrJustStarted, nextUpcomingKickoffMillis) أو null في حال فشل الشبكة.
+     */
+    private suspend fun inspectGwMatchWindow(gwId: Int): Pair<Boolean, Long?>? {
+        if (gwId <= 0) return null
+        return try {
+            val fixtures = FixturesRepository.getGameweek(gwId)
+            val now = System.currentTimeMillis()
+            val matchWindowPastMs = 150 * 60_000L
+            val preKickoffLeadMs = 5 * 60_000L
+
+            var hasActive = false
+            var nextKickoff: Long? = null
+
+            for (fix in fixtures) {
+                if (fix.finished || fix.finishedProvisional) continue
+                val kickoffMs = fix.kickoffTime?.let(FplNotificationHelper::parseIsoDeadlineMillis) ?: 0L
+                val isStarted = fix.started == true
+                val isWithinLiveKickoffWindow =
+                    kickoffMs > 0L && kickoffMs in (now - matchWindowPastMs)..(now + preKickoffLeadMs)
+
+                if (isStarted || isWithinLiveKickoffWindow) {
+                    hasActive = true
+                } else if (kickoffMs > now) {
+                    if (nextKickoff == null || kickoffMs < nextKickoff) {
+                        nextKickoff = kickoffMs
+                    }
+                }
+            }
+            hasActive to nextKickoff
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun scheduleNextWakeupStrategy(
+        hasLiveMatch: Boolean,
+        stillWaitingForPriceChange: Boolean,
+        nextKickoffMs: Long?
+    ) {
+        val now = System.currentTimeMillis()
+        if (hasLiveMatch || stillWaitingForPriceChange) {
+            FplNotificationHelper.scheduleNextFastCheck(appContext, delayMinutes = 5)
+            // منبّه مسموح أثناء السكون (Doze) لضمان استمرار وصول الإشعارات حتى لو التطبيق ممسوح من الخلفية
+            FplNotificationHelper.scheduleBackgroundWakeAlarm(
+                appContext,
+                triggerAtMillis = now + 10 * 60_000L
+            )
+        } else if (nextKickoffMs != null && nextKickoffMs > now) {
+            // إيقاظ التطبيق تلقائياً بعد انطلاق المباراة القادمة بدقيقتين لبدء التتبع الحي
+            val nextPriceMs = FplNotificationHelper.nextDailyPriceWindowUtcMillis()
+            val wakeTarget = minOf(nextKickoffMs + 2 * 60_000L, nextPriceMs)
+            FplNotificationHelper.scheduleBackgroundWakeAlarm(appContext, triggerAtMillis = wakeTarget)
+        } else {
+            FplNotificationHelper.scheduleBackgroundWakeAlarm(
+                appContext,
+                triggerAtMillis = FplNotificationHelper.nextDailyPriceWindowUtcMillis()
+            )
         }
     }
 
@@ -237,14 +366,77 @@ object FplNotificationHelper {
     }
 
     fun triggerImmediateCheck(context: Context) {
-        val request = OneTimeWorkRequestBuilder<FplNotificationWorker>().build()
-        WorkManager.getInstance(context).enqueue(request)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<FplNotificationWorker>()
+            .setConstraints(constraints)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_EXPEDITED_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
     }
 
+    fun scheduleBackgroundWakeAlarm(context: Context, triggerAtMillis: Long) {
+        val minSafeTrigger = System.currentTimeMillis() + 60_000L
+        val safeTrigger = maxOf(triggerAtMillis, minSafeTrigger)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, BackgroundCheckAlarmReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            BG_WAKE_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            safeTrigger,
+            pendingIntent
+        )
+    }
 
-    fun scheduleDeadlineReminderCheck(context: Context) {
+    fun nextDailyPriceWindowUtcMillis(): Long {
+        val nowUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        val targetUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            set(Calendar.HOUR_OF_DAY, 1)
+            set(Calendar.MINUTE, 31)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (!after(nowUtc)) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        return targetUtc.timeInMillis
+    }
+
+    fun cancelDeadlineReminderAlarm(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!UserPrefs(context).deadlineNotificationsEnabled) return
+        val gwId = prefs.getInt("next_deadline_gw_id", -1)
+        if (gwId <= 0) return
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, DeadlineAlarmReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            gwId,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pendingIntent != null) {
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+    }
+
+    fun scheduleDeadlineReminderCheck(
+        context: Context,
+        deadlineEnabledOverride: Boolean? = null
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isEnabled = deadlineEnabledOverride ?: UserPrefs(context).deadlineNotificationsEnabled
+        if (!isEnabled) return
 
         val gwId = prefs.getInt("next_deadline_gw_id", -1)
         val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
@@ -267,25 +459,20 @@ object FplNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            // Fallback آمن في حال لم يمنح المستخدم إذن المنبهات الدقيقة
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
-            )
-        }
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            triggerAtMillis,
+            pendingIntent
+        )
     }
 
-    fun evaluateAndSendDeadlineAlert(context: Context) {
+    fun evaluateAndSendDeadlineAlert(
+        context: Context,
+        deadlineEnabledOverride: Boolean? = null
+    ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!UserPrefs(context).deadlineNotificationsEnabled) return
+        val isEnabled = deadlineEnabledOverride ?: UserPrefs(context).deadlineNotificationsEnabled
+        if (!isEnabled) return
 
         val gwId = prefs.getInt("next_deadline_gw_id", -1)
         val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
@@ -395,7 +582,7 @@ object FplNotificationHelper {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "fpl_live_monitor_work",
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             request
         )
 
@@ -403,17 +590,7 @@ object FplNotificationHelper {
     }
 
     fun scheduleDailyPriceWindowCheck(context: Context) {
-        val nowUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-        val targetUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            set(Calendar.HOUR_OF_DAY, 1)
-            set(Calendar.MINUTE, 31)
-            set(Calendar.SECOND, 0)
-            if (before(nowUtc)) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }
-
-        val delayMs = (targetUtc.timeInMillis - nowUtc.timeInMillis).coerceAtLeast(60_000L)
+        val delayMs = (nextDailyPriceWindowUtcMillis() - System.currentTimeMillis()).coerceAtLeast(60_000L)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -425,7 +602,7 @@ object FplNotificationHelper {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             PRICE_SNIPER_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.KEEP,
             sniperRequest
         )
     }
@@ -457,7 +634,8 @@ fun evaluateAndSendNotifications(
     watchedIds: Set<Int>,
     favoriteIds: Set<Int> = emptySet(),
     trackAllPlayersPrices: Boolean = true,
-    currentGwId: Int? = null
+    currentGwId: Int? = null,
+    finishedTeamIds: Set<Int>? = null
 ) = synchronized(evaluationLock) {
     evaluateAndSendNotificationsLocked(
         context,
@@ -466,7 +644,8 @@ fun evaluateAndSendNotifications(
         watchedIds,
         favoriteIds,
         trackAllPlayersPrices,
-        currentGwId
+        currentGwId,
+        finishedTeamIds
     )
 }
 
@@ -475,24 +654,19 @@ private data class PendingNotification(
     val message: String,
     val player: PlayerDto? = null,
     val channelId: String = NotificationChannels.LIVE_MATCHES_AND_GOALS,
-    val bonusKey: String? = null
+    val bonusKey: String? = null,
+    val markPlayerPushDedupe: Boolean = false
 )
 
 private const val KEY_BONUS_NOTIFIED = "bonus_notified"
 
-/** true لو كل ماتشات الفريق في الجولة خلصت (finished أو finishedProvisional). بتتنادى من thread خلفي بس. */
+/** true لو كل ماتشات الفريق في الجولة خلصت (finished أو finishedProvisional) من الكاش بدون حجز الـ lock بالشبكة. */
 private fun isTeamFinishedInGw(teamId: Int, gwId: Int): Boolean {
     if (gwId <= 0 || teamId <= 0) return false
-    return try {
-        val fixtures = kotlinx.coroutines.runBlocking {
-            FixturesRepository.getGameweek(gwId)
-        }.filter { it.teamH == teamId || it.teamA == teamId }
-        fixtures.isNotEmpty() && fixtures.all { it.finished || it.finishedProvisional }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        false
-    }
+    val fixtures = FixturesRepository.peekGameweek(gwId)
+        ?.filter { it.teamH == teamId || it.teamA == teamId }
+        .orEmpty()
+    return fixtures.isNotEmpty() && fixtures.all { it.finished || it.finishedProvisional }
 }
 
 private fun evaluateAndSendNotificationsLocked(
@@ -502,7 +676,8 @@ private fun evaluateAndSendNotificationsLocked(
     watchedIds: Set<Int>,
     favoriteIds: Set<Int> = emptySet(),
     trackAllPlayersPrices: Boolean = true,
-    currentGwId: Int? = null
+    currentGwId: Int? = null,
+    finishedTeamIds: Set<Int>? = null
 ) {
     // 1. خروج مبكر قبل لمس الـ Snapshots لو الإذن مسحوب أو الإشعارات مقفولة من النظام
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -704,11 +879,46 @@ private fun evaluateAndSendNotificationsLocked(
                 }
 
                 val sameGameweek = currentGwId == null || oldObj.optInt("gwId", -1) == currentGwId
-                val bonusKey = "${currentGwId ?: oldObj.optInt("gwId", -1)}_${player.id}"
+                val resolvedGwId = currentGwId ?: oldObj.optInt("gwId", -1)
+                val bonusKey = "${resolvedGwId}_${player.id}"
+                val teamFinished = finishedTeamIds?.contains(player.teamId)
+                    ?: isTeamFinishedInGw(player.teamId, resolvedGwId)
+
+                // تنبيه احتياطي للأهداف والأسيست من العامل الخلفي في حال كان التطبيق ممسوحاً من الخلفية ولم توقظه رسالة FCM
+                if (sameGameweek && player.goalsScored > oldGoals &&
+                    !FawrikaFirebaseMessagingService.wasPlayerRecentlyNotified(context, player.id)
+                ) {
+                    val goalsDiff = player.goalsScored - oldGoals
+                    val goalWord = if (goalsDiff > 1) "$goalsDiff أهداف" else "هدفاً"
+                    pendingNotifications.add(
+                        PendingNotification(
+                            title = "⚽ هدف! ${player.name}",
+                            message = "سجّل ${player.name} $goalWord! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                            player = player,
+                            channelId = NotificationChannels.LIVE_MATCHES_AND_GOALS,
+                            markPlayerPushDedupe = true
+                        )
+                    )
+                } else if (sameGameweek && player.assists > oldAssists &&
+                    !FawrikaFirebaseMessagingService.wasPlayerRecentlyNotified(context, player.id)
+                ) {
+                    val assistsDiff = player.assists - oldAssists
+                    val assistWord = if (assistsDiff > 1) "$assistsDiff أسيست" else "أسيست"
+                    pendingNotifications.add(
+                        PendingNotification(
+                            title = "🎯 أسيست لـ ${player.name}!",
+                            message = "صنع ${player.name} $assistWord! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                            player = player,
+                            channelId = NotificationChannels.LIVE_MATCHES_AND_GOALS,
+                            markPlayerPushDedupe = true
+                        )
+                    )
+                }
+
                 // بونص: مرة واحدة بس لكل لاعب في الجولة، وبعد ما كل ماتشات فريقه تخلص (القيمة النهائية).
                 val bonusReady = sameGameweek && player.gwBonus > 0 &&
                         bonusKey !in bonusNotified &&
-                        isTeamFinishedInGw(player.teamId, currentGwId ?: oldObj.optInt("gwId", -1))
+                        teamFinished
                 if (bonusReady) {
                     pendingNotifications.add(
                         PendingNotification(
@@ -757,6 +967,9 @@ private fun evaluateAndSendNotificationsLocked(
             failedPlayerKeys.add("player_${notif.player.id}")
         }
         if (sent && notif.bonusKey != null) newBonusNotified.add(notif.bonusKey)
+        if (sent && notif.markPlayerPushDedupe && notif.player != null) {
+            FawrikaFirebaseMessagingService.markPlayerNotified(context, notif.player.id)
+        }
     }
 
     val summarySent = sendPriceSummary(context, risers, fallers)

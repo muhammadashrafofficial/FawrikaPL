@@ -6,10 +6,12 @@ package com.fawrika.app.core.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.data.cacheMyTeamIds
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.network.FplNativeNetwork
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -51,6 +53,21 @@ object NotificationCoordinator {
             watchedIds.isEmpty() && favoriteIds.isEmpty() && !allPricesEnabled
         ) return@withContext
 
+        val finishedTeamIds: Set<Int>? = if (currentGwId > 0) {
+            try {
+                val fixtures = FixturesRepository.getGameweek(currentGwId)
+                val teamIds = (fixtures.map { it.teamH } + fixtures.map { it.teamA }).toSet()
+                teamIds.filter { tId ->
+                    val teamFixes = fixtures.filter { it.teamH == tId || it.teamA == tId }
+                    teamFixes.isNotEmpty() && teamFixes.all { it.finished || it.finishedProvisional }
+                }.toSet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
         evaluateAndSendNotifications(
             context = context,
             freshPlayers = players,
@@ -58,7 +75,8 @@ object NotificationCoordinator {
             watchedIds = watchedIds,
             favoriteIds = favoriteIds,
             trackAllPlayersPrices = allPricesEnabled,
-            currentGwId = currentGwId
+            currentGwId = currentGwId,
+            finishedTeamIds = finishedTeamIds
         )
     }
 }

@@ -38,6 +38,9 @@ data class PlayerDto(
     val gwMinutes: Int = 0,
     val status: String = "a",
     val news: String = "",
+    @SerializedName("penalties_order") val penaltiesOrder: Int? = null,
+    @SerializedName("corners_and_indirect_freekicks_order") val cornersAndIndirectFreekicksOrder: Int? = null,
+    @SerializedName("direct_freekicks_order") val directFreekicksOrder: Int? = null,
     val gwBonus: Int = 0,
     val gwMinutesKnown: Boolean = false,
     ) {

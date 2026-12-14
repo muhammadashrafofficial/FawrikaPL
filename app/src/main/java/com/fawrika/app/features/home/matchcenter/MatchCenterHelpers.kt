@@ -112,31 +112,7 @@ internal fun formatFixtureTime12h(iso: String?): String {
  * - Tie of 2 for 1st awards 3 to both and 1 to the 2nd-highest group (skipping 2).
  * - Single 1st awards 3, and ties of 2+ for 2nd award 2 to all tied players (skipping 1).
  */
-internal fun computeProjectedBonusMap(bpsEntries: List<FixtureStatEntryDto>): Map<Int, Int> {
-    val tiers = bpsEntries
-        .filter { it.value > 0 }
-        .groupBy { it.value }
-        .toSortedMap(compareByDescending { it })
-        .values
-        .toList()
-
-    if (tiers.isEmpty()) return emptyMap()
-
-    val result = mutableMapOf<Int, Int>()
-    val first = tiers[0]
-    first.forEach { result[it.element] = 3 }
-
-    if (first.size >= 3) return result
-
-    val second = tiers.getOrNull(1) ?: return result
-    if (first.size == 2) {
-        second.forEach { result[it.element] = 1 }
-        return result
-    }
-
-    second.forEach { result[it.element] = 2 }
-    if (second.size >= 2) return result
-
-    tiers.getOrNull(2)?.forEach { result[it.element] = 1 }
-    return result
-}
+internal fun computeProjectedBonusMap(bpsEntries: List<FixtureStatEntryDto>): Map<Int, Int> =
+    com.fawrika.app.features.home.live.LivePointsEngine.projectBonusFromBps(
+        bpsEntries.map { it.element to it.value }
+    )

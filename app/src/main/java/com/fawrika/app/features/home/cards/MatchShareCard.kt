@@ -23,6 +23,8 @@ import com.fawrika.app.core.designsystem.USE_SAFE_MODE
 import com.fawrika.app.core.designsystem.ClubCrestSpec
 import com.fawrika.app.core.designsystem.CrestPattern
 import com.fawrika.app.core.designsystem.resolveClubCrestSpec
+import com.fawrika.app.core.designsystem.teamsicon.Badge3DRenderer
+import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3DRegistry
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -380,7 +382,7 @@ object MatchShareImage {
                     Paint.Align.RIGHT
                 )
 
-                fun badge(bmp: Bitmap?, cx: Float, spec: ClubCrestSpec, short: String) {
+                fun badge(bmp: Bitmap?, cx: Float, teamCode: Int?, spec: ClubCrestSpec, short: String) {
                     if (bmp != null) {
                         c.drawBitmap(
                             bmp,
@@ -389,16 +391,21 @@ object MatchShareImage {
                             Paint(Paint.FILTER_BITMAP_FLAG)
                         )
                     } else {
-                        c.crest(
-                            cx - 90f,
-                            160f,
-                            180f,
-                            spec,
-                            short.trim().uppercase().take(3).ifEmpty { "FC" })
+                        val badge3D = TeamBadge3DRegistry.resolve(teamCode, short)
+                        if (badge3D != null) {
+                            Badge3DRenderer.draw(c, badge3D, cx - 90f, 160f, 180f, 180f)
+                        } else {
+                            c.crest(
+                                cx - 90f,
+                                160f,
+                                180f,
+                                spec,
+                                short.trim().uppercase().take(3).ifEmpty { "FC" })
+                        }
                     }
                 }
-                badge(homeBadge, 230f, homeSpec, summary.homeShort)
-                badge(awayBadge, 850f, awaySpec, summary.awayShort)
+                badge(homeBadge, 230f, summary.homeCode, homeSpec, summary.homeShort)
+                badge(awayBadge, 850f, summary.awayCode, awaySpec, summary.awayShort)
                 c.txt(
                     "${summary.homeScore} - ${summary.awayScore}",
                     W / 2f,

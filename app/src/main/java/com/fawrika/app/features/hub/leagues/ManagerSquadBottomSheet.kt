@@ -58,7 +58,6 @@ import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.SquadDisplayMode
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.model.calculateSquadPoints
-import com.fawrika.app.core.model.toPickDto
 import com.fawrika.app.core.network.RetrofitClient
 import com.fawrika.app.core.network.safeApiCall
 import com.fawrika.app.features.home.cards.FootballPitchView
@@ -147,7 +146,7 @@ fun ManagerSquadBottomSheet(
                 teamStatuses = teamStatuses
             )
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("ManagerSquadSheet", "Failed to build squad", e)
             null
         }
     }
@@ -175,7 +174,7 @@ fun ManagerSquadBottomSheet(
             val myPicksDeferred = async {
                 if (mySavedId != null && mySavedId != managerId) {
                     safeApiCall("my picks") { RetrofitClient.api.getManagerPicks(mySavedId, currentGwId) }
-                        ?.picks?.map { it.toPickDto() }.orEmpty()
+                        ?.picks.orEmpty()
                 } else {
                     emptyList()
                 }
@@ -189,7 +188,7 @@ fun ManagerSquadBottomSheet(
             }
 
             val picksResponse = picksDeferred.await()
-            managerPicks = picksResponse?.picks?.map { it.toPickDto() }.orEmpty()
+            managerPicks = picksResponse?.picks.orEmpty()
             activeChip = picksResponse?.activeChip
             myPicks = myPicksDeferred.await()
         }

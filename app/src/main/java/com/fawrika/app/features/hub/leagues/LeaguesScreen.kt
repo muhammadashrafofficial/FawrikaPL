@@ -542,13 +542,14 @@ fun LeaguesScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val errorMsg = standingsError
             if (isLoadingStandings) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FplHomeSkeleton()
                 }
-            } else if (standingsError != null) {
+            } else if (errorMsg != null) {
                 ErrorView(
-                    message = standingsError!!,
+                    message = errorMsg,
                     onRetry = { loadLeagueData(currentLeague, sortMode, selectedMonth) }
                 )
             } else if (displayedStandings.isEmpty()) {

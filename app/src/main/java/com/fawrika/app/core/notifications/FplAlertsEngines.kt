@@ -18,11 +18,11 @@ object FplAlertsEngines {
     /**
      * 1. فحص احتمالية ارتفاع أو انخفاض أسعار اللاعبين وإرسال إشعارات
      */
-    suspend fun checkAndNotifyPriceChanges(context: Context) = withContext(Dispatchers.IO) {
-        if (!FplAlertNotificationHelper.isPriceAlertsEnabled(context)) return@withContext
+    suspend fun checkAndNotifyPriceChanges(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (!FplAlertNotificationHelper.isPriceAlertsEnabled(context)) return@withContext true
 
         val bootstrapBody = httpGet("https://fantasy.premierleague.com/api/bootstrap-static/")
-            ?: return@withContext
+            ?: return@withContext false
 
         try {
             val root = JSONObject(bootstrapBody)
@@ -53,7 +53,7 @@ object FplAlertsEngines {
 
             val mySquadIds = fetchUserSquadIds(context, currentGw)
 
-            val elementsArr = root.optJSONArray("elements") ?: return@withContext
+            val elementsArr = root.optJSONArray("elements") ?: return@withContext false
 
             data class PriceCandidate(
                 val id: Int,
@@ -162,20 +162,22 @@ object FplAlertsEngines {
                     isOwnedByUser = c.isOwned
                 )
             }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            false
         }
     }
 
     /**
      * 2. فحص نقاط DEFCON الحية للاعبي تشكيلتك أثناء المباريات
      */
-    suspend fun checkAndNotifyLiveDefcon(context: Context) = withContext(Dispatchers.IO) {
-        if (!FplAlertNotificationHelper.isDefconAlertsEnabled(context)) return@withContext
+    suspend fun checkAndNotifyLiveDefcon(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (!FplAlertNotificationHelper.isDefconAlertsEnabled(context)) return@withContext true
 
         val bootstrapBody = httpGet("https://fantasy.premierleague.com/api/bootstrap-static/")
-            ?: return@withContext
+            ?: return@withContext false
 
         try {
             val root = JSONObject(bootstrapBody)
@@ -193,10 +195,10 @@ object FplAlertsEngines {
                     }
                 }
             }
-            if (currentGw <= 0 || isGwFinished) return@withContext
+            if (currentGw <= 0 || isGwFinished) return@withContext true
 
             val mySquadIds = fetchUserSquadIds(context, currentGw)
-            if (mySquadIds.isEmpty()) return@withContext
+            if (mySquadIds.isEmpty()) return@withContext true
 
             // خريطة بيانات اللاعبين (الاسم، المركز، الفريق)
             val teamsMap = mutableMapOf<Int, String>()
@@ -210,7 +212,7 @@ object FplAlertsEngines {
 
             data class PlayerMeta(val name: String, val position: Int, val teamShort: String)
             val playerMetaMap = mutableMapOf<Int, PlayerMeta>()
-            val elementsArr = root.optJSONArray("elements") ?: return@withContext
+            val elementsArr = root.optJSONArray("elements") ?: return@withContext false
             for (i in 0 until elementsArr.length()) {
                 val el = elementsArr.optJSONObject(i) ?: continue
                 val id = el.optInt("id", -1)
@@ -225,9 +227,9 @@ object FplAlertsEngines {
 
             // جلب الإحصائيات المباشرة للجولة
             val liveBody = httpGet("https://fantasy.premierleague.com/api/event/$currentGw/live/")
-                ?: return@withContext
+                ?: return@withContext false
             val liveRoot = JSONObject(liveBody)
-            val liveElements = liveRoot.optJSONArray("elements") ?: return@withContext
+            val liveElements = liveRoot.optJSONArray("elements") ?: return@withContext false
 
             for (i in 0 until liveElements.length()) {
                 val item = liveElements.optJSONObject(i) ?: continue
@@ -272,16 +274,22 @@ object FplAlertsEngines {
                     }
                 }
             }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            false
         }
     }
 
     private suspend fun fetchUserSquadIds(context: Context, gwId: Int): Set<Int> {
-        val managerId = runCatching {
+        val managerId = try {
             UserPrefs(context).apply { awaitLoaded() }.savedManagerId
-        }.getOrNull() ?: return emptySet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return emptySet()
         if (managerId <= 0 || gwId <= 0) return emptySet()
 
         val picksBody = httpGet("https://fantasy.premierleague.com/api/entry/$managerId/event/$gwId/picks/")

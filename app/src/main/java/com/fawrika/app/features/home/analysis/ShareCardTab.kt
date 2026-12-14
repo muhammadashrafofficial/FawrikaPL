@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.fawrika.app.core.designsystem.FplCyan
 import com.fawrika.app.core.designsystem.FplDarkBg
 import com.fawrika.app.core.designsystem.FplGreen
@@ -94,12 +95,13 @@ private fun MiniStatChip(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun ShareCardTabContent(state: AnalyzeUiState, isArabic: Boolean) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ShareableGwPoster(state = state, isArabic = isArabic)
 
         Button(
-            onClick = { SharePosterHelper.saveStateToGallery(context, state, isArabic) },
+            onClick = { scope.launch { SharePosterHelper.saveStateToGallery(context, state, isArabic) } },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),

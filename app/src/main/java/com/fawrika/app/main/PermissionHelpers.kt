@@ -2,11 +2,9 @@ package com.fawrika.app.main
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -94,23 +92,4 @@ internal fun openAppNotificationSettings(context: Context) {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
     context.startActivity(intent)
-}
-
-internal fun ensureExactAlarmPermission(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    if (am.canScheduleExactAlarms()) return
-    Toast.makeText(
-        context,
-        "فعّل المنبهات والتذكيرات عشان تنبيه الديدلاين ييجي في وقته",
-        Toast.LENGTH_LONG
-    ).show()
-    runCatching {
-        context.startActivity(
-            Intent(
-                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
 }

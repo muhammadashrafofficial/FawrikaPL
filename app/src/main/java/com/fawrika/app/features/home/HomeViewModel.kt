@@ -276,24 +276,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
 
-                        val baseLivePtsDeferred = async {
-                            fetchEventLivePoints(key.baseGwId)
-                        }
-
-                        val matchCenterLivePtsDeferred = if (key.matchCenterGwId == key.baseGwId) {
-                            baseLivePtsDeferred
-                        } else {
-                            async { fetchEventLivePoints(key.matchCenterGwId) }
-                        }
-
                         val breakdownDeferred = async {
                             LivePointsEngine.fetchEventLiveBreakdown(key.baseGwId)
                         }
 
+                        val matchCenterLivePtsDeferred = if (key.matchCenterGwId == key.baseGwId) {
+                            null
+                        } else {
+                            async { fetchEventLivePoints(key.matchCenterGwId) }
+                        }
+
                         val freshFixtures = fixturesDeferred.await()
-                        val freshBasePts = baseLivePtsDeferred.await()
-                        val freshMatchCenterPts = matchCenterLivePtsDeferred.await()
                         val freshBreakdown = breakdownDeferred.await()
+                        // Derive base GW points from breakdown to avoid a duplicate /api/event/{gw}/live/ request
+                        val freshBasePts = if (freshBreakdown.isNotEmpty()) {
+                            freshBreakdown.mapValues { it.value.totalPoints }
+                        } else {
+                            fetchEventLivePoints(key.baseGwId)
+                        }
+                        val freshMatchCenterPts = matchCenterLivePtsDeferred?.await() ?: freshBasePts
 
                         uiState.update { current ->
                             current.copy(
@@ -357,9 +358,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     fixtures = state.gwFixtures,
                     currentGw = currentGw,
                     livePointsOverride = state.baseGwLivePoints,
-                    preGameweekOverallRank = null,
-                    transferHitsCost = state.preGwContext.transferHitsCost,
-                    sampledTierEntries = emptyList()
+                    transferHitsCost = state.preGwContext.transferHitsCost
                 )
             }
 

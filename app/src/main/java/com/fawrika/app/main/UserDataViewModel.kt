@@ -14,9 +14,10 @@ import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.core.model.PlayerBoardDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.notifications.FplAlertManager
+import com.fawrika.app.core.notifications.FplAlertNotificationHelper
+import com.fawrika.app.core.notifications.FplAlertsScheduler
 import com.fawrika.app.core.notifications.FplNotificationHelper
 import com.fawrika.app.core.notifications.evaluateAndSendNotifications
-import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -46,6 +47,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UserDataState>
         field = MutableStateFlow(
             UserDataState(
+                isPrefsLoaded = userPrefs.isLoaded,
                 favoriteIds = userPrefs.favoriteIds,
                 boards = userPrefs.loadBoards(),
                 watchedPlayerIds = userPrefs.watchedPlayerIds,
@@ -63,11 +65,17 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingAction: PendingNotificationAction? = null
 
     init {
-        if (!userPrefs.isLoaded) {
-            viewModelScope.launch {
+        viewModelScope.launch {
+            if (!userPrefs.isLoaded) {
                 userPrefs.awaitLoaded()
+                FplAlertNotificationHelper.setPriceAlertsEnabled(
+                    appContext,
+                    userPrefs.allPricesNotificationsEnabled
+                )
+                FplAlertsScheduler.scheduleAll(appContext)
                 state.update {
                     it.copy(
+                        isPrefsLoaded = true,
                         favoriteIds = userPrefs.favoriteIds,
                         boards = userPrefs.loadBoards(),
                         watchedPlayerIds = userPrefs.watchedPlayerIds,
@@ -75,6 +83,14 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                         allPricesNotifications = userPrefs.allPricesNotificationsEnabled,
                         deadlineNotifications = userPrefs.deadlineNotificationsEnabled
                     )
+                }
+            }
+            launch(Dispatchers.IO) {
+                try {
+                    FplAlertManager.reconcileAllTopics(appContext)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                 }
             }
         }
@@ -98,8 +114,9 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncMyTeamAlerts(picks: List<PickDto>) {
-        val teamIds = picks.map { it.playerId }.toSet()
         val currentState = state.value
+        if (!currentState.isPrefsLoaded) return
+        val teamIds = picks.map { it.playerId }.toSet()
         FplAlertManager.syncMyTeamSubscriptions(
             context = appContext,
             newTeamIds = teamIds,
@@ -161,10 +178,14 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         state.update { it.copy(deadlineNotifications = newState) }
         if (newState) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
-            FplNotificationHelper.scheduleDeadlineReminderCheck(appContext)
+            FplNotificationHelper.scheduleDeadlineReminderCheck(
+                appContext,
+                deadlineEnabledOverride = true
+            )
             FplNotificationHelper.triggerImmediateCheck(appContext)
             toast("تم تفعيل تنبيه الديدلاين (قبل إغلاق الجولة بساعة) ⏰")
         } else {
+            FplNotificationHelper.cancelDeadlineReminderAlarm(appContext)
             toast("تم إيقاف تنبيه الديدلاين")
         }
     }
@@ -172,6 +193,8 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleAllPricesNotifications() {
         val newState = !state.value.allPricesNotifications
         userPrefs.allPricesNotificationsEnabled = newState
+        FplAlertNotificationHelper.setPriceAlertsEnabled(appContext, newState)
+        FplAlertsScheduler.scheduleAll(appContext)
         state.update { it.copy(allPricesNotifications = newState) }
         if (newState) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
@@ -191,7 +214,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         val topic = "player_${player.id}"
 
         if (isAdding) {
-            FirebaseMessaging.getInstance().subscribeToTopic(topic)
+            FplAlertManager.subscribeTopicConfirmed(appContext, topic)
 
             viewModelScope.launch(Dispatchers.Default) {
                 evaluateAndSendNotifications(
@@ -215,7 +238,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                     player.id in FplAlertManager.getSavedMyTeamIds(appContext)
 
             if (!isProtectedByMyTeam) {
-                FirebaseMessaging.getInstance().unsubscribeFromTopic(topic)
+                FplAlertManager.unsubscribeTopicConfirmed(appContext, topic)
                 toast("تم إيقاف إشعارات ${player.name}")
             } else {
                 toast("تمت إزالة ${player.name} من المراقبة اليدوية (ستستمر إشعاراته لوجوده في تشكيلتك)")
@@ -267,7 +290,7 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
             FplAlertManager.getSavedMyTeamIds(appContext)
         } else emptySet()
         current.watchedPlayerIds.filterNot { it in protectedIds }.forEach { id ->
-            FirebaseMessaging.getInstance().unsubscribeFromTopic("player_$id")
+            FplAlertManager.unsubscribeTopicConfirmed(appContext, "player_$id")
         }
         userPrefs.watchedPlayerIds = emptySet()
         state.update { it.copy(watchedPlayerIds = emptySet()) }

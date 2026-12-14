@@ -7,7 +7,6 @@ import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.SeasonHistoryEventRawDto
 import com.fawrika.app.core.model.TeamDto
-import com.fawrika.app.core.model.toPickDto
 import com.fawrika.app.core.network.RetrofitClient
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
@@ -101,7 +100,7 @@ object AnalyzeRepository {
 
             val fixturesByEvent = fixtures.groupBy { it.event }
 
-            val picks = picksResponse.picks.orEmpty().map { it.toPickDto() }
+            val picks = picksResponse.picks.orEmpty()
             val squadPlayers = picks.mapNotNull { pick ->
                 val player = playersById[pick.playerId] ?: return@mapNotNull null
                 val rawPts = liveById[player.id]?.stats?.totalPoints ?: player.gwPoints

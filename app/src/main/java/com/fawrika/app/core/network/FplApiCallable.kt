@@ -12,6 +12,7 @@ import com.fawrika.app.core.model.LeagueStandingsResponse
 import com.fawrika.app.core.model.ManagerEntryResponse
 import com.fawrika.app.core.model.ManagerHistoryResponse
 import com.fawrika.app.core.model.ManagerPicksResponse
+import com.fawrika.app.core.model.SetPieceNotesResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -47,5 +48,8 @@ interface FplApiCallable {
         @Query("page_standings") page: Int = 1,
         @Query("phase") phase: Int = 1
     ): LeagueStandingsResponse
+
+    @GET("api/team/set-piece-notes/")
+    suspend fun getSetPieceNotes(): SetPieceNotesResponse
 }
 

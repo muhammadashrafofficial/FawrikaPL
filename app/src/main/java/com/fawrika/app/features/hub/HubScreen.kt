@@ -218,8 +218,8 @@ private fun FdrMatrixSection(
 
     val fixturesByEvent = remember(upcomingFixtures) {
         upcomingFixtures
-            .filter { it.event != null }
-            .groupBy { it.event!! }
+            .mapNotNull { f -> f.event?.let { it to f } }
+            .groupBy({ it.first }, { it.second })
     }
 
     val allUpcomingGws = remember(fixturesByEvent) {

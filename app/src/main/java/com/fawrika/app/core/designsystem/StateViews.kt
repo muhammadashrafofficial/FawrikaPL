@@ -90,14 +90,6 @@ fun SkeletonListRow() {
 }
 
 @Composable
-fun FplListSkeleton(rows: Int = 8, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) { repeat(rows) { SkeletonListRow() } }
-}
-
-@Composable
 fun FplHomeSkeleton() {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),

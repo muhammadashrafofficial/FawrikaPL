@@ -24,7 +24,6 @@ object NotificationChannels {
     )
 
     fun registerAll(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 

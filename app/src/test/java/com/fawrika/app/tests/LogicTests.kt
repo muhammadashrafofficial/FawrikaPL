@@ -1,20 +1,25 @@
 package com.fawrika.app.tests
 
+import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3DRegistry
+import com.fawrika.app.core.designsystem.teamsicon.TeamKit3DRegistry
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.MatchStatus
 import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.SquadDisplayMode
 import com.fawrika.app.core.model.TeamDto
+import com.fawrika.app.core.notifications.computeTopicSyncPlan
 import com.fawrika.app.features.alanejila.autoSubPlan
 import com.fawrika.app.features.alanejila.buildRealTeamSlots
 import com.fawrika.app.features.alanejila.countTransfersIn
 import com.fawrika.app.features.alanejila.effectiveCaptainId
 import com.fawrika.app.features.alanejila.transferHitPoints
-import com.fawrika.app.features.home.analysis.AnalysisGameweek
-import com.fawrika.app.features.home.analysis.AnalysisMatch
-import com.fawrika.app.features.home.analysis.AnalysisWindows
+import com.fawrika.app.core.model.FixtureStatEntryDto
+import com.fawrika.app.core.model.FixtureStatGroupDto
+import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.features.home.cards.buildSquadForMode
+import com.fawrika.app.features.home.live.LivePointsEngine
+import com.fawrika.app.features.home.cards.extractTeamSetPieces
 import com.fawrika.app.features.planner.GwUserActions
 import com.fawrika.app.features.planner.PlannedTransfer
 import com.fawrika.app.features.planner.PlannerCandidateSort
@@ -148,38 +153,92 @@ class LogicTests {
     }
 
     @Test
-    fun analysisWindows_completedUpcomingAndSummarize() {
-        val events = listOf(
-            AnalysisGameweek(1, true, 0L),
-            AnalysisGameweek(2, true, 0L),
-            AnalysisGameweek(3, true, 0L),
-            AnalysisGameweek(4, false, 0L)
+    fun livePointsEngine_handlesBlankGwAutoSub_doubleGwPendingBonus_andTripleCaptainFallback() {
+        // Team 1 has a DGW (Match 1 finished with confirmed 3 bonus; Match 2 live with projected 2 bonus).
+        // Team 2 is on a Blank GW (0 fixtures in this GW).
+        // Team 3 finished with 90 mins played.
+        val dgwStar = player(id = 1, position = 3, team = 1, gwPoints = 10, gwMinutes = 180, gwMinutesKnown = true)
+            .copy(gwBonus = 3)
+        val bgwCaptain = player(id = 2, position = 4, team = 2, gwPoints = 0, gwMinutes = 0, gwMinutesKnown = true)
+        val playingSub = player(id = 3, position = 4, team = 3, gwPoints = 6, gwMinutes = 90, gwMinutesKnown = true)
+        val fillerStarters = listOf(
+            player(id = 10, position = 1, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 11, position = 2, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 12, position = 2, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 13, position = 2, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 14, position = 3, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 15, position = 3, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 16, position = 3, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 17, position = 3, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true),
+            player(id = 18, position = 4, team = 3, gwPoints = 2, gwMinutes = 90, gwMinutesKnown = true)
         )
-        assertEquals(listOf(3, 2, 1), AnalysisWindows.completedGameweeks(events, 3))
+        val allPlayers = listOf(dgwStar, bgwCaptain, playingSub) + fillerStarters
 
-        val now = 1_000L
-        val upcoming = listOf(
-            AnalysisGameweek(6, false, now + 10),
-            AnalysisGameweek(5, false, now + 5),
-            AnalysisGameweek(4, false, now - 5)
+        // Captain DNP'd on BGW with multiplier already zeroed by FPL, activeChip = "3xc" -> VC gets 3x
+        val picks = listOf(
+            PickDto(playerId = 10, pitchPosition = 1, multiplier = 1),
+            PickDto(playerId = 11, pitchPosition = 2, multiplier = 1),
+            PickDto(playerId = 12, pitchPosition = 3, multiplier = 1),
+            PickDto(playerId = 13, pitchPosition = 4, multiplier = 1),
+            PickDto(playerId = 1, pitchPosition = 5, multiplier = 1, isViceCaptain = true),
+            PickDto(playerId = 14, pitchPosition = 6, multiplier = 1),
+            PickDto(playerId = 15, pitchPosition = 7, multiplier = 1),
+            PickDto(playerId = 16, pitchPosition = 8, multiplier = 1),
+            PickDto(playerId = 17, pitchPosition = 9, multiplier = 1),
+            PickDto(playerId = 2, pitchPosition = 10, multiplier = 0, isCaptain = true),
+            PickDto(playerId = 18, pitchPosition = 11, multiplier = 1),
+            PickDto(playerId = 3, pitchPosition = 12, multiplier = 0)
         )
-        assertEquals(listOf(5, 6), AnalysisWindows.upcomingGameweeks(upcoming, now, 3))
 
-        val incomplete = AnalysisWindows.summarize(listOf(1, 2, 3), emptyList(), historyComplete = false)
-        assertNull(incomplete.points)
-        assertNull(incomplete.minutes)
-        assertFalse(incomplete.complete)
-
-        val matches = listOf(
-            AnalysisMatch(1, 1, null, 90, 8, 1, 0, 0.5, 0.2, null),
-            AnalysisMatch(2, 2, null, 90, 2, 0, 0, 0.1, 0.1, null)
+        val fixtures = listOf(
+            FixtureDto(
+                id = 1, event = 25, teamH = 1, teamA = 3, teamHScore = 1, teamAScore = 0,
+                teamHDifficulty = 2, teamADifficulty = 3, started = true, finished = true,
+                finishedProvisional = true, kickoffTime = null, minutes = 90,
+                stats = listOf(
+                    FixtureStatGroupDto("bonus", home = listOf(FixtureStatEntryDto(3, 1)), away = emptyList())
+                )
+            ),
+            FixtureDto(
+                id = 2, event = 25, teamH = 1, teamA = 4, teamHScore = 2, teamAScore = 1,
+                teamHDifficulty = 2, teamADifficulty = 3, started = true, finished = false,
+                finishedProvisional = false, kickoffTime = null, minutes = 75,
+                stats = listOf(
+                    FixtureStatGroupDto(
+                        "bps",
+                        home = listOf(FixtureStatEntryDto(40, 99), FixtureStatEntryDto(30, 1)),
+                        away = emptyList()
+                    )
+                )
+            )
         )
-        val complete = AnalysisWindows.summarize(listOf(1, 2, 3), matches, historyComplete = true)
-        assertEquals(10, complete.points)
-        assertEquals(180, complete.minutes)
-        assertFalse(AnalysisWindows.summarize(emptyList(), matches, historyComplete = true).complete)
 
-        assertTrue(AnalysisWindows.tiedExtremes(emptyList<Int>()) { it }.first.isEmpty())
+        val manager = ManagerDto(
+            id = 1, playerName = "Test", teamName = "Test FC",
+            overallPoints = 1000, overallRank = 50_000, eventPoints = 0, currentEvent = 25,
+            activeChip = "3xc"
+        )
+
+        val insights = LivePointsEngine.calculate(
+            players = allPlayers,
+            managerInfo = manager,
+            managerPicks = picks,
+            teamStatuses = emptyMap(),
+            fixtures = fixtures,
+            currentGw = null
+        )!!
+
+        // BGW captain auto-subbed out for playingSub, and BGW player not counted in playersLeftCount
+        assertTrue(insights.playerInsights[2]!!.isAutoSubbedOut)
+        assertTrue(insights.playerInsights[3]!!.isAutoSubbedIn)
+        assertEquals(1, insights.playersLeftCount) // only dgwStar (team 1 still live)
+        assertTrue(insights.isCaptainLeft) // dgwStar became effective VC captain
+
+        // DGW pending bonus: Match 1 confirmed 3 + Match 2 projected 2 - 3 already in gwBonus = 2 pending
+        assertEquals(2, insights.playerInsights[1]!!.pendingBonus)
+        // Triple captain (3xc) applied to VC (10 + 2) * 3 = 36, plus 9 fillers (18) + sub (6) = 60
+        assertEquals(60, insights.liveGwPoints)
+        assertEquals(6, insights.projectedBonusTotal)
     }
 
     @Test
@@ -486,5 +545,89 @@ class LogicTests {
             (1..12).associateWith { MatchStatus.FINISHED }
         )
         assertEquals(3, squad.captainId)
+    }
+
+    @Test
+    fun fcmTopicSyncPlan_retriesFailedSubsUnsubsAndHandlesTokenRefresh() {
+        val desired = setOf("player_10", "player_20", "fixture_5")
+        val synced = setOf("player_10", "player_99", "fixture_1")
+
+        val normalPlan = computeTopicSyncPlan(
+            desiredTopics = desired,
+            syncedTopics = synced,
+            forceResubscribe = false
+        )
+        assertEquals(setOf("player_20", "fixture_5"), normalPlan.toSubscribe)
+        assertEquals(setOf("player_99", "fixture_1"), normalPlan.toUnsubscribe)
+
+        val refreshPlan = computeTopicSyncPlan(
+            desiredTopics = desired,
+            syncedTopics = synced,
+            forceResubscribe = true
+        )
+        assertEquals(desired, refreshPlan.toSubscribe)
+        assertEquals(setOf("player_99", "fixture_1"), refreshPlan.toUnsubscribe)
+
+        val emptyPlan = computeTopicSyncPlan(
+            desiredTopics = emptySet(),
+            syncedTopics = synced,
+            forceResubscribe = false
+        )
+        assertTrue(emptyPlan.toSubscribe.isEmpty())
+        assertEquals(synced, emptyPlan.toUnsubscribe)
+    }
+
+    @Test
+    fun teamSetPieces_ranksTakersByOrderAndIgnoresUnassigned() {
+        val squad = listOf(
+            player(1, totalPoints = 120).copy(penaltiesOrder = 2, directFreekicksOrder = 1),
+            player(2, totalPoints = 150).copy(penaltiesOrder = 1, cornersAndIndirectFreekicksOrder = 2),
+            player(3, totalPoints = 90).copy(cornersAndIndirectFreekicksOrder = 1, directFreekicksOrder = 2),
+            player(4, totalPoints = 60).copy(penaltiesOrder = 0)
+        )
+
+        val setPieces = extractTeamSetPieces(squad)
+        assertFalse(setPieces.isEmpty)
+        assertEquals(listOf(2, 1), setPieces.penalties.map { it.player.id })
+        assertEquals(listOf(1, 3), setPieces.directFreeKicks.map { it.player.id })
+        assertEquals(listOf(3, 2), setPieces.cornersAndIndirect.map { it.player.id })
+        assertTrue(extractTeamSetPieces(listOf(player(5))).isEmpty)
+    }
+
+    @Test
+    fun safeClubBadges3D_resolveDistinctBadgesForAllClubsAndNullForUnknown() {
+        val clubs = listOf(
+            3 to "ARS", 7 to "AVL", 91 to "BOU", 94 to "BRE", 36 to "BHA",
+            90 to "BUR", 8 to "CHE", 31 to "CRY", 11 to "EVE", 54 to "FUL",
+            40 to "IPS", 2 to "LEE", 14 to "LIV", 43 to "MCI", 1 to "MUN",
+            4 to "NEW", 17 to "NFO", 56 to "SUN", 6 to "TOT", 21 to "WHU",
+            39 to "WOL", 96 to "COV", 88 to "HUL"
+        )
+        val resolvedByShort = clubs.map { (_, short) -> TeamBadge3DRegistry.resolve(null, short) }
+        val resolvedByCode = clubs.map { (code, _) -> TeamBadge3DRegistry.resolve(code, "") }
+
+        assertTrue(resolvedByShort.all { it != null })
+        assertEquals(clubs.size, resolvedByShort.mapNotNull { it?.id }.toSet().size)
+        assertEquals(resolvedByShort, resolvedByCode)
+        assertEquals(TeamBadge3DRegistry.resolve(56, ""), TeamBadge3DRegistry.resolve(111, ""))
+        assertNull(TeamBadge3DRegistry.resolve(9999, "XYZ"))
+    }
+
+    @Test
+    fun safeClubKits3D_resolveDistinctClubsGoalkeepersAndFallback() {
+        val clubs = listOf(
+            3 to "ARS", 7 to "AVL", 91 to "BOU", 94 to "BRE", 36 to "BHA",
+            90 to "BUR", 8 to "CHE", 31 to "CRY", 11 to "EVE", 54 to "FUL",
+            40 to "IPS", 2 to "LEE", 14 to "LIV", 43 to "MCI", 1 to "MUN",
+            4 to "NEW", 17 to "NFO", 56 to "SUN", 6 to "TOT", 21 to "WHU",
+            39 to "WOL", 96 to "COV", 88 to "HUL"
+        )
+        val byShort = clubs.map { (_, short) -> TeamKit3DRegistry.resolve(null, short, false) }
+        val byCode = clubs.map { (code, _) -> TeamKit3DRegistry.resolve(code, "", false) }
+
+        assertEquals(clubs.size, byShort.map { it.id }.toSet().size)
+        assertEquals(byShort, byCode)
+        assertTrue(TeamKit3DRegistry.resolve(3, "ARS", true).isGoalkeeper)
+        assertEquals("default", TeamKit3DRegistry.resolve(9999, "XYZ", false).id)
     }
 }

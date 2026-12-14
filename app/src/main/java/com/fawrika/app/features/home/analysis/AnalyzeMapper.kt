@@ -76,8 +76,9 @@ object AnalyzeMapper {
 
         var prevRank: Int? = null
         val rankHistory = bundle.rankHistory.map { item ->
-            val delta = if (prevRank != null && prevRank!! > 0 && item.overallRank > 0) {
-                prevRank!! - item.overallRank
+            val prev = prevRank
+            val delta = if (prev != null && prev > 0 && item.overallRank > 0) {
+                prev - item.overallRank
             } else 0
             if (item.overallRank > 0) prevRank = item.overallRank
 

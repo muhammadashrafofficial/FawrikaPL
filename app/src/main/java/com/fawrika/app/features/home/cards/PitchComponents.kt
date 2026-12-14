@@ -148,8 +148,12 @@ fun FootballPitchView(
                         Intent.createChooser(shareIntent, "Share Squad via")
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("PitchComponents", "Failed to share pitch bitmap", e)
+            } finally {
+                bitmap.recycle()
             }
         }
     }

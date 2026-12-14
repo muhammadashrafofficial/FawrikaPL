@@ -111,6 +111,7 @@ class LiveMatchOverlayService : Service() {
         manager?.createNotificationChannel(channel)
 
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(this, com.fawrika.app.MainActivity::class.java)
         val pendingLaunch = PendingIntent.getActivity(
             this,
             0,
@@ -381,6 +382,9 @@ class LiveMatchOverlayService : Service() {
                         else -> "SOON"
                     }
                     updateWidgetUi(hScore, aScore, statusLabel)
+                    if (match.isFinished) break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                 }
             }

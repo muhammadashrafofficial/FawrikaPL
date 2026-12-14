@@ -82,10 +82,14 @@ fun AlaNejilaScreen(
             try {
                 val bitmap = pitchLayer.toImageBitmap().asAndroidBitmap()
                 val uri = withContext(Dispatchers.IO) {
-                    val dir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
-                    val file = File(dir, "my_team.png")
-                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    try {
+                        val dir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                        val file = File(dir, "my_team.png")
+                        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    } finally {
+                        bitmap.recycle()
+                    }
                 }
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "image/png"

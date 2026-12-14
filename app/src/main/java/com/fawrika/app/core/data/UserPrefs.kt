@@ -122,6 +122,9 @@ class UserPrefs(context: Context) {
                         sharedCache = committed
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                inFlightWrites.decrementAndGet()
+                throw e
             } catch (e: Exception) {
                 inFlightWrites.decrementAndGet()
                 Log.w(TAG, "Failed to persist UserPrefs update", e)
@@ -214,11 +217,14 @@ class UserPrefs(context: Context) {
             .edit().remove("latest_squad_cache").apply()
     }
 
+    private fun legacyPrefsNames() = listOf(
+        PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences"
+    )
+
     private fun clearLegacyManagerIds() {
-        for (name in listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")) {
+        for (name in legacyPrefsNames()) {
             val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
-            listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id")
-                .forEach { editor.remove(it) }
+            LEGACY_MANAGER_KEYS.forEach { editor.remove(it) }
             editor.apply()
         }
     }
@@ -227,14 +233,11 @@ class UserPrefs(context: Context) {
      * فحص المفاتيح والملفات القديمة لمرة واحدة فقط وترحيلها للمفتاح الموحد وحذف القديم.
      */
     private fun migrateLegacyManagerId(): Int {
-        val legacyKeys = listOf("manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id")
-        val legacyPrefsNames = listOf(PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences")
-
-        for (fileName in legacyPrefsNames) {
+        for (fileName in legacyPrefsNames()) {
             val targetPrefs = if (fileName == PREFS_NAME) prefs
             else appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
 
-            for (key in legacyKeys) {
+            for (key in LEGACY_MANAGER_KEYS) {
                 val idInt = runCatching { targetPrefs.getInt(key, -1) }.getOrDefault(-1)
                 val idStr = if (idInt <= 0) {
                     runCatching { targetPrefs.getString(key, null)?.toIntOrNull() ?: -1 }.getOrDefault(-1)
@@ -265,14 +268,9 @@ class UserPrefs(context: Context) {
     companion object {
         private const val TAG = "UserPrefs"
         const val PREFS_NAME = "fpl_prefs"
-        const val KEY_MANAGER_ID = "saved_manager_id"
-        const val KEY_FAVORITES = "favorite_player_ids"
-        const val KEY_WATCHED = "watched_player_ids"
-        const val KEY_BOARDS = "saved_player_boards"
-        const val KEY_NOTIFY_MY_TEAM = "notify_my_team_enabled"
-        const val KEY_NOTIFY_PRICES = "notify_all_prices_enabled"
-        const val KEY_NOTIFY_DEADLINE = "notify_deadline_enabled"
-        const val KEY_TRANSFER_PLAN = "saved_transfer_plan"
+        private val LEGACY_MANAGER_KEYS = listOf(
+            "manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id"
+        )
         private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
 
         // كاش واحد مشترك بين كل النسخ من الكلاس يتم تحميله في الخلفية بدون حجب الخيط الرئيسي
@@ -311,6 +309,8 @@ class UserPrefs(context: Context) {
                                 }
                                 initDeferred.complete(Unit)
                             }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.w(TAG, "UserPrefs initial DataStore load failed", e)
                         initDeferred.complete(Unit)

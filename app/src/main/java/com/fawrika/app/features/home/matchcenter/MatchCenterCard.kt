@@ -1,6 +1,9 @@
 package com.fawrika.app.features.home.matchcenter
 
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,12 +28,14 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,8 +77,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private object MatchCenterUiCache {
-    val fixturesByGw = mutableMapOf<Int, List<FixtureDto>>()
-    val lastUpdatedByGw = mutableMapOf<Int, Long>()
+    val fixturesByGw = java.util.concurrent.ConcurrentHashMap<Int, List<FixtureDto>>()
+    val lastUpdatedByGw = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 }
 
 private suspend fun fetchAndCacheGameweek(gw: Int, force: Boolean = false): List<FixtureDto> {
@@ -85,20 +90,27 @@ private suspend fun fetchAndCacheGameweek(gw: Int, force: Boolean = false): List
     return sorted
 }
 
+private suspend fun fetchOrEmpty(gw: Int): List<FixtureDto> =
+    try {
+        fetchAndCacheGameweek(gw, false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
 private suspend fun resolveActiveGameweek(currentGwId: Int, nextGwId: Int?): Int {
     var resolvedGw = currentGwId
 
     // 1. لو القيمة القادمة تشير للجولة التالية (is_next) فور بدء الجولة بينما الجولة السابقة ما زالت شغالة
     if (resolvedGw > 1) {
-        val currentList = MatchCenterUiCache.fixturesByGw[resolvedGw]
-            ?: runCatching { fetchAndCacheGameweek(resolvedGw, false) }.getOrDefault(emptyList())
+        val currentList = MatchCenterUiCache.fixturesByGw[resolvedGw] ?: fetchOrEmpty(resolvedGw)
         val currentNotStartedYet = currentList.isNotEmpty() &&
             currentList.none { it.started == true || it.isMatchFinished() }
 
         if (currentNotStartedYet) {
             val prevGw = resolvedGw - 1
-            val prevList = MatchCenterUiCache.fixturesByGw[prevGw]
-                ?: runCatching { fetchAndCacheGameweek(prevGw, false) }.getOrDefault(emptyList())
+            val prevList = MatchCenterUiCache.fixturesByGw[prevGw] ?: fetchOrEmpty(prevGw)
             if (prevList.any { !it.finished }) {
                 resolvedGw = prevGw
             }
@@ -108,8 +120,7 @@ private suspend fun resolveActiveGameweek(currentGwId: Int, nextGwId: Int?): Int
     // 2. لا تنتقل للجولة التالية إلا إذا كانت الجولة الحالية انتهت بالكامل (100% finished)
     val targetNext = nextGwId?.takeIf { it in 1..38 && it > resolvedGw }
     if (targetNext != null) {
-        val resolvedList = MatchCenterUiCache.fixturesByGw[resolvedGw]
-            ?: runCatching { fetchAndCacheGameweek(resolvedGw, false) }.getOrDefault(emptyList())
+        val resolvedList = MatchCenterUiCache.fixturesByGw[resolvedGw] ?: fetchOrEmpty(resolvedGw)
         if (resolvedList.isNotEmpty() && resolvedList.all { it.finished }) {
             resolvedGw = targetNext
         }
@@ -537,6 +548,7 @@ private fun FixtureMatchItem(
 
     var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDraggingOverlay by remember { mutableStateOf(false) }
+    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
 
     fun toScreenPoint(localOffset: Offset): Pair<Float, Float>? {
         val coords = itemCoords ?: return null
@@ -554,6 +566,53 @@ private fun FixtureMatchItem(
         else -> FplText.copy(alpha = 0.07f)
     }
 
+    if (showOverlayPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverlayPermissionDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "إذن الظهور فوق التطبيقات",
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "يستخدم التطبيق إذن «الظهور فوق التطبيقات الأخرى» لعرض نتيجة المباراة المباشرة كنافذة عائمة أثناء تصفحك لتطبيقات أخرى. يمكنك إلغاء هذا الإذن في أي وقت من إعدادات النظام.",
+                    color = FplText.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showOverlayPermissionDialog = false
+                        runCatching {
+                            val permIntent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                "package:${context.packageName}".toUri()
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(permIntent)
+                        }
+                    }
+                ) {
+                    Text("فتح الإعدادات", color = FplGreen, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverlayPermissionDialog = false }) {
+                    Text("إلغاء", color = FplText.copy(alpha = 0.7f))
+                }
+            }
+        )
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -569,6 +628,10 @@ private fun FixtureMatchItem(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { startOffset ->
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (!Settings.canDrawOverlays(context)) {
+                            showOverlayPermissionDialog = true
+                            return@detectDragGesturesAfterLongPress
+                        }
                         val screenPt = toScreenPoint(startOffset) ?: return@detectDragGesturesAfterLongPress
                         val statusLabel = when {
                             isLive -> "${fixture.minutes}' LIVE"
@@ -589,12 +652,6 @@ private fun FixtureMatchItem(
                         )
                         if (started) {
                             isDraggingOverlay = true
-                        } else {
-                            Toast.makeText(
-                                context,
-                                "فعّل إذن الظهور فوق التطبيقات لسحب المباراة للشاشة الرئيسية",
-                                Toast.LENGTH_LONG
-                            ).show()
                         }
                     },
                     onDrag = { change, _ ->

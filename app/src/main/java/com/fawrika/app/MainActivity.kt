@@ -52,7 +52,6 @@ class MainActivity : ComponentActivity() {
 
         ThemeState.init(applicationContext)
         FdrPalette.init(applicationContext)
-        FplAlertsScheduler.scheduleAll(applicationContext)
 
         setContent {
             val isLight = ThemeState.currentMode == AppThemeMode.LIGHT

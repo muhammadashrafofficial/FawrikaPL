@@ -14,7 +14,6 @@ import com.fawrika.app.core.model.PlayerHistoryRawDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.model.UpcomingFixtureUi
 import com.fawrika.app.core.model.isFinished
-import com.fawrika.app.core.model.toPickDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -204,35 +203,9 @@ object FplNativeNetwork {
                 activeChip = picksRes?.activeChip
             )
 
-            val picksList = picksRes?.picks?.map { it.toPickDto() } ?: emptyList()
+            val picksList = picksRes?.picks ?: emptyList()
             Pair(managerDto, picksList)
         }
-    // ------------------------------------------------------------------
-    // دقائق اللاعبين الفعلية في الجولة (لضبط التشكيلة الأساسية vs البدلاء)
-    // ------------------------------------------------------------------
-    private class LiveMinutesEntry(val minutesMap: Map<Int, Int>, val savedAt: Long)
-    private const val LIVE_MINUTES_TTL_MS = 45_000L
-    private val liveMinutesCache = ConcurrentHashMap<Int, LiveMinutesEntry>()
-
-    suspend fun fetchEventPlayerMinutes(eventId: Int): Map<Int, Int> {
-        val cached = liveMinutesCache[eventId]
-        if (cached != null && System.currentTimeMillis() - cached.savedAt < LIVE_MINUTES_TTL_MS) {
-            return cached.minutesMap
-        }
-
-        val fresh = safeApiCall("liveMinutes gw$eventId") {
-            withContext(Dispatchers.IO) {
-                val res = RetrofitClient.api.getEventLive(eventId)
-                res.elements?.associate { it.id to (it.stats?.minutes ?: 0) }
-            }
-        }
-
-        if (fresh == null) return cached?.minutesMap ?: emptyMap()
-        if (fresh.isNotEmpty()) {
-            liveMinutesCache[eventId] = LiveMinutesEntry(fresh, System.currentTimeMillis())
-        }
-        return fresh
-    }
 }
 
 suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> =

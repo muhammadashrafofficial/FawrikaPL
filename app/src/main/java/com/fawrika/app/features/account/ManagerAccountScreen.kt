@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -30,12 +32,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,10 +59,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +95,7 @@ import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.model.resolveGwPoints
+import com.fawrika.app.core.notifications.BackgroundDeliveryHelper
 import com.fawrika.app.widget.LiveWidgetStorage
 import com.fawrika.app.core.designsystem.FplCyan
 import com.fawrika.app.core.designsystem.FplDarkBg
@@ -144,6 +154,22 @@ fun ManagerAccountScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showFdrDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showDisclaimerDialog by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isUnrestrictedBg by remember {
+        mutableStateOf(BackgroundDeliveryHelper.isUnrestrictedInBackground(context))
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isUnrestrictedBg = BackgroundDeliveryHelper.isUnrestrictedInBackground(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val playersById = remember(players) { players.associateBy { it.id } }
 
@@ -635,6 +661,11 @@ fun ManagerAccountScreen(
                                 }
                             }
                         )
+
+                        HorizontalDivider(
+                            color = FplText.copy(alpha = 0.07f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
                     }
                 }
             }
@@ -774,9 +805,137 @@ fun ManagerAccountScreen(
                 }
             }
         }
+
+        // ─── 4. قسم الخصوصية وإخلاء المسؤولية (LEGAL & PRIVACY) ───
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccountSectionHeader(title = "LEGAL & PRIVACY")
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = FplSurface),
+                    border = BorderStroke(1.dp, FplText.copy(alpha = 0.1f))
+                ) {
+                    Column {
+                        AccountSettingsRow(
+                            icon = Icons.Default.Policy,
+                            iconTint = FplCyan,
+                            title = "Privacy Policy · سياسة الخصوصية",
+                            subtitle = "How your data and alerts are handled",
+                            onClick = { showPrivacyDialog = true }
+                        )
+
+                        HorizontalDivider(
+                            color = FplText.copy(alpha = 0.07f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+
+                        AccountSettingsRow(
+                            icon = Icons.Default.Info,
+                            iconTint = FplOrange,
+                            title = "Disclaimer · إخلاء المسؤولية",
+                            subtitle = "Unofficial Fantasy Premier League companion",
+                            onClick = { showDisclaimerDialog = true }
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // ─── Dialogs & BottomSheet (نفس المنطق والبيانات بدون أي تغيير) ───
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Privacy Policy · سياسة الخصوصية",
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Fawrika PL respects your privacy and does not require account registration or passwords.",
+                        color = FplText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "• Local Data: Your public FPL Manager ID, followed players, saved boards, and app preferences are stored locally on your device.\n" +
+                            "• Push Notifications: When you enable alerts, Firebase Cloud Messaging (FCM) uses a device notification token and topic subscriptions solely to deliver your selected FPL updates.\n" +
+                            "• Third-Party APIs: Match schedules, player stats, and public manager data are fetched directly from public Fantasy Premier League and ESPN endpoints.\n" +
+                            "• No Data Selling: We do not sell, rent, or share personal data with third-party advertisers, and analytics collection is disabled.\n" +
+                            "• Control: You can disable notifications or clear your saved Manager ID and local data at any time from the app or device settings.",
+                        color = FplText.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
+                    Text(
+                        text = "• البيانات المحلية: يُحفظ رقم معرف المدير (Manager ID) واللاعبون المتابعون والتفضيلات محلياً على جهازك فقط.\n" +
+                            "• الإشعارات: عند تفعيل التنبيهات، يُستخدم Firebase Cloud Messaging لإرسال الإشعارات التي اخترتها فقط.\n" +
+                            "• لا نجمع كلمات مرور ولا نبيع أو نشارك بياناتك مع جهات إعلانية، ويمكنك مسح بياناتك أو إيقاف الإشعارات في أي وقت.",
+                        color = FplText.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text("OK", color = FplGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showDisclaimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisclaimerDialog = false },
+            containerColor = FplSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Disclaimer · إخلاء المسؤولية",
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Fawrika PL is an independent, unofficial companion app for Fantasy Premier League managers. It is not affiliated with, endorsed by, sponsored by, or officially connected to the Premier League or Fantasy Premier League.",
+                        color = FplText.copy(alpha = 0.9f),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    HorizontalDivider(color = FplText.copy(alpha = 0.1f))
+                    Text(
+                        text = "تطبيق Fawrika PL هو تطبيق مساعد غير رسمي لمدربي فانتازي الدوري الإنجليزي الممتاز، ولا يتبع بأي شكل للدوري الإنجليزي الممتاز (Premier League) أو موقعه الرسمي.",
+                        color = FplText.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDisclaimerDialog = false }) {
+                    Text("OK", color = FplGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     if (showFollowedNotificationsSheet) {
         FollowedNotificationsBottomSheet(

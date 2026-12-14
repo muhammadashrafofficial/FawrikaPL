@@ -10,7 +10,6 @@ import com.fawrika.app.core.model.PlayerDto
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -18,26 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-data class SampledPickSlot(
-    val playerId: Int,
-    val pitchPosition: Int,
-    val multiplier: Int,
-    val isCaptain: Boolean,
-    val isViceCaptain: Boolean
-)
-
-data class SampledManagerEntry(
-    val entryId: Int,
-    val activeChip: String?,
-    val transferHitsCost: Int,
-    val picks: List<SampledPickSlot>,
-    val fallbackEventTotal: Int
-)
-
 data class PreGwContext(
     val preGwOverallRank: Int? = null,
-    val transferHitsCost: Int = 0,
-    val sampledPeerPicks: List<SampledManagerEntry> = emptyList()
+    val transferHitsCost: Int = 0
 )
 
 data class LivePlayerBadgeInfo(
@@ -52,16 +34,6 @@ data class LivePlayerBadgeInfo(
 ) {
     val totalLivePoints: Int get() = baseGwPoints + pendingBonus
 }
-
-data class RankMoverInfo(
-    val playerId: Int,
-    val playerName: String,
-    val totalPoints: Int,
-    val effectiveOwnershipPercent: Double,
-    val userMultiplier: Int,
-    val netPointsGainVsTier: Double,
-    val estimatedRankImpact: Int
-)
 
 data class LiveTeamInsights(
     val playersLeftCount: Int,
@@ -81,8 +53,6 @@ data class LiveTeamInsights(
     val grossGwPoints: Int = liveGwPoints + transferHitsCost,
     val rankDeltaPercent: Double = 0.0,
     val tierAvgPlayersLeft: Double? = null,
-    val topRankHero: RankMoverInfo? = null,
-    val topRankThreat: RankMoverInfo? = null,
     val isUsingTierSampleEo: Boolean = false
 )
 
@@ -198,8 +168,7 @@ object LivePointsEngine {
         val hits = fetchTransferHitsCost(managerId, currentGwId)
         return PreGwContext(
             preGwOverallRank = null,
-            transferHitsCost = hits,
-            sampledPeerPicks = emptyList()
+            transferHitsCost = hits
         )
     }
 
@@ -261,9 +230,7 @@ object LivePointsEngine {
         fixtures: List<FixtureDto>,
         currentGw: GameweekDto?,
         livePointsOverride: Map<Int, Int> = emptyMap(),
-        @Suppress("UNUSED_PARAMETER") preGameweekOverallRank: Int? = null,
-        transferHitsCost: Int = 0,
-        @Suppress("UNUSED_PARAMETER") sampledTierEntries: List<SampledManagerEntry> = emptyList()
+        transferHitsCost: Int = 0
     ): LiveTeamInsights? {
         if (managerInfo == null || managerPicks.isEmpty() || players.isEmpty()) return null
 
@@ -276,11 +243,11 @@ object LivePointsEngine {
         val teamAllFinished = mutableMapOf<Int, Boolean>()
 
         if (fixtures.isNotEmpty()) {
-            val allTeamIds = fixtures.flatMap { listOf(it.teamH, it.teamA) }.distinct()
+            val allTeamIds = (players.map { it.teamId } + fixtures.flatMap { listOf(it.teamH, it.teamA) }).distinct()
             for (tId in allTeamIds) {
                 val teamFixtures = fixtures.filter { it.teamH == tId || it.teamA == tId }
-                val allDone = teamFixtures.isNotEmpty() && teamFixtures.all { it.finished || it.finishedProvisional }
-                teamAllFinished[tId] = allDone
+                // Team with no fixtures in a populated GW (Blank GW) has no remaining matches
+                teamAllFinished[tId] = teamFixtures.all { it.finished || it.finishedProvisional }
             }
         } else {
             teamStatuses.forEach { (tId, status) ->
@@ -357,7 +324,7 @@ object LivePointsEngine {
         val captainDnp = captainPlayer != null && didNotPlayAndFinished(captainPlayer)
         val vicePlayed = vicePlayer != null && !didNotPlayAndFinished(vicePlayer)
         val effectiveCaptainId = if (captainDnp && vicePlayed) vicePlayer?.id else captainPlayer?.id
-        val capMultiplier = if (captainPick != null && captainPick.multiplier >= 3) 3 else 2
+        val capMultiplier = if (activeChip.equals("3xc", ignoreCase = true) || (captainPick != null && captainPick.multiplier >= 3)) 3 else 2
 
         // 5. حساب إجمالي النقاط المباشرة + البونص + اللاعبين المتبقين
         var grossGwPoints = 0
@@ -465,25 +432,6 @@ object LivePointsEngine {
         )
     }
 
-    /**
-     * تُترك للتوافق مع الويدجت إن كان يستدعيها.
-     */
-    fun estimateLiveRank(
-        baselineRank: Int,
-        scoreDelta: Int,
-        progressRatio: Double
-    ): Int {
-        val sensitivity = when {
-            baselineRank <= 10_000 -> 0.052
-            baselineRank <= 100_000 -> 0.046
-            baselineRank <= 1_000_000 -> 0.040
-            else -> 0.035
-        }
-        val clampedDelta = scoreDelta.coerceIn(-45, 45)
-        val multiplier = exp(-sensitivity * clampedDelta * (0.45 + 0.55 * progressRatio))
-        return (baselineRank * multiplier).roundToInt().coerceAtLeast(1)
-    }
-
     private fun computeEffectiveOwnershipMap(players: List<PlayerDto>): Map<Int, Double> {
         val rawOwnerships = players.associate { it.id to (it.ownership.toDoubleOrNull() ?: 0.0) }
         val captainWeights = players.associate { p ->
@@ -506,7 +454,7 @@ object LivePointsEngine {
         fixtures: List<FixtureDto>,
         playersById: Map<Int, PlayerDto>
     ): Map<Int, Int> {
-        val result = mutableMapOf<Int, Int>()
+        val totalBonusByPlayer = mutableMapOf<Int, Int>()
         for (fixture in fixtures) {
             if (fixture.started != true && !fixture.finished && !fixture.finishedProvisional) continue
 
@@ -520,54 +468,49 @@ object LivePointsEngine {
             } else {
                 val bpsGroup = fixture.stats?.find { it.identifier == "bps" }
                 val allBps = bpsGroup?.home.orEmpty() + bpsGroup?.away.orEmpty()
-                projectBonusFromBps(allBps)
+                projectBonusFromBps(allBps.map { it.element to it.value })
             }
 
             matchBonusMap.forEach { (playerId, bonusPts) ->
-                val alreadyInGwPoints = playersById[playerId]?.gwBonus ?: 0
-                val pending = (bonusPts - alreadyInGwPoints).coerceAtLeast(0)
-                if (pending > 0) {
-                    result[playerId] = (result[playerId] ?: 0) + pending
-                }
+                totalBonusByPlayer[playerId] = (totalBonusByPlayer[playerId] ?: 0) + bonusPts
             }
         }
-        return result
+
+        // Subtract cumulative GW bonus once after summing across all fixtures (handles DGW accurately)
+        return buildMap {
+            totalBonusByPlayer.forEach { (playerId, totalBonus) ->
+                val alreadyInGwPoints = playersById[playerId]?.gwBonus ?: 0
+                val pending = (totalBonus - alreadyInGwPoints).coerceAtLeast(0)
+                if (pending > 0) put(playerId, pending)
+            }
+        }
     }
 
-    private fun projectBonusFromBps(bpsEntries: List<FixtureStatEntryDto>): Map<Int, Int> {
-        if (bpsEntries.isEmpty()) return emptyMap()
-        val sorted = bpsEntries.sortedByDescending { it.value }
+    fun projectBonusFromBps(bpsEntries: List<Pair<Int, Int>>): Map<Int, Int> {
+        val tiers = bpsEntries
+            .filter { it.second > 0 }
+            .groupBy { it.second }
+            .toSortedMap(compareByDescending { it })
+            .values
+            .toList()
+
+        if (tiers.isEmpty()) return emptyMap()
+
         val result = mutableMapOf<Int, Int>()
+        val first = tiers[0]
+        first.forEach { result[it.first] = 3 }
+        if (first.size >= 3) return result
 
-        val top1Val = sorted[0].value
-        if (top1Val <= 0) return result
-        val top1List = sorted.filter { it.value == top1Val }
-
-        if (top1List.size >= 3) {
-            top1List.forEach { result[it.element] = 3 }
-        } else if (top1List.size == 2) {
-            top1List.forEach { result[it.element] = 3 }
-            val rem = sorted.filter { it.value < top1Val }
-            if (rem.isNotEmpty() && rem[0].value > 0) {
-                rem.filter { it.value == rem[0].value }.forEach { result[it.element] = 1 }
-            }
-        } else {
-            result[top1List[0].element] = 3
-            val rem1 = sorted.filter { it.value < top1Val }
-            if (rem1.isNotEmpty() && rem1[0].value > 0) {
-                val top2Val = rem1[0].value
-                val top2List = rem1.filter { it.value == top2Val }
-                if (top2List.size >= 2) {
-                    top2List.forEach { result[it.element] = 2 }
-                } else {
-                    result[top2List[0].element] = 2
-                    val rem2 = rem1.filter { it.value < top2Val }
-                    if (rem2.isNotEmpty() && rem2[0].value > 0) {
-                        rem2.filter { it.value == rem2[0].value }.forEach { result[it.element] = 1 }
-                    }
-                }
-            }
+        val second = tiers.getOrNull(1) ?: return result
+        if (first.size == 2) {
+            second.forEach { result[it.first] = 1 }
+            return result
         }
+
+        second.forEach { result[it.first] = 2 }
+        if (second.size >= 2) return result
+
+        tiers.getOrNull(2)?.forEach { result[it.first] = 1 }
         return result
     }
 }

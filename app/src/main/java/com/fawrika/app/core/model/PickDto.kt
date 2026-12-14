@@ -16,11 +16,3 @@ data class PickDto(
     val element: Int get() = playerId
     val position: Int get() = pitchPosition
 }
-
-fun PickRawDto.toPickDto() = PickDto(
-    playerId = element,
-    pitchPosition = position,
-    multiplier = multiplier,
-    isCaptain = isCaptain,
-    isViceCaptain = isViceCaptain
-)

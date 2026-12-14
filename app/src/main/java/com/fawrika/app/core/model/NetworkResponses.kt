@@ -76,16 +76,8 @@ data class ClassicLeagueRawDto(
 
 data class ManagerPicksResponse(
     @SerializedName("active_chip") val activeChip: String?,
-    val picks: List<PickRawDto>?,
+    val picks: List<PickDto>?,
     @SerializedName("entry_history") val entryHistory: EntryHistoryRawDto?
-)
-
-data class PickRawDto(
-    val element: Int,
-    val position: Int,
-    val multiplier: Int,
-    @SerializedName("is_captain") val isCaptain: Boolean,
-    @SerializedName("is_vice_captain") val isViceCaptain: Boolean = false
 )
 
 data class EntryHistoryRawDto(
@@ -97,6 +89,22 @@ data class EntryHistoryRawDto(
     @SerializedName("points_on_bench") val pointsOnBench: Int = 0,
     val bank: Int = 0,
     val value: Int = 0
+)
+
+data class SetPieceNotesResponse(
+    @SerializedName("last_updated") val lastUpdated: String? = null,
+    val teams: List<TeamSetPieceNotesDto>? = emptyList()
+)
+
+data class TeamSetPieceNotesDto(
+    val id: Int = 0,
+    val notes: List<SetPieceNoteItemDto>? = emptyList()
+)
+
+data class SetPieceNoteItemDto(
+    @SerializedName("info_message") val infoMessage: String? = null,
+    @SerializedName("source_link") val sourceLink: String? = null,
+    @SerializedName("external_link") val externalLink: Boolean = false
 )
 
 data class LeagueStandingsResponse(

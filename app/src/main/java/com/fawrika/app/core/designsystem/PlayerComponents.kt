@@ -87,96 +87,16 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.core.content.FileProvider
+import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3DRegistry
+import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3DView
+import com.fawrika.app.core.designsystem.teamsicon.TeamKit3DView
 import com.fawrika.app.core.model.PlayerBoardDto
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
 
-const val USE_SAFE_MODE = false
-
-internal enum class KitPattern {
-    SOLID,
-    RAGLAN_SLEEVES,
-    STRIPES
-}
-
-internal data class ClubKitSpec(
-    val primary: Color,
-    val secondary: Color,
-    val pattern: KitPattern = KitPattern.SOLID,
-    val border: Color = FplText.copy(alpha = 0.25f)
-)
-
-internal fun resolveClubKitSpec(
-    teamCode: Int?,
-    teamShort: String,
-    isGoalkeeper: Boolean
-): ClubKitSpec {
-    if (isGoalkeeper) {
-        return when {
-            teamCode in listOf(3, 14, 36, 94, 40) || teamShort.uppercase() in listOf("ARS", "LIV", "BHA", "BRE", "IPS") ->
-                ClubKitSpec(Color(0xFF10B981), Color(0xFF064E3B), KitPattern.SOLID)
-
-            teamCode in listOf(43, 8, 11, 13, 2) || teamShort.uppercase() in listOf("MCI", "CHE", "EVE", "LEI", "LEE") ->
-                ClubKitSpec(Color(0xFFF97316), Color(0xFF7C2D12), KitPattern.SOLID)
-
-            teamCode in listOf(4, 1, 17, 21, 20) || teamShort.uppercase() in listOf("NEW", "MUN", "NFO", "COV", "SOU") ->
-                ClubKitSpec(Color(0xFFFACC15), Color(0xFF713F12), KitPattern.SOLID)
-
-            teamCode in listOf(6, 7, 31, 90) || teamShort.uppercase() in listOf("TOT", "AVL", "CRY", "BUR") ->
-                ClubKitSpec(Color(0xFF0EA5E9), Color(0xFF0C4A6E), KitPattern.SOLID)
-
-            else ->
-                ClubKitSpec(Color(0xFFA855F7), Color(0xFF4C1D95), KitPattern.SOLID)
-        }
-    }
-    return when (teamCode) {
-        3 -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
-        7 -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES)
-        91 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES)
-        94 -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES)
-        36 -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES)
-        8 -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID)
-        31 -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES)
-        11 -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID)
-        54 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES)
-        14 -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID)
-        43 -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID)
-        1 -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID)
-        4 -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES)
-        17 -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID)
-        111 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFEB172B), KitPattern.STRIPES)
-        6 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
-        21 -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFF1B365D), KitPattern.SOLID)
-        2 -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES)
-        40 -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
-        88 -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
-        else -> when (teamShort.uppercase()) {
-            "ARS" -> ClubKitSpec(Color(0xFFEF0107), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
-            "AVL" -> ClubKitSpec(Color(0xFF670E36), Color(0xFF95BFE5), KitPattern.RAGLAN_SLEEVES)
-            "BOU" -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.STRIPES)
-            "BRE" -> ClubKitSpec(Color(0xFFE30613), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "BHA" -> ClubKitSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "CHE" -> ClubKitSpec(Color(0xFF034694), Color(0xFFFFFFFF), KitPattern.SOLID)
-            "CRY" -> ClubKitSpec(Color(0xFF1B458F), Color(0xFFC4122E), KitPattern.STRIPES)
-            "EVE" -> ClubKitSpec(Color(0xFF003399), Color(0xFFFFFFFF), KitPattern.SOLID)
-            "FUL" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF111111), KitPattern.STRIPES)
-            "LEE" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), KitPattern.STRIPES, Color(0xFF333333))
-            "LIV" -> ClubKitSpec(Color(0xFFC8102E), Color(0xFFFFFFFF), KitPattern.SOLID)
-            "MCI" -> ClubKitSpec(Color(0xFF6CABDD), Color(0xFF1C2C5B), KitPattern.SOLID)
-            "MUN" -> ClubKitSpec(Color(0xFFDA291C), Color(0xFF111111), KitPattern.SOLID)
-            "NEW" -> ClubKitSpec(Color(0xFF111111), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "NFO" -> ClubKitSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), KitPattern.SOLID)
-            "SUN" -> ClubKitSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "TOT" -> ClubKitSpec(Color(0xFFFFFFFF), Color(0xFF132257), KitPattern.SOLID, Color(0xFF132257))
-            "COV" -> ClubKitSpec(Color(0xFF77BBFF), Color(0xFFFFFFFF), KitPattern.STRIPES)
-            "HUL" -> ClubKitSpec(Color(0xFFF59E0B), Color(0xFF111111), KitPattern.STRIPES)
-            "IPS" -> ClubKitSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), KitPattern.RAGLAN_SLEEVES)
-            else -> ClubKitSpec(FplPurple, FplGreen, KitPattern.SOLID)
-        }
-    }
-}
+const val USE_SAFE_MODE = true
 
 @Composable
 fun SafeVectorKitIcon(
@@ -185,88 +105,12 @@ fun SafeVectorKitIcon(
     isGoalkeeper: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val spec = remember(teamCode, teamShort, isGoalkeeper) {
-        resolveClubKitSpec(teamCode, teamShort, isGoalkeeper)
-    }
-
-    val kitPainter = painterResource(
-        id = com.fawrika.app.R.drawable.dkit
+    TeamKit3DView(
+        teamCode = teamCode,
+        teamShort = teamShort,
+        isGoalkeeper = isGoalkeeper,
+        modifier = modifier
     )
-
-    Canvas(
-        modifier = modifier.graphicsLayer(
-            compositingStrategy = CompositingStrategy.Offscreen
-        )
-    ) {
-        val w = size.width
-        val h = size.height
-
-        with(kitPainter) {
-            draw(size = size)
-        }
-
-        when (spec.pattern) {
-            KitPattern.SOLID -> {
-                drawRect(
-                    color = spec.primary,
-                    blendMode = BlendMode.Modulate
-                )
-            }
-
-            KitPattern.RAGLAN_SLEEVES -> {
-                // تلوين الأكمام باللون الثانوي
-                drawRect(
-                    color = spec.secondary,
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w * 0.26f, h),
-                    blendMode = BlendMode.Modulate
-                )
-                drawRect(
-                    color = spec.secondary,
-                    topLeft = Offset(w * 0.74f, 0f),
-                    size = Size(w * 0.26f, h),
-                    blendMode = BlendMode.Modulate
-                )
-                // تلوين منتصف الصدر باللون الأساسي
-                drawRect(
-                    color = spec.primary,
-                    topLeft = Offset(w * 0.26f, 0f),
-                    size = Size(w * 0.48f, h),
-                    blendMode = BlendMode.Modulate
-                )
-            }
-
-            KitPattern.STRIPES -> {
-                // الأكمام باللون الأساسي
-                drawRect(
-                    color = spec.primary,
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w * 0.24f, h),
-                    blendMode = BlendMode.Modulate
-                )
-                drawRect(
-                    color = spec.primary,
-                    topLeft = Offset(w * 0.76f, 0f),
-                    size = Size(w * 0.24f, h),
-                    blendMode = BlendMode.Modulate
-                )
-                // تقسيم الصدر إلى خطوط طولية متبادلة بين اللون الأساسي والثانوي
-                val torsoLeft = w * 0.24f
-                val torsoWidth = w * 0.52f
-                val stripeCount = 5
-                val stripeWidth = torsoWidth / stripeCount
-                for (i in 0 until stripeCount) {
-                    val stripeColor = if (i % 2 == 0) spec.primary else spec.secondary
-                    drawRect(
-                        color = stripeColor,
-                        topLeft = Offset(torsoLeft + i * stripeWidth, 0f),
-                        size = Size(stripeWidth, h),
-                        blendMode = BlendMode.Modulate
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -431,10 +275,17 @@ fun PlayerDetailDialog(
                 // the kit image is still loading into the recorded layer
                 delay(700)
                 val bitmap = shareGraphicsLayer.toImageBitmap().asAndroidBitmap()
-                val dir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
-                val file = File(dir, "player_card.png")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val dir = File(context.cacheDir, "shared_pitch").apply { mkdirs() }
+                        File(dir, "player_card.png").also { outFile ->
+                            FileOutputStream(outFile).use { out ->
+                                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                            }
+                        }
+                    } finally {
+                        bitmap.recycle()
+                    }
                 }
                 val uri = FileProvider.getUriForFile(
                     context,
@@ -447,10 +298,13 @@ fun PlayerDetailDialog(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(Intent.createChooser(sendIntent, "Share player card"))
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 Toast.makeText(context, "Couldn't share the card", Toast.LENGTH_SHORT).show()
+            } finally {
+                isSharingCard = false
             }
-            isSharingCard = false
         }
     }
 
@@ -858,24 +712,27 @@ private fun AllKitsPreview() {
         Triple(91, "BOU", false),
         Triple(94, "BRE", false),
         Triple(36, "BHA", false),
+        Triple(90, "BUR", false),
         Triple(8, "CHE", false),
         Triple(31, "CRY", false),
         Triple(11, "EVE", false),
         Triple(54, "FUL", false),
+        Triple(40, "IPS", false),
+        Triple(2, "LEE", false),
         Triple(14, "LIV", false),
         Triple(43, "MCI", false),
         Triple(1, "MUN", false),
         Triple(4, "NEW", false),
         Triple(17, "NFO", false),
+        Triple(56, "SUN", false),
         Triple(6, "TOT", false),
-        Triple(111, "SUN", false),
-        Triple(21, "COV", false),
-        Triple(2, "LEE", false),
-        Triple(40, "IPS", false),
+        Triple(21, "WHU", false),
+        Triple(39, "WOL", false),
+        Triple(96, "COV", false),
         Triple(88, "HUL", false),
-        Triple(14, "GK 1", true),
-        Triple(43, "GK 2", true),
-        Triple(4, "GK 3", true)
+        Triple(14, "LIV", true),
+        Triple(43, "MCI", true),
+        Triple(4, "NEW", true)
     )
 
     Column(
@@ -942,6 +799,7 @@ internal fun resolveClubCrestSpec(teamCode: Int?, teamShort: String): ClubCrestS
         91 -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFF111111), Color(0xFFD4AF37), CrestPattern.STRIPES)     // BOU
         94 -> ClubCrestSpec(Color(0xFFE30613), Color(0xFFFFFFFF), Color(0xFF111111), CrestPattern.STRIPES)     // BRE
         36 -> ClubCrestSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), Color(0xFFFFCD00), CrestPattern.STRIPES)     // BHA
+        90 -> ClubCrestSpec(Color(0xFF6C1D45), Color(0xFF99D6EA), Color(0xFFF5D061), CrestPattern.HALVES)      // BUR
         8 -> ClubCrestSpec(Color(0xFF034694), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.TOP_BAND)     // CHE
         31 -> ClubCrestSpec(Color(0xFF1B458F), Color(0xFFC4122E), Color(0xFFFFFFFF), CrestPattern.HALVES)      // CRY
         11 -> ClubCrestSpec(Color(0xFF003399), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)    // EVE
@@ -952,9 +810,11 @@ internal fun resolveClubCrestSpec(teamCode: Int?, teamShort: String): ClubCrestS
         4 -> ClubCrestSpec(Color(0xFF111111), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)      // NEW
         17 -> ClubCrestSpec(Color(0xFFDD0000), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.SOLID)       // NFO
         6 -> ClubCrestSpec(Color(0xFF132257), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)     // TOT
-        111 -> ClubCrestSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)    // SUN
+        56, 111 -> ClubCrestSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)// SUN
         2 -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), Color(0xFF1D428A), CrestPattern.DIAGONAL_SASH)// LEE
         40 -> ClubCrestSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)    // IPS
+        21 -> ClubCrestSpec(Color(0xFF7A263A), Color(0xFF1BB1E7), Color(0xFFF5D061), CrestPattern.TOP_BAND)    // WHU
+        39 -> ClubCrestSpec(Color(0xFFFDB913), Color(0xFF111111), Color(0xFF111111), CrestPattern.SOLID)       // WOL
         96 -> ClubCrestSpec(Color(0xFF77BBFF), Color(0xFF1B365D), Color(0xFFFFFFFF), CrestPattern.STRIPES)     // COV
         88 -> ClubCrestSpec(Color(0xFFF59E0B), Color(0xFF111111), Color(0xFF111111), CrestPattern.STRIPES)     // HUL
         else -> when (teamShort.uppercase()) {
@@ -963,6 +823,7 @@ internal fun resolveClubCrestSpec(teamCode: Int?, teamShort: String): ClubCrestS
             "BOU" -> ClubCrestSpec(Color(0xFFDA291C), Color(0xFF111111), Color(0xFFD4AF37), CrestPattern.STRIPES)
             "BRE" -> ClubCrestSpec(Color(0xFFE30613), Color(0xFFFFFFFF), Color(0xFF111111), CrestPattern.STRIPES)
             "BHA" -> ClubCrestSpec(Color(0xFF0057B8), Color(0xFFFFFFFF), Color(0xFFFFCD00), CrestPattern.STRIPES)
+            "BUR" -> ClubCrestSpec(Color(0xFF6C1D45), Color(0xFF99D6EA), Color(0xFFF5D061), CrestPattern.HALVES)
             "CHE" -> ClubCrestSpec(Color(0xFF034694), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.TOP_BAND)
             "CRY" -> ClubCrestSpec(Color(0xFF1B458F), Color(0xFFC4122E), Color(0xFFFFFFFF), CrestPattern.HALVES)
             "EVE" -> ClubCrestSpec(Color(0xFF003399), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)
@@ -976,6 +837,8 @@ internal fun resolveClubCrestSpec(teamCode: Int?, teamShort: String): ClubCrestS
             "SUN" -> ClubCrestSpec(Color(0xFFEB172B), Color(0xFFFFFFFF), Color(0xFFD4AF37), CrestPattern.STRIPES)
             "LEE" -> ClubCrestSpec(Color(0xFFFFFFFF), Color(0xFFFFCD00), Color(0xFF1D428A), CrestPattern.DIAGONAL_SASH)
             "IPS" -> ClubCrestSpec(Color(0xFF0044A9), Color(0xFFFFFFFF), Color(0xFFFFFFFF), CrestPattern.TOP_BAND)
+            "WHU" -> ClubCrestSpec(Color(0xFF7A263A), Color(0xFF1BB1E7), Color(0xFFF5D061), CrestPattern.TOP_BAND)
+            "WOL" -> ClubCrestSpec(Color(0xFFFDB913), Color(0xFF111111), Color(0xFF111111), CrestPattern.SOLID)
             "COV" -> ClubCrestSpec(Color(0xFF77BBFF), Color(0xFF1B365D), Color(0xFFFFFFFF), CrestPattern.STRIPES)
             "HUL", "HULL" -> ClubCrestSpec(Color(0xFFF59E0B), Color(0xFF111111), Color(0xFF111111), CrestPattern.STRIPES)
             else -> ClubCrestSpec(FplPurple, FplGreen, FplCyan, CrestPattern.DIAGONAL_SASH)
@@ -989,6 +852,17 @@ fun SafeVectorClubBadge(
     teamShort: String,
     modifier: Modifier = Modifier
 ) {
+    val badge3D = remember(teamCode, teamShort) {
+        TeamBadge3DRegistry.resolve(teamCode, teamShort)
+    }
+    if (badge3D != null) {
+        TeamBadge3DView(
+            badge = badge3D,
+            modifier = modifier
+        )
+        return
+    }
+
     val spec = remember(teamCode, teamShort) { resolveClubCrestSpec(teamCode, teamShort) }
     val codeLabel = remember(teamShort) { teamShort.trim().uppercase().take(3).ifEmpty { "FC" } }
     val textMeasurer = rememberTextMeasurer()
@@ -1194,21 +1068,24 @@ private fun AllClubBadgesPreview() {
         91 to "BOU",
         94 to "BRE",
         36 to "BHA",
+        90 to "BUR",
         8 to "CHE",
         31 to "CRY",
         11 to "EVE",
         54 to "FUL",
+        40 to "IPS",
+        2 to "LEE",
         14 to "LIV",
         43 to "MCI",
         1 to "MUN",
         4 to "NEW",
         17 to "NFO",
+        56 to "SUN",
         6 to "TOT",
+        21 to "WHU",
+        39 to "WOL",
         96 to "COV",
-        88 to "HUL",
-        111 to "SUN",
-        2 to "LEE",
-        40 to "IPS"
+        88 to "HUL"
     )
 
     Column(

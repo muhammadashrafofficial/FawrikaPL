@@ -96,7 +96,7 @@ fun AnalyzeScreen(
             }
 
             Button(
-                onClick = { SharePosterHelper.shareState(context, state, isArabic) },
+                onClick = { scope.launch { SharePosterHelper.shareState(context, state, isArabic) } },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = FplGreen,
                     contentColor = Color(0xFF052113)

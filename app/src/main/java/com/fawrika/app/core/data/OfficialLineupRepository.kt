@@ -168,11 +168,7 @@ object OfficialLineupRepository {
                 setOf(normalizeName(team.name), team.shortName.trim().lowercase(Locale.US))
 
         return aliases.any { alias ->
-            alias.isNotEmpty() && (
-                    alias == normEspnAbbr ||
-                            alias == normEspnName ||
-                            normEspnName == alias
-                    )
+            alias.isNotEmpty() && (alias == normEspnAbbr || alias == normEspnName)
         }
     }
 
@@ -350,9 +346,6 @@ object OfficialLineupRepository {
             .replace("\\s+".toRegex(), " ")
             .trim()
     }
-
-    // الصق هذا الجزء داخل object OfficialLineupRepository (قبل آخر قوس }) .
-// يستخدم الدوال الخاصة الموجودة فيه: fetchJson, buildDateCandidates, findMatchingEspnEventId, teamMatchesEspn, matchFplPlayer.
 
     data class GoalTimelineEntry(
         val minute: String,

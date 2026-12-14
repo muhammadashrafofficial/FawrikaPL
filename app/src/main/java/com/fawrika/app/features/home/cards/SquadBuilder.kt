@@ -44,7 +44,7 @@ fun buildSquadForMode(
                 val rawCapPick = managerPicks.find { it.isCaptain }
                 val rawCapId = rawCapPick?.playerId
                 val rawViceId = managerPicks.find { it.isViceCaptain }?.playerId
-                val capMult = if (rawCapPick != null && rawCapPick.multiplier >= 3) 3 else 2
+                val capMult = if (activeChip.equals("3xc", ignoreCase = true) || (rawCapPick != null && rawCapPick.multiplier >= 3)) 3 else 2
 
                 applyLiveAutoSubs(
                     initialStarters = rawStarters,

@@ -27,57 +27,85 @@ import kotlin.math.abs
 
 object SharePosterHelper {
 
-    fun shareState(
+    suspend fun shareState(
         context: Context,
         state: AnalyzeUiState,
         isArabic: Boolean = false,
         targetPackage: String? = null
     ) {
-        var bitmap: Bitmap? = null
         try {
-            bitmap = renderPosterBitmap(state, isArabic)
-            shareBitmap(context, bitmap, isArabic, targetPackage)
+            val chooser = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val bitmap = renderPosterBitmap(state, isArabic)
+                try {
+                    buildShareChooserIntent(context, bitmap, isArabic, targetPackage)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                context.startActivity(chooser)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SharePosterHelper", "Share state failed", e)
-            Toast.makeText(
-                context,
-                if (isArabic) "تعذرت المشاركة: ${e.localizedMessage ?: "خطأ غير معروف"}"
-                else "Share failed: ${e.localizedMessage ?: "Unknown error"}",
-                Toast.LENGTH_LONG
-            ).show()
-        } finally {
-            bitmap?.recycle()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تعذرت المشاركة: ${e.localizedMessage ?: "خطأ غير معروف"}"
+                    else "Share failed: ${e.localizedMessage ?: "Unknown error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
-    fun saveStateToGallery(
+    suspend fun saveStateToGallery(
         context: Context,
         state: AnalyzeUiState,
         isArabic: Boolean = false
     ) {
-        var bitmap: Bitmap? = null
         try {
-            bitmap = renderPosterBitmap(state, isArabic)
-            saveBitmapToGallery(context, bitmap, "FPL_GW${state.currentGw}", isArabic)
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val bitmap = renderPosterBitmap(state, isArabic)
+                try {
+                    saveBitmapToGalleryInternal(context, bitmap, "FPL_GW${state.currentGw}")
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    if (saved) {
+                        if (isArabic) "تم حفظ الصورة في المعرض" else "Saved to Gallery"
+                    } else {
+                        if (isArabic) "تعذر حفظ الصورة" else "Save failed"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SharePosterHelper", "Save poster failed", e)
-            Toast.makeText(
-                context,
-                if (isArabic) "تعذر حفظ الصورة: ${e.localizedMessage ?: "خطأ غير معروف"}"
-                else "Save failed: ${e.localizedMessage ?: "Unknown error"}",
-                Toast.LENGTH_LONG
-            ).show()
-        } finally {
-            bitmap?.recycle()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تعذر حفظ الصورة: ${e.localizedMessage ?: "خطأ غير معروف"}"
+                    else "Save failed: ${e.localizedMessage ?: "Unknown error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
-    fun shareBitmap(
+    private fun buildShareChooserIntent(
         context: Context,
         bitmap: Bitmap,
         isArabic: Boolean = false,
         targetPackage: String? = null
-    ) {
+    ): Intent {
         val postersDir = File(context.cacheDir, "shared_posters").apply { mkdirs() }
         postersDir.listFiles()
             ?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60_000L }
@@ -107,19 +135,17 @@ object SharePosterHelper {
         }
 
         val chooserTitle = if (isArabic) "مشاركة ملخص الجولة" else "Share FPL Poster"
-        val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+        return Intent.createChooser(sendIntent, chooserTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(chooser)
     }
 
-    fun saveBitmapToGallery(
+    private fun saveBitmapToGalleryInternal(
         context: Context,
         bitmap: Bitmap,
-        fileName: String,
-        isArabic: Boolean = false
-    ) {
+        fileName: String
+    ): Boolean {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "${fileName}_${System.currentTimeMillis()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -128,16 +154,17 @@ object SharePosterHelper {
             }
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri != null) {
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            Toast.makeText(
-                context,
-                if (isArabic) "تم حفظ الصورة في المعرض" else "Saved to Gallery",
-                Toast.LENGTH_SHORT
-            ).show()
+            ?: return false
+        val out = context.contentResolver.openOutputStream(uri)
+        if (out == null) {
+            context.contentResolver.delete(uri, null, null)
+            return false
         }
+        val compressed = out.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (!compressed) {
+            context.contentResolver.delete(uri, null, null)
+        }
+        return compressed
     }
 
     private fun renderPosterBitmap(state: AnalyzeUiState, isArabic: Boolean): Bitmap {

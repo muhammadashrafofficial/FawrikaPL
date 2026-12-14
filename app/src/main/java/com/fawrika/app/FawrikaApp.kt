@@ -6,6 +6,7 @@ package com.fawrika.app
 
 import android.app.Application
 import com.fawrika.app.core.data.UserPrefs
+import com.fawrika.app.core.notifications.FplAlertsScheduler
 import com.fawrika.app.core.notifications.FplNotificationHelper
 import com.fawrika.app.core.notifications.NotificationChannels
 
@@ -16,5 +17,6 @@ class FawrikaApp : Application() {
         UserPrefs.preload(this)
         NotificationChannels.registerAll(this)
         FplNotificationHelper.schedulePeriodicChecks(this)
+        FplAlertsScheduler.scheduleAll(this)
     }
 }

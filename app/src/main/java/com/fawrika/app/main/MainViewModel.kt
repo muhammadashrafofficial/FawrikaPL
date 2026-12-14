@@ -34,7 +34,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val userPrefs = UserPrefs(app)
 
     val state: StateFlow<MainUiState>
-        field = MutableStateFlow(MainUiState(savedManagerId = userPrefs.savedManagerId))
+        field = MutableStateFlow(
+            MainUiState(
+                isPrefsLoaded = userPrefs.isLoaded,
+                savedManagerId = userPrefs.savedManagerId
+            )
+        )
 
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
@@ -62,8 +67,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             userPrefs.awaitLoaded()
             val persistedManagerId = userPrefs.savedManagerId
-            if (managerGeneration == 0L && state.value.savedManagerId != persistedManagerId) {
-                state.update { it.copy(savedManagerId = persistedManagerId) }
+            state.update { current ->
+                current.copy(
+                    isPrefsLoaded = true,
+                    savedManagerId = if (managerGeneration == 0L) persistedManagerId else current.savedManagerId
+                )
             }
 
             val cached = try {

@@ -170,6 +170,12 @@ class FplRepository(private val context: Context) : BootstrapRepository {
 
     override fun isBootstrapCacheFresh(maxAgeMinutes: Int): Boolean {
         if (!cacheFile.exists()) return false
+        val hasSetPieceData = inMemoryCache?.first?.any {
+            it.penaltiesOrder != null ||
+                it.directFreekicksOrder != null ||
+                it.cornersAndIndirectFreekicksOrder != null
+        } ?: true
+        if (!hasSetPieceData) return false
         val ageMillis = System.currentTimeMillis() - cacheFile.lastModified()
         return ageMillis >= 0L && ageMillis < maxAgeMinutes * 60 * 1000L
     }

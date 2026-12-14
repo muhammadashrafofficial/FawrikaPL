@@ -19,8 +19,8 @@ class PriceAlertsWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        FplAlertsEngines.checkAndNotifyPriceChanges(applicationContext)
-        return Result.success()
+        val completed = FplAlertsEngines.checkAndNotifyPriceChanges(applicationContext)
+        return if (completed) Result.success() else Result.retry()
     }
 }
 
@@ -29,8 +29,8 @@ class LiveDefconWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        FplAlertsEngines.checkAndNotifyLiveDefcon(applicationContext)
-        return Result.success()
+        val completed = FplAlertsEngines.checkAndNotifyLiveDefcon(applicationContext)
+        return if (completed) Result.success() else Result.retry()
     }
 }
 
@@ -54,40 +54,49 @@ object FplAlertsScheduler {
         wm.cancelUniqueWork(LEGACY_WORK_PRICE_ALERTS)
 
         // 1. جدولة إشعار الأسعار يومياً قبل التحديث الرسمي بساعتين (23:30 بتوقيت بريطانيا)
-        val initialDelayMs = calculateDelayUntilTwoHoursBeforePriceChange()
-        val priceWork = PeriodicWorkRequestBuilder<PriceAlertsWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
-            .setConstraints(networkConstraint)
-            .build()
-
-        wm.enqueueUniquePeriodicWork(
-            WORK_PRICE_ALERTS,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            priceWork
-        )
-
-        // لو التطبيق اتفتح بالفعل خلال نافذة الساعتين قبل تحديث الأسعار (23:30 إلى 01:20 UK)، افحص فوراً
-        if (isInsideTwoHourPriceWindow()) {
-            val immediateWork = OneTimeWorkRequestBuilder<PriceAlertsWorker>()
+        if (FplAlertNotificationHelper.isPriceAlertsEnabled(context)) {
+            val initialDelayMs = calculateDelayUntilTwoHoursBeforePriceChange()
+            val priceWork = PeriodicWorkRequestBuilder<PriceAlertsWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
                 .setConstraints(networkConstraint)
                 .build()
-            wm.enqueueUniqueWork(
-                WORK_PRICE_IMMEDIATE,
-                ExistingWorkPolicy.KEEP,
-                immediateWork
+
+            wm.enqueueUniquePeriodicWork(
+                WORK_PRICE_ALERTS,
+                ExistingPeriodicWorkPolicy.KEEP,
+                priceWork
             )
+
+            // لو التطبيق اتفتح بالفعل خلال نافذة الساعتين قبل تحديث الأسعار (23:30 إلى 01:20 UK)، افحص فوراً
+            if (isInsideTwoHourPriceWindow()) {
+                val immediateWork = OneTimeWorkRequestBuilder<PriceAlertsWorker>()
+                    .setConstraints(networkConstraint)
+                    .build()
+                wm.enqueueUniqueWork(
+                    WORK_PRICE_IMMEDIATE,
+                    ExistingWorkPolicy.KEEP,
+                    immediateWork
+                )
+            }
+        } else {
+            wm.cancelUniqueWork(WORK_PRICE_ALERTS)
+            wm.cancelUniqueWork(WORK_PRICE_IMMEDIATE)
         }
 
         // 2. فحص DEFCON كل 15 دقيقة أثناء المباريات
-        val defconWork = PeriodicWorkRequestBuilder<LiveDefconWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(networkConstraint)
-            .build()
+        if (FplAlertNotificationHelper.isDefconAlertsEnabled(context)) {
+            val defconWork = PeriodicWorkRequestBuilder<LiveDefconWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(networkConstraint)
+                .build()
 
-        wm.enqueueUniquePeriodicWork(
-            WORK_DEFCON_ALERTS,
-            ExistingPeriodicWorkPolicy.KEEP,
-            defconWork
-        )
+            wm.enqueueUniquePeriodicWork(
+                WORK_DEFCON_ALERTS,
+                ExistingPeriodicWorkPolicy.KEEP,
+                defconWork
+            )
+        } else {
+            wm.cancelUniqueWork(WORK_DEFCON_ALERTS)
+        }
     }
 
     /**

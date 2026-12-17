@@ -63,6 +63,7 @@ import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
@@ -196,7 +197,7 @@ fun RankThreatsTabScreen(
                 if (currentList.isEmpty()) {
                     EmptyState(
                         icon = Icons.Default.Shield,
-                        title = "No active rank threats found for this filter."
+                        title = tr("لا توجد تهديدات نشطة للترتيب في هذا الفلتر.", "No active rank threats found for this filter.")
                     )
                 } else {
                     LazyColumn(
@@ -244,16 +245,22 @@ private fun RankThreatsHeader(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "⚠️ Rank Threat Radar",
+                    text = tr("⚠️ رادار تهديدات الترتيب", "⚠️ Rank Threat Radar"),
                     color = FplPink,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp
                 )
                 Text(
                     text = if (hasSquadLoaded) {
-                        "Players NOT in your squad &\nestimated rank impact"
+                        tr(
+                            "لاعبون خارج تشكيلتك\nوتأثيرهم المتوقع على ترتيبك",
+                            "Players NOT in your squad &\nestimated rank impact"
+                        )
                     } else {
-                        "Most owned FPL players\ncapable of dropping your rank"
+                        tr(
+                            "أكثر اللاعبين امتلاكاً في الفانتازي\nممن قد يؤثرون على ترتيبك",
+                            "Most owned FPL players\ncapable of dropping your rank"
+                        )
                     },
                     color = FplText.copy(alpha = 0.65f),
                     fontSize = 11.sp
@@ -269,7 +276,7 @@ private fun RankThreatsHeader(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "Link ID",
+                        text = tr("ربط ID", "Link ID"),
                         color = FplPurple,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
@@ -296,7 +303,7 @@ private fun RankThreatsHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Highest Ownership",
+                    text = tr("الأعلى ملكية", "Highest Ownership"),
                     color = if (selectedPage == 0) Color.White else FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 11.sp
@@ -313,7 +320,7 @@ private fun RankThreatsHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Scoring Big This GW 🔥",
+                    text = tr("متألقون هذه الجولة 🔥", "Scoring Big This GW 🔥"),
                     color = if (selectedPage == 1) FplPurple else FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 11.sp
@@ -340,9 +347,9 @@ private fun RankThreatPlayerCard(
     }
 
     val threatLabel = when {
-        ownershipVal >= 40.0 -> "EXTREME"
-        ownershipVal >= 25.0 -> "HIGH"
-        else -> "MEDIUM"
+        ownershipVal >= 40.0 -> tr("خطر شديد", "EXTREME")
+        ownershipVal >= 25.0 -> tr("مرتفع", "HIGH")
+        else -> tr("متوسط", "MEDIUM")
     }
 
     val rankPainPoints = (player.gwPoints * ownershipVal) / 100.0
@@ -430,7 +437,7 @@ private fun RankThreatPlayerCard(
 
                     val formattedPrice = String.format(Locale.US, "£%.1fm", player.price)
                     Text(
-                        text = "${team?.shortName ?: ""} • ${player.positionName} • $formattedPrice • Form ${player.form}",
+                        text = "${team?.shortName ?: ""} • ${player.positionName} • $formattedPrice • ${tr("فورمة", "Form")} ${player.form}",
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -453,7 +460,7 @@ private fun RankThreatPlayerCard(
                             trackColor = FplDarkBg
                         )
                         Text(
-                            text = "${player.ownership}% Owned",
+                            text = tr("ملكية ${player.ownership}%", "${player.ownership}% Owned"),
                             color = accentColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -478,13 +485,16 @@ private fun RankThreatPlayerCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "${player.gwPoints} PTS",
+                    text = tr("${player.gwPoints} نقطة", "${player.gwPoints} PTS"),
                     color = if (player.gwPoints >= 6) FplPink else FplGreen,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "Loss: -${String.format(Locale.US, "%.1f", rankPainPoints)} P",
+                    text = tr(
+                        "خسارة: -${String.format(Locale.US, "%.1f", rankPainPoints)} ن",
+                        "Loss: -${String.format(Locale.US, "%.1f", rankPainPoints)} P"
+                    ),
                     color = FplText.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -502,7 +512,7 @@ private fun RankThreatPlayerCard(
                         text = if (estimatedPlacesLost > 0) {
                             "▼ -${formatRankPlaces(estimatedPlacesLost)}"
                         } else {
-                            "0 ranks"
+                            tr("0 مراكز", "0 ranks")
                         },
                         color = if (estimatedPlacesLost > 0) FplPink else FplText.copy(alpha = 0.5f),
                         fontSize = 10.sp,

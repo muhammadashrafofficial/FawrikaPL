@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fawrika.app.R
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
+import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -66,7 +70,21 @@ enum class NavTab(
 
     PITCH("3la nejela", Icons.Default.SportsSoccer),
     LOGIN("Account", Icons.Default.Person),
-    MARKET("Players", Icons.Default.Search, showInBottomBar = false),
+    MARKET("Players", Icons.Default.Search, showInBottomBar = false);
+
+    @Composable
+    fun localizedLabel(): String {
+        val strings = LocalAppStrings.current
+        val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+        return when (this) {
+            HOME -> strings.navHome
+            HUB -> strings.navHub
+            BOARDS -> if (isArabic) "قوائمي" else "Boards"
+            PITCH -> strings.navPitch
+            LOGIN -> strings.navAccount
+            MARKET -> strings.navMarket
+        }
+    }
 }
 
 @Composable
@@ -102,7 +120,7 @@ fun FplTopAppBar(currentGwName: String) {
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = "Premier League",
+                    text = tr("فانتازي الدوري الإنجليزي", "Premier League"),
                     color = FplGreen,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -189,7 +207,7 @@ fun StandardBottomNavigationBar(
                     },
                     label = {
                         Text(
-                            text = tab.shortLabel,
+                            text = tab.localizedLabel(),
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                             maxLines = 1

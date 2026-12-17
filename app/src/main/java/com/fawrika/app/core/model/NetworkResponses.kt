@@ -62,7 +62,9 @@ data class ManagerEntryResponse(
     val leagues: ManagerLeaguesWrapper?
 )
 data class ManagerLeaguesWrapper(
-    val classic: List<ClassicLeagueRawDto>?
+    val classic: List<ClassicLeagueRawDto>?,
+    val cup: EntryCupRawDto? = null,
+    @SerializedName("cup_matches") val cupMatches: List<CupMatchRawDto>? = null
 )
 
 data class ClassicLeagueRawDto(
@@ -71,7 +73,48 @@ data class ClassicLeagueRawDto(
     @SerializedName("entry_rank") val entryRank: Int = 0,
     @SerializedName("entry_last_rank") val entryLastRank: Int = 0,
     @SerializedName("league_type") val leagueType: String? = null,
-    @SerializedName("short_name") val shortName: String? = null
+    @SerializedName("short_name") val shortName: String? = null,
+    @SerializedName("has_cup") val hasCup: Boolean = false,
+    @SerializedName("cup_league") val cupLeague: Int? = null,
+    @SerializedName("cup_qualified") val cupQualified: Boolean? = null
+)
+
+data class EntryCupRawDto(
+    val matches: List<CupMatchRawDto>? = null,
+    val status: EntryCupStatusRawDto? = null,
+    @SerializedName("cup_league") val cupLeague: Int? = null
+)
+
+data class EntryCupStatusRawDto(
+    @SerializedName("qualification_event") val qualificationEvent: Int? = null,
+    @SerializedName("qualification_numbers") val qualificationNumbers: Int? = null,
+    @SerializedName("qualification_rank") val qualificationRank: Int? = null,
+    @SerializedName("qualification_state") val qualificationState: String? = null
+)
+
+data class CupMatchRawDto(
+    val id: Long = 0L,
+    @SerializedName("entry_1_entry") val entry1Entry: Int = 0,
+    @SerializedName("entry_1_name") val entry1Name: String? = null,
+    @SerializedName("entry_1_player_name") val entry1PlayerName: String? = null,
+    @SerializedName("entry_1_points") val entry1Points: Int = 0,
+    @SerializedName("entry_2_entry") val entry2Entry: Int = 0,
+    @SerializedName("entry_2_name") val entry2Name: String? = null,
+    @SerializedName("entry_2_player_name") val entry2PlayerName: String? = null,
+    @SerializedName("entry_2_points") val entry2Points: Int = 0,
+    @SerializedName("is_knockout") val isKnockout: Boolean = true,
+    val league: Int = 0,
+    val winner: Int? = null,
+    val event: Int = 0,
+    val tiebreak: String? = null,
+    @SerializedName("is_bye") val isBye: Boolean = false,
+    @SerializedName("knockout_name") val knockoutName: String? = null
+)
+
+data class CupMatchesPageResponse(
+    @SerializedName("has_next") val hasNext: Boolean = false,
+    val page: Int = 1,
+    val results: List<CupMatchRawDto>? = emptyList()
 )
 
 data class ManagerPicksResponse(
@@ -185,4 +228,14 @@ data class SeasonHistoryEventRawDto(
     @SerializedName("event_transfers") val eventTransfers: Int = 0,
     @SerializedName("event_transfers_cost") val eventTransfersCost: Int = 0,
     @SerializedName("points_on_bench") val pointsOnBench: Int = 0
+)
+
+data class ManagerTransferRawDto(
+    @SerializedName("element_in") val elementIn: Int = 0,
+    @SerializedName("element_in_cost") val elementInCost: Int = 0,
+    @SerializedName("element_out") val elementOut: Int = 0,
+    @SerializedName("element_out_cost") val elementOutCost: Int = 0,
+    val entry: Int = 0,
+    val event: Int = 0,
+    val time: String? = null
 )

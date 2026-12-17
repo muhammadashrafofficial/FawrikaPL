@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.fawrika.app.core.localization.tr
 
 internal class NotificationPermissionController(
     private val context: Context,
@@ -63,14 +64,22 @@ internal fun rememberNotificationPermissionController(
             if (permanentlyDenied) {
                 Toast.makeText(
                     context,
-                    "تم رفض إذن الإشعارات نهائياً. يرجى تفعيله من إعدادات التطبيق",
+                    tr(
+                        context,
+                        "تم رفض إذن الإشعارات نهائياً. يرجى تفعيله من إعدادات التطبيق",
+                        "Notification permission permanently denied. Please enable it in app settings"
+                    ),
                     Toast.LENGTH_LONG
                 ).show()
                 openAppNotificationSettings(context)
             } else {
                 Toast.makeText(
                     context,
-                    "⚠️ يجب السماح بإذن الإشعارات لتفعيل التنبيهات",
+                    tr(
+                        context,
+                        "⚠️ يجب السماح بإذن الإشعارات لتفعيل التنبيهات",
+                        "⚠️ Please allow notification permission to enable alerts"
+                    ),
                     Toast.LENGTH_SHORT
                 ).show()
             }

@@ -33,6 +33,7 @@ import com.fawrika.app.core.designsystem.NavTab
 import com.fawrika.app.core.designsystem.PlayerDetailDialog
 import com.fawrika.app.core.designsystem.StandardBottomNavigationBar
 import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FAVORITES_BOARD_ID
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.PlayerBoardDto
@@ -131,11 +132,12 @@ fun FplMainScreen(
         }
     }
 
-    val combinedBoards = remember(user.favoriteIds, user.boards) {
+    val favoritesBoardName = tr("اللاعبون المفضلون ❤️", "Favorite Players ❤️")
+    val combinedBoards = remember(user.favoriteIds, user.boards, favoritesBoardName) {
         listOf(
             PlayerBoardDto(
                 id = FAVORITES_BOARD_ID,
-                name = "Favorite Players ❤️",
+                name = favoritesBoardName,
                 playerIds = user.favoriteIds.toList()
             )
         ) + user.boards
@@ -159,7 +161,7 @@ fun FplMainScreen(
                     FplTopAppBar(currentGwName = gwName)
                 }
             } else {
-                FplCompactTopAppBar(title = currentTab.title, currentGwName = gwName)
+                FplCompactTopAppBar(title = currentTab.localizedLabel(), currentGwName = gwName)
             }
 
             if (main.isLoading) {

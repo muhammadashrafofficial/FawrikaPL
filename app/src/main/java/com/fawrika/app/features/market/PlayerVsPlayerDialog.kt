@@ -61,6 +61,9 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -138,10 +141,11 @@ fun PlayerVsPlayerDialog(
         return
     }
 
-    val comparisonMetrics = remember(playerA, playerB) {
+    val language = LocalAppLanguage.current
+    val comparisonMetrics = remember(playerA, playerB, language) {
         val pA = playerA ?: return@remember emptyList()
         val pB = playerB ?: return@remember emptyList()
-        buildComparisonMetrics(pA, pB)
+        buildComparisonMetrics(pA, pB, language)
     }
 
     AlertDialog(
@@ -156,7 +160,7 @@ fun PlayerVsPlayerDialog(
                 Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = FplGreen)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Head-to-Head Comparison",
+                    text = tr("مقارنة مباشرة", "Head-to-Head Comparison"),
                     color = FplText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -225,7 +229,7 @@ fun PlayerVsPlayerDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
-                Text("Done", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+                Text(tr("تم", "Done"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
             }
         }
     )
@@ -259,7 +263,7 @@ private fun PlayerComparePickerDialog(
         containerColor = FplSurface,
         title = {
             Text(
-                text = "Select Player $slotNumber",
+                text = tr("اختر اللاعب $slotNumber", "Select Player $slotNumber"),
                 color = FplText,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -269,14 +273,14 @@ private fun PlayerComparePickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
+                    placeholder = { Text(tr("ابحث عن لاعب أو نادي...", "Search player or club..."), color = FplText.copy(alpha = 0.5f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                     trailingIcon = if (query.isNotEmpty()) {
                         {
                             IconButton(onClick = { onQueryChange("") }) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = tr("مسح البحث", "Clear search"),
                                     tint = FplText.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -335,7 +339,7 @@ private fun PlayerComparePickerDialog(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${p.totalPoints} pts",
+                                text = tr("${p.totalPoints} نقطة", "${p.totalPoints} pts"),
                                 color = FplGreen,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp
@@ -347,28 +351,28 @@ private fun PlayerComparePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onBack) {
-                Text("Back", color = FplCyan)
+                Text(tr("رجوع", "Back"), color = FplCyan)
             }
         }
     )
 }
 
-private fun buildComparisonMetrics(pA: PlayerDto, pB: PlayerDto): List<ComparisonMetric> = listOf(
-    ComparisonMetric("Total Points", pA.totalPoints.toDouble(), pB.totalPoints.toDouble(), "${pA.totalPoints}", "${pB.totalPoints}"),
-    ComparisonMetric("GW Points", pA.gwPoints.toDouble(), pB.gwPoints.toDouble(), "${pA.gwPoints}", "${pB.gwPoints}"),
-    ComparisonMetric("Points / Game", pA.pointsPerGame.toDoubleOrNull() ?: 0.0, pB.pointsPerGame.toDoubleOrNull() ?: 0.0, pA.pointsPerGame, pB.pointsPerGame),
-    ComparisonMetric("Form", pA.form.toDoubleOrNull() ?: 0.0, pB.form.toDoubleOrNull() ?: 0.0, pA.form, pB.form),
-    ComparisonMetric("Goals Scored", pA.goalsScored.toDouble(), pB.goalsScored.toDouble(), "${pA.goalsScored}", "${pB.goalsScored}"),
-    ComparisonMetric("xG (Expected Goals)", pA.expectedGoals.toDoubleOrNull() ?: 0.0, pB.expectedGoals.toDoubleOrNull() ?: 0.0, pA.expectedGoals, pB.expectedGoals),
-    ComparisonMetric("Assists", pA.assists.toDouble(), pB.assists.toDouble(), "${pA.assists}", "${pB.assists}"),
-    ComparisonMetric("xA (Expected Assists)", pA.expectedAssists.toDoubleOrNull() ?: 0.0, pB.expectedAssists.toDoubleOrNull() ?: 0.0, pA.expectedAssists, pB.expectedAssists),
-    ComparisonMetric("ICT Index", pA.ictIndex.toDoubleOrNull() ?: 0.0, pB.ictIndex.toDoubleOrNull() ?: 0.0, pA.ictIndex, pB.ictIndex),
-    ComparisonMetric("Bonus Points", pA.bonus.toDouble(), pB.bonus.toDouble(), "${pA.bonus}", "${pB.bonus}"),
-    ComparisonMetric("Price (£m)", pA.price, pB.price, formatPlayerPrice(pA.price), formatPlayerPrice(pB.price), lowerIsBetter = true),
-    ComparisonMetric("Starts", pA.starts.toDouble(), pB.starts.toDouble(), "${pA.starts}", "${pB.starts}"),
-    ComparisonMetric("Minutes Played", pA.minutes.toDouble(), pB.minutes.toDouble(), "${pA.minutes}", "${pB.minutes}"),
-    ComparisonMetric("Clean Sheets", pA.cleanSheets.toDouble(), pB.cleanSheets.toDouble(), "${pA.cleanSheets}", "${pB.cleanSheets}"),
-    ComparisonMetric("Own Goals", pA.ownGoals.toDouble(), pB.ownGoals.toDouble(), "${pA.ownGoals}", "${pB.ownGoals}", lowerIsBetter = true)
+private fun buildComparisonMetrics(pA: PlayerDto, pB: PlayerDto, language: AppLanguage): List<ComparisonMetric> = listOf(
+    ComparisonMetric(tr(language, "إجمالي النقاط", "Total Points"), pA.totalPoints.toDouble(), pB.totalPoints.toDouble(), "${pA.totalPoints}", "${pB.totalPoints}"),
+    ComparisonMetric(tr(language, "نقاط الجولة", "GW Points"), pA.gwPoints.toDouble(), pB.gwPoints.toDouble(), "${pA.gwPoints}", "${pB.gwPoints}"),
+    ComparisonMetric(tr(language, "نقاط / مباراة", "Points / Game"), pA.pointsPerGame.toDoubleOrNull() ?: 0.0, pB.pointsPerGame.toDoubleOrNull() ?: 0.0, pA.pointsPerGame, pB.pointsPerGame),
+    ComparisonMetric(tr(language, "الفورمة", "Form"), pA.form.toDoubleOrNull() ?: 0.0, pB.form.toDoubleOrNull() ?: 0.0, pA.form, pB.form),
+    ComparisonMetric(tr(language, "الأهداف", "Goals Scored"), pA.goalsScored.toDouble(), pB.goalsScored.toDouble(), "${pA.goalsScored}", "${pB.goalsScored}"),
+    ComparisonMetric(tr(language, "الأهداف المتوقعة (xG)", "xG (Expected Goals)"), pA.expectedGoals.toDoubleOrNull() ?: 0.0, pB.expectedGoals.toDoubleOrNull() ?: 0.0, pA.expectedGoals, pB.expectedGoals),
+    ComparisonMetric(tr(language, "الصناعة", "Assists"), pA.assists.toDouble(), pB.assists.toDouble(), "${pA.assists}", "${pB.assists}"),
+    ComparisonMetric(tr(language, "الصناعة المتوقعة (xA)", "xA (Expected Assists)"), pA.expectedAssists.toDoubleOrNull() ?: 0.0, pB.expectedAssists.toDoubleOrNull() ?: 0.0, pA.expectedAssists, pB.expectedAssists),
+    ComparisonMetric(tr(language, "مؤشر ICT", "ICT Index"), pA.ictIndex.toDoubleOrNull() ?: 0.0, pB.ictIndex.toDoubleOrNull() ?: 0.0, pA.ictIndex, pB.ictIndex),
+    ComparisonMetric(tr(language, "نقاط البونص", "Bonus Points"), pA.bonus.toDouble(), pB.bonus.toDouble(), "${pA.bonus}", "${pB.bonus}"),
+    ComparisonMetric(tr(language, "السعر (£m)", "Price (£m)"), pA.price, pB.price, formatPlayerPrice(pA.price), formatPlayerPrice(pB.price), lowerIsBetter = true),
+    ComparisonMetric(tr(language, "مشاركات أساسي", "Starts"), pA.starts.toDouble(), pB.starts.toDouble(), "${pA.starts}", "${pB.starts}"),
+    ComparisonMetric(tr(language, "دقائق اللعب", "Minutes Played"), pA.minutes.toDouble(), pB.minutes.toDouble(), "${pA.minutes}", "${pB.minutes}"),
+    ComparisonMetric(tr(language, "شباك نظيفة", "Clean Sheets"), pA.cleanSheets.toDouble(), pB.cleanSheets.toDouble(), "${pA.cleanSheets}", "${pB.cleanSheets}"),
+    ComparisonMetric(tr(language, "أهداف عكسية", "Own Goals"), pA.ownGoals.toDouble(), pB.ownGoals.toDouble(), "${pA.ownGoals}", "${pB.ownGoals}", lowerIsBetter = true)
 )
 
 private fun resolveNextFixtures(
@@ -408,7 +412,7 @@ private fun Next5FixturesCompareSection(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "NEXT 5 FIXTURES (FDR)",
+            text = tr("أقرب 5 مباريات (FDR)", "NEXT 5 FIXTURES (FDR)"),
             color = FplText.copy(alpha = 0.7f),
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -509,14 +513,14 @@ private fun ComparePlayerHeaderSlot(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Tap to change",
+                text = tr("اضغط للتغيير", "Tap to change"),
                 color = accentColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold
             )
         } else {
             Icon(Icons.Default.Add, contentDescription = null, tint = accentColor)
-            Text("Select Player", color = FplText, fontSize = 11.sp)
+            Text(tr("اختر لاعباً", "Select Player"), color = FplText, fontSize = 11.sp)
         }
     }
 }

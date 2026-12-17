@@ -8,6 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +49,7 @@ import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.network.FplNativeNetwork
 import com.fawrika.app.core.designsystem.*
+import com.fawrika.app.core.localization.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,11 +100,11 @@ fun AlaNejilaScreen(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     clipData = ClipData.newRawUri("My Squad", uri)
                 }
-                context.startActivity(Intent.createChooser(intent, "Share team"))
+                context.startActivity(Intent.createChooser(intent, tr(context, "مشاركة التشكيلة", "Share team")))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Toast.makeText(context, "تعذر مشاركة صورة التشكيلة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr(context, "تعذر مشاركة صورة التشكيلة", "Could not share squad image"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -109,7 +112,8 @@ fun AlaNejilaScreen(
     val playersById = remember(players) { players.associateBy { it.id } }
     val nextGwId = currentGwId + 1
 
-    var isViewingCurrentRound by remember { mutableStateOf(false) }
+    val roundPagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val isViewingCurrentRound = roundPagerState.currentPage == 1
     val activeGwId = if (isViewingCurrentRound) currentGwId else nextGwId
 
     var draft by remember(activeGwId) { mutableStateOf<DraftSnapshot?>(null) }
@@ -138,10 +142,23 @@ fun AlaNejilaScreen(
         }.toMap()
     }
 
+    val teamFdrMap = remember(upcomingFixtures, teamsMap) {
+        teamsMap.keys.associateWith { teamId ->
+            val nextThree = FplNativeNetwork.getNextFixturesForTeam(
+                teamId = teamId,
+                allFixtures = upcomingFixtures,
+                teamsMap = teamsMap,
+                limit = 3
+            )
+            if (nextThree.isEmpty()) 3.0 else nextThree.map { it.difficulty.toDouble() }.average()
+        }
+    }
+
     var statsDialogPlayer by remember { mutableStateOf<PlayerDto?>(null) }
     var swapSourceIndex by remember { mutableStateOf<Int?>(null) }
     var activeSlotIndex by remember { mutableStateOf<Int?>(null) }
     var showPickerDialog by remember { mutableStateOf(false) }
+    var showAutoPickDialog by remember { mutableStateOf(false) }
     var hasUnsavedChanges by remember { mutableStateOf(false) }
     var validationDialogErrors by remember { mutableStateOf<List<String>?>(null) }
 
@@ -213,8 +230,6 @@ fun AlaNejilaScreen(
     }
 
     var showResetConfirm by remember { mutableStateOf(false) }
-    var managerTeamId by remember(activeGwId, nextGwId, draft) { mutableStateOf(draft?.managerId) }
-    var showManagerPicker by remember { mutableStateOf(false) }
 
     fun clearDraftForNextRound() {
         for (i in 0 until 15) {
@@ -223,11 +238,123 @@ fun AlaNejilaScreen(
         }
         captainId = null
         viceCaptainId = null
-        managerTeamId = null
         swapSourceIndex = null
         hasUnsavedChanges = false
         scope.launch { DraftRepository.clear(context, nextGwId) }
-        Toast.makeText(context, "تم تفريغ تشكيلة GW$nextGwId بالكامل", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr(context, "تم تفريغ تشكيلة الجولة $nextGwId بالكامل", "Cleared GW$nextGwId squad"), Toast.LENGTH_SHORT).show()
+    }
+
+    fun applyAutoPick(strategy: AutoPickStrategy, fillOnlyEmpty: Boolean) {
+        if (isViewingCurrentRound || players.isEmpty()) return
+        if (!fillOnlyEmpty) {
+            for (i in 0 until 15) {
+                slotPositions[i] = DEFAULT_SLOT_POSITIONS[i]
+            }
+        }
+        val result = autoPickDraftSquad(
+            allPlayers = players,
+            slotPositions = slotPositions.toList(),
+            currentSlotPlayerIds = slotPlayerIds.toList(),
+            fillOnlyEmpty = fillOnlyEmpty,
+            strategy = strategy,
+            teamFdrMap = teamFdrMap,
+            maxBudget = MAX_BUDGET
+        )
+        for (i in 0 until 15) {
+            slotPlayerIds[i] = result.slotPlayerIds.getOrNull(i)
+        }
+        val newStarterIds = (0..10).mapNotNull { slotPlayerIds[it] }.toSet()
+        if (!fillOnlyEmpty || captainId == null || captainId !in newStarterIds) {
+            captainId = result.captainId
+        }
+        if (!fillOnlyEmpty || viceCaptainId == null || viceCaptainId !in newStarterIds || viceCaptainId == captainId) {
+            viceCaptainId = result.viceCaptainId?.takeIf { it != captainId }
+                ?: newStarterIds.firstOrNull { it != captainId }
+        }
+        swapSourceIndex = null
+        hasUnsavedChanges = true
+        Toast.makeText(
+            context,
+            tr(context, "تم بناء التشكيلة التلقائية! راجعها ثم اضغط حفظ", "Smart Auto-Pick applied! Review & press Save"),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun copyPreviousRoundDraft() {
+        if (isViewingCurrentRound) return
+        scope.launch {
+            val prevDraft = DraftRepository.load(context, currentGwId)
+            val savedSlots = prevDraft.slots
+            if (savedSlots.isNullOrBlank()) {
+                Toast.makeText(
+                    context,
+                    tr(context, "لا توجد تشكيلة محفوظة في الجولة السابقة (GW$currentGwId)", "No saved squad found for GW$currentGwId"),
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            val posParts = prevDraft.positions?.split(",")
+            val slotParts = savedSlots.split(",")
+            val nameParts = prevDraft.names?.split("|")
+            val seen = mutableSetOf<Int>()
+            for (i in 0 until 15) {
+                val pos = posParts?.getOrNull(i)?.toIntOrNull()?.takeIf { it in 1..4 } ?: DEFAULT_SLOT_POSITIONS[i]
+                slotPositions[i] = pos
+                val id = slotParts.getOrNull(i)?.toIntOrNull()
+                val p = id?.let { playersById[it] }
+                val nameOk = nameParts == null || nameParts.getOrNull(i).isNullOrBlank() || nameParts[i] == p?.name
+                slotPlayerIds[i] = if (p != null && p.position == pos && nameOk && seen.add(p.id)) p.id else null
+            }
+            val starterSet = (0..10).mapNotNull { slotPlayerIds[it] }.toSet()
+            captainId = prevDraft.captainId?.takeIf { it in starterSet }
+            viceCaptainId = prevDraft.viceId?.takeIf { it in starterSet && it != captainId }
+            swapSourceIndex = null
+            hasUnsavedChanges = true
+            Toast.makeText(
+                context,
+                tr(context, "تم نسخ تشكيلة الجولة $currentGwId إلى الجولة $nextGwId", "Copied GW$currentGwId squad to GW$nextGwId"),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun importRealFplTeam() {
+        if (isViewingCurrentRound) return
+        val official = realTeam
+        if (official == null) {
+            Toast.makeText(
+                context,
+                tr(context, "فريقك الرسمي غير متاح حالياً", "Your official FPL squad is not available"),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        for (i in 0 until 15) {
+            slotPositions[i] = official.slotPositions.getOrElse(i) { DEFAULT_SLOT_POSITIONS[i] }
+            slotPlayerIds[i] = official.slotPlayerIds.getOrNull(i)
+        }
+        captainId = official.captainId
+        viceCaptainId = official.viceCaptainId
+        swapSourceIndex = null
+        hasUnsavedChanges = true
+        Toast.makeText(
+            context,
+            tr(context, "تم استيراد فريقك الرسمي في FPL", "Imported your official FPL squad"),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun reorderBenchSlots(fromIdx: Int, toIdx: Int) {
+        if (isViewingCurrentRound) return
+        if (fromIdx !in 12..14 || toIdx !in 12..14 || fromIdx == toIdx) return
+        val tmpId = slotPlayerIds[fromIdx]
+        slotPlayerIds[fromIdx] = slotPlayerIds[toIdx]
+        slotPlayerIds[toIdx] = tmpId
+        val tmpPos = slotPositions[fromIdx]
+        slotPositions[fromIdx] = slotPositions[toIdx]
+        slotPositions[toIdx] = tmpPos
+        swapSourceIndex = null
+        hasUnsavedChanges = true
     }
 
     LaunchedEffect(activeGwId) {
@@ -240,14 +367,6 @@ fun AlaNejilaScreen(
     val starterPlayers = (0..10).mapNotNull { idx -> slotPlayerIds[idx]?.let { playersById[it] } }
     val benchPlayers = (11..14).mapNotNull { idx -> slotPlayerIds[idx]?.let { playersById[it] } }
     val allSelectedPlayers = starterPlayers + benchPlayers
-
-    val managerList = remember(teamsMap) { buildManagerList(teamsMap) }
-    val selectedManager = remember(teamsMap, managerTeamId) { managerOf(teamsMap, managerTeamId) }
-    val selectedManagerTeamCode = remember(teamsMap, managerTeamId) { managerTeamId?.let { teamsMap[it]?.code } }
-    val teamRanks = remember(teamsMap) { teamsMap.mapValues { it.value.position } }
-    val selectedManagerPoints = remember(upcomingFixtures, activeGwId, managerTeamId, teamRanks) {
-        managerTeamId?.let { managerPointsForGw(upcomingFixtures, activeGwId, it, teamRanks) }
-    }
 
     val totalSquadCost = allSelectedPlayers.sumOf { it.price }
     val remainingBank = (MAX_BUDGET - totalSquadCost).coerceAtLeast(-99.0)
@@ -270,8 +389,7 @@ fun AlaNejilaScreen(
                 positions = slotPositions.joinToString(","),
                 names = slotPlayerIds.joinToString("|") { id -> id?.let { playersById[it]?.name } ?: "" },
                 captainId = captainId ?: -1,
-                viceId = viceCaptainId ?: -1,
-                managerId = managerTeamId ?: -1
+                viceId = viceCaptainId ?: -1
             )
         }
     }
@@ -282,8 +400,7 @@ fun AlaNejilaScreen(
         slotPlayerIds.toList(),
         slotPositions.toList(),
         captainId,
-        viceCaptainId,
-        managerTeamId
+        viceCaptainId
     ) {
         if (!isViewingCurrentRound && players.isNotEmpty()) {
             persistDraftForNextRound()
@@ -292,15 +409,21 @@ fun AlaNejilaScreen(
 
     fun getValidationErrors(): List<String> {
         val errors = mutableListOf<String>()
-        if (missingPitchCount > 0) errors.add("• ينقصك $missingPitchCount لاعب في التشكيلة الأساسية (الملعب).")
-        if (missingBenchCount > 0) errors.add("• ينقصك $missingBenchCount لاعب في دكة البدلاء (Bench).")
-        if (!hasValidCaptain) errors.add("• Select Captain (C)")
-        if (!hasValidViceCaptain) errors.add("• Select Vice (V)")
-        if (totalSquadCost > MAX_BUDGET + 0.001) errors.add("• Exceeded 100.0m budget.")
+        if (missingPitchCount > 0) {
+            errors.add(tr(context, "• ينقصك $missingPitchCount لاعب في التشكيلة الأساسية (الملعب).", "• Missing $missingPitchCount starter(s) on the pitch."))
+        }
+        if (missingBenchCount > 0) {
+            errors.add(tr(context, "• ينقصك $missingBenchCount لاعب في دكة البدلاء.", "• Missing $missingBenchCount player(s) on the bench."))
+        }
+        if (!hasValidCaptain) errors.add(tr(context, "• اختر الكابتن (C)", "• Select Captain (C)"))
+        if (!hasValidViceCaptain) errors.add(tr(context, "• اختر نائب الكابتن (V)", "• Select Vice-Captain (V)"))
+        if (totalSquadCost > MAX_BUDGET + 0.001) {
+            errors.add(tr(context, "• تجاوزت ميزانية 100.0m.", "• Exceeded 100.0m budget."))
+        }
         val exceededTeam = allSelectedPlayers.groupingBy { it.teamId }.eachCount().entries.find { it.value > 3 }
         if (exceededTeam != null) {
-            val teamName = teamsMap[exceededTeam.key]?.shortName ?: "Club"
-            errors.add("• Max 3 players allowed from $teamName.")
+            val teamName = teamsMap[exceededTeam.key]?.shortName ?: tr(context, "النادي", "Club")
+            errors.add(tr(context, "• الحد الأقصى 3 لاعبين من $teamName.", "• Max 3 players allowed from $teamName."))
         }
         return errors
     }
@@ -317,7 +440,7 @@ fun AlaNejilaScreen(
         }
         persistDraftForNextRound()
         hasUnsavedChanges = false
-        Toast.makeText(context, "Saved Squad GW$nextGwId!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr(context, "تم حفظ تشكيلة الجولة $nextGwId!", "Saved Squad GW$nextGwId!"), Toast.LENGTH_SHORT).show()
     }
 
     fun canSwapSlots(indexA: Int, indexB: Int): Boolean {
@@ -346,7 +469,11 @@ fun AlaNejilaScreen(
         if (!canSwapSlots(indexA, indexB)) {
             Toast.makeText(
                 context,
-                "لا يمكن إجراء هذا التبديل! يجب وجود حارس، وعلى الأقل 3 مدافعين ومهاجم واحد في الملعب.",
+                tr(
+                    context,
+                    "لا يمكن إجراء هذا التبديل! يجب وجود حارس، وعلى الأقل 3 مدافعين ومهاجم واحد في الملعب.",
+                    "Invalid swap! You must have 1 GKP, at least 3 DEF, and at least 1 FWD on the pitch."
+                ),
                 Toast.LENGTH_SHORT
             ).show()
             swapSourceIndex = null
@@ -405,10 +532,38 @@ fun AlaNejilaScreen(
 
     val displayedBenchPoints = benchPlayers.filter { !subbedInIds.contains(it.id) }.sumOf { getPlayerPoints(it) }
 
-    val draftTransfersIn = if (!isViewingCurrentRound && realTeam != null) {
-        countTransfersIn(slotPlayerIds.toList(), realTeam.slotPlayerIds)
-    } else 0
-    val draftHitPoints = transferHitPoints(draftTransfersIn)
+    val squadCheckReport = remember(starterPlayers, benchPlayers, teamFdrMap) {
+        if (starterPlayers.isEmpty()) null
+        else evaluateDraftSquad(starterPlayers, benchPlayers, teamFdrMap)
+    }
+
+    val draftVsRealComparison = remember(isViewingCurrentRound, slotPlayerIds.toList(), captainId, draft, realTeam, playersById, teamFdrMap) {
+        val official = realTeam ?: return@remember null
+        if (isViewingCurrentRound) {
+            val savedIds = draft?.slots
+                ?.split(",")
+                ?.map { it.toIntOrNull() }
+                ?.takeIf { list -> list.any { it != null } }
+                ?: return@remember null
+            compareDraftWithRealTeam(
+                draftSlotIds = savedIds,
+                draftCaptainId = draft?.captainId,
+                realTeam = official,
+                playersById = playersById,
+                teamFdrMap = teamFdrMap,
+                isLivePointsMode = true
+            )
+        } else {
+            compareDraftWithRealTeam(
+                draftSlotIds = slotPlayerIds.toList(),
+                draftCaptainId = captainId,
+                realTeam = official,
+                playersById = playersById,
+                teamFdrMap = teamFdrMap,
+                isLivePointsMode = false
+            )
+        }
+    }
 
     fun onPitchOrBenchSlotClick(idx: Int) {
         if (isViewingCurrentRound) {
@@ -416,7 +571,7 @@ fun AlaNejilaScreen(
             if (existingPlayer != null) {
                 statsDialogPlayer = existingPlayer
             } else {
-                Toast.makeText(context, "لا يوجد لاعب مسجل في هذه الخانة للجولة الحالية", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr(context, "لا يوجد لاعب مسجل في هذه الخانة للجولة الحالية", "No player in this slot for the current GW"), Toast.LENGTH_SHORT).show()
             }
             return
         }
@@ -469,23 +624,24 @@ fun AlaNejilaScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (!isViewingCurrentRound && realTeam != null) {
-            Text(
-                text = "Transfers in: $draftTransfersIn  •  Hit: -$draftHitPoints pts (1 free assumed)",
-                color = if (draftHitPoints > 0) FplPink else FplText.copy(alpha = 0.7f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
         RoundSwitcherBar(
             currentGwId = currentGwId,
             nextGwId = nextGwId,
             isViewingCurrentRound = isViewingCurrentRound,
-            onSelectRound = { isViewingCurrentRound = it }
+            onSelectRound = { viewCurrent ->
+                scope.launch { roundPagerState.animateScrollToPage(if (viewCurrent) 1 else 0) }
+            }
         )
+
+        if (!isViewingCurrentRound) {
+            Spacer(modifier = Modifier.height(8.dp))
+            DraftQuickToolsRow(
+                hasRealTeam = realTeam != null,
+                onAutoPickClick = { showAutoPickDialog = true },
+                onCopyPrevRoundClick = { copyPreviousRoundDraft() },
+                onImportRealTeamClick = { importRealFplTeam() }
+            )
+        }
 
         if (!isViewingCurrentRound && swapSourceIndex != null) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -502,39 +658,110 @@ fun AlaNejilaScreen(
             pitchIndices.filter { slotPositions[it] == 4 }
         )
 
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(510.dp)
-                    .drawWithContent {
-                        pitchLayer.record { this@drawWithContent.drawContent() }
-                        drawLayer(pitchLayer)
+        HorizontalPager(
+            state = roundPagerState,
+            modifier = Modifier.fillMaxWidth()
+        ) { page ->
+            val isCurrentPage = page == roundPagerState.currentPage
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(510.dp)
+                            .then(
+                                if (isCurrentPage) {
+                                    Modifier.drawWithContent {
+                                        pitchLayer.record { this@drawWithContent.drawContent() }
+                                        drawLayer(pitchLayer)
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
+                            .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeColor = FplText.copy(alpha = 0.25f)
+                            val strokeWidth = 3f
+                            drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
+                            drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
+                            val rectWidth = size.width * 0.56f
+                            val rectX = (size.width - rectWidth) / 2f
+                            drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+                            drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            lineGroups.forEach { groupIndices ->
+                                DraftPitchRow(
+                                    slotIndices = groupIndices,
+                                    slotPositions = slotPositions,
+                                    slotPlayerIds = slotPlayerIds,
+                                    playersById = playersById,
+                                    teamsMap = teamsMap,
+                                    nextOpponentByTeam = nextOpponentByTeam,
+                                    captainId = scoringCaptainId,
+                                    viceCaptainId = viceCaptainId,
+                                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
+                                    isReadOnly = isViewingCurrentRound,
+                                    getPoints = ::getPlayerPoints,
+                                    onSlotClick = ::onPitchOrBenchSlotClick
+                                )
+                            }
+                        }
                     }
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF0A7E46), Color(0xFF06552F))))
-                    .border(2.dp, FplText.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeColor = FplText.copy(alpha = 0.25f)
-                    val strokeWidth = 3f
-                    drawLine(strokeColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth)
-                    drawCircle(strokeColor, 110f, Offset(size.width / 2, size.height / 2), style = Stroke(strokeWidth))
-                    val rectWidth = size.width * 0.56f
-                    val rectX = (size.width - rectWidth) / 2f
-                    drawRect(strokeColor, Offset(rectX, 0f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
-                    drawRect(strokeColor, Offset(rectX, size.height - 140f), Size(rectWidth, 140f), style = Stroke(strokeWidth))
+
+                    IconButton(
+                        onClick = { sharePitch() },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = tr("مشاركة التشكيلة", "Share Squad"), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = FplSurface)
                 ) {
-                    lineGroups.forEach { groupIndices ->
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr("دكة البدلاء (${4 - missingBenchCount}/4)", "Your Bench (${4 - missingBenchCount}/4)"),
+                                color = if (missingBenchCount == 0 || isViewingCurrentRound) FplGreen else FplPink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = tr("الأولوية: GK • 1 • 2 • 3", "Priority: GK • 1 • 2 • 3"),
+                                color = FplText.copy(alpha = 0.6f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         DraftPitchRow(
-                            slotIndices = groupIndices,
+                            slotIndices = listOf(11, 12, 13, 14),
                             slotPositions = slotPositions,
                             slotPlayerIds = slotPlayerIds,
                             playersById = playersById,
@@ -545,88 +772,54 @@ fun AlaNejilaScreen(
                             swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
                             isReadOnly = isViewingCurrentRound,
                             getPoints = ::getPlayerPoints,
-                            onSlotClick = ::onPitchOrBenchSlotClick
+                            onSlotClick = ::onPitchOrBenchSlotClick,
+                            onBenchReorder = ::reorderBenchSlots
                         )
                     }
                 }
-            }
 
-            IconButton(
-                onClick = { sharePitch() },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-            ) {
-                Icon(Icons.Default.Share, contentDescription = "Share Squad", tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = FplSurface)
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Your Bench (${4 - missingBenchCount}/4)",
-                        color = if (missingBenchCount == 0 || isViewingCurrentRound) FplGreen else FplPink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                squadCheckReport?.let { report ->
+                    Spacer(modifier = Modifier.height(14.dp))
+                    SquadCheckCard(
+                        report = report,
+                        captainId = scoringCaptainId,
+                        nextOpponentByTeam = nextOpponentByTeam,
+                        isReadOnly = isViewingCurrentRound,
+                        onAssignCaptain = { newCapId ->
+                            if (!isViewingCurrentRound) {
+                                captainId = newCapId
+                                if (viceCaptainId == newCapId) viceCaptainId = null
+                                hasUnsavedChanges = true
+                                Toast.makeText(
+                                    context,
+                                    tr(context, "تم تعيين ${playersById[newCapId]?.name ?: "اللاعب"} كابتن (C)", "Set ${playersById[newCapId]?.name ?: "Player"} as Captain (C)"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     )
                 }
-                DraftPitchRow(
-                    slotIndices = listOf(11, 12, 13, 14),
-                    slotPositions = slotPositions,
-                    slotPlayerIds = slotPlayerIds,
-                    playersById = playersById,
-                    teamsMap = teamsMap,
-                    nextOpponentByTeam = nextOpponentByTeam,
-                    captainId = scoringCaptainId,
-                    viceCaptainId = viceCaptainId,
-                    swapSourceIndex = if (isViewingCurrentRound) null else swapSourceIndex,
-                    isReadOnly = isViewingCurrentRound,
-                    getPoints = ::getPlayerPoints,
-                    onSlotClick = ::onPitchOrBenchSlotClick,
-                    showManagerSlot = true,
-                    manager = selectedManager,
-                    managerTeamCode = selectedManagerTeamCode,
-                    managerPoints = selectedManagerPoints,
-                    onManagerClick = { if (!isViewingCurrentRound) showManagerPicker = true }
-                )
+
+                draftVsRealComparison?.let { comp ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DraftVsRealComparisonCard(
+                        comparison = comp,
+                        activeGwId = activeGwId
+                    )
+                }
             }
         }
     }
 
-    if (showManagerPicker) {
-        ManagerPickerDialog(
-            managers = managerList,
-            teams = teamsMap,
-            selectedTeamId = managerTeamId,
-            gameweek = activeGwId,
-            pointsFor = { id -> managerPointsForGw(upcomingFixtures, activeGwId, id, teamRanks) },
-            onPick = { picked ->
-                managerTeamId = picked
-                showManagerPicker = false
-                hasUnsavedChanges = true
+    if (showAutoPickDialog && !isViewingCurrentRound) {
+        AutoPickStrategyDialog(
+            hasExistingPlayers = allSelectedPlayers.isNotEmpty(),
+            hasEmptySlots = (missingPitchCount + missingBenchCount) > 0,
+            onConfirm = { strategy, fillOnlyEmpty ->
+                showAutoPickDialog = false
+                applyAutoPick(strategy, fillOnlyEmpty)
             },
-            onClear = {
-                managerTeamId = null
-                showManagerPicker = false
-                hasUnsavedChanges = true
-            },
-            onDismiss = { showManagerPicker = false }
+            onDismiss = { showAutoPickDialog = false }
         )
     }
 

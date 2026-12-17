@@ -7,11 +7,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.BootstrapRepository
+import com.fawrika.app.core.data.FawrikaLocalDb
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.FplRepository
 import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.data.cacheMyTeamIds
+import com.fawrika.app.core.di.AppContainer
+import com.fawrika.app.core.diagnostics.AppDiagnostics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.MatchStatus
 import com.fawrika.app.core.network.FplNativeNetwork
 import com.fawrika.app.core.notifications.FplNotificationHelper
@@ -32,8 +38,9 @@ import retrofit2.HttpException
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository: BootstrapRepository = FplRepository(app)
-    private val userPrefs = UserPrefs(app)
+    private val repository: BootstrapRepository = if (AppContainer.isInitialized()) AppContainer.bootstrapRepository else FplRepository(app)
+    private val userPrefs: UserPrefs = if (AppContainer.isInitialized()) AppContainer.userPrefs else UserPrefs(app)
+    private val localDb: FawrikaLocalDb? get() = AppContainer.localDbOrNull()
 
     val state: StateFlow<MainUiState>
         field = MutableStateFlow(
@@ -95,19 +102,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
 
+                val cachedGwId = cachedGw?.id ?: 1
+                state.value.savedManagerId?.let { hydrateCachedManager(it, cachedGwId) }
+
                 if (repository.isBootstrapCacheFresh(10)) {
-                    val gwId = cachedGw?.id ?: 1
-                    loadFixtures(gwId)
+                    loadFixtures(cachedGwId)
                     val storedId = state.value.savedManagerId
-                    if (storedId != null && state.value.managerInfo == null) {
-                        refreshManager(storedId, gwId)
+                    if (storedId != null) {
+                        refreshManager(storedId, cachedGwId)
                     }
                     return@launch
                 }
             }
 
             try {
-                val (players, teams, gw) = repository.refreshBootstrapFromNetwork()
+                val (players, teams, gw) = AppDiagnostics.trace("bootstrap_refresh") {
+                    repository.refreshBootstrapFromNetwork()
+                }
+                withContext(Dispatchers.IO) {
+                    localDb?.recordDailyPriceSnapshots(players)
+                }
                 state.update {
                     it.copy(
                         players = players,
@@ -120,6 +134,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val gwId = gw?.id ?: 1
 
+                state.value.savedManagerId?.let { hydrateCachedManager(it, gwId) }
                 loadFixtures(gwId)
                 state.value.savedManagerId?.let { refreshManager(it, gwId) }
 
@@ -141,8 +156,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         isLoading = false,
                         errorMessage = if (it.players.isEmpty()) {
-                            "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\n" +
-                                    "Check that you have an internet connection"
+                            tr(
+                                getApplication(),
+                                "فشل الاتصال: ${e.localizedMessage ?: e.javaClass.simpleName}\nتأكد من اتصالك بالإنترنت",
+                                "Connection failed: ${e.localizedMessage ?: e.javaClass.simpleName}\nCheck that you have an internet connection"
+                            )
                         } else null
                     )
                 }
@@ -190,7 +208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "refresh failed", e)
-                _events.trySend(UiEvent.Toast("تعذر التحديث، تحقق من الاتصال"))
+                _events.trySend(UiEvent.Toast(tr(getApplication(), "تعذر التحديث، تحقق من الاتصال", "Refresh failed, check your connection")))
             } finally {
                 state.update { it.copy(isRefreshing = false) }
             }
@@ -205,7 +223,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val id = codeText.trim().toIntOrNull()
         if (id == null || id <= 0) {
             state.update {
-                it.copy(managerError = "Please enter a valid team code using English numerals.")
+                it.copy(
+                    managerError = tr(
+                        getApplication(),
+                        "يرجى إدخال رقم فريق صحيح بالأرقام الإنجليزية.",
+                        "Please enter a valid team code using English numerals."
+                    )
+                )
             }
             return
         }
@@ -232,6 +256,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     userPrefs.savedManagerId = id
                     lastManagerPoll = SystemClock.elapsedRealtime()
                     cacheMyTeamIds(getApplication(), id, gwId, picks)
+                    withContext(Dispatchers.IO) {
+                        localDb?.saveManagerSnapshot(id, gwId, mgr, picks)
+                    }
                     state.update {
                         it.copy(
                             savedManagerId = id,
@@ -248,9 +275,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 Log.w(TAG, "loadManager failed for $id", e)
                 val message = when {
-                    e is HttpException && e.code() == 404 -> "No team with this code was found ($id)"
-                    e is IOException -> "Connection problem. Check your internet and try again."
-                    else -> "Couldn't load this team right now. Try again later."
+                    e is HttpException && e.code() == 404 -> tr(getApplication(), "لم يتم العثور على فريق بهذا الرقم ($id)", "No team with this code was found ($id)")
+                    e is IOException -> tr(getApplication(), "مشكلة في الاتصال. تحقق من الإنترنت وحاول مرة أخرى.", "Connection problem. Check your internet and try again.")
+                    else -> tr(getApplication(), "تعذر تحميل هذا الفريق الآن. حاول لاحقاً.", "Couldn't load this team right now. Try again later.")
                 }
                 state.update { it.copy(isManagerLoading = false, managerError = message) }
             }
@@ -258,11 +285,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSavedManager() {
+        val oldId = state.value.savedManagerId
         managerGeneration++
         managerJob?.cancel()
         lastManagerPoll = 0L
         userPrefs.savedManagerId = null
         userPrefs.clearManagerCache()
+        viewModelScope.launch(Dispatchers.IO) {
+            localDb?.clearManagerSnapshots(oldId)
+        }
         state.update {
             it.copy(
                 savedManagerId = null,
@@ -350,6 +381,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastLiveSync = SystemClock.elapsedRealtime()
     }
 
+    private suspend fun hydrateCachedManager(managerId: Int, gwId: Int) {
+        if (state.value.managerInfo != null && state.value.managerPicks.isNotEmpty()) return
+        val snapshot = withContext(Dispatchers.IO) {
+            localDb?.loadLatestManagerSnapshot(managerId, preferredGw = gwId)
+        } ?: return
+        if (state.value.savedManagerId != managerId) return
+        state.update { current ->
+            if (current.managerInfo != null && current.managerPicks.isNotEmpty()) current
+            else current.copy(managerInfo = snapshot.manager, managerPicks = snapshot.picks)
+        }
+    }
+
     private suspend fun refreshManager(managerId: Int, gwId: Int) {
         val generation = managerGeneration
         try {
@@ -359,10 +402,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lastManagerPoll = SystemClock.elapsedRealtime()
             state.update { it.copy(managerInfo = mgr, managerPicks = picks) }
             cacheMyTeamIds(getApplication(), managerId, gwId, picks)
+            withContext(Dispatchers.IO) {
+                localDb?.saveManagerSnapshot(managerId, gwId, mgr, picks)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "manager refresh failed", e)
+            AppDiagnostics.recordNonFatal(TAG, e, "manager refresh failed")
         }
     }
 

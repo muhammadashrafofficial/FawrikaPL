@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fawrika.app.core.designsystem.FdrPalette
 import com.fawrika.app.core.designsystem.TeamBadgeIcon
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -137,7 +138,8 @@ internal fun MatchDetailBottomSheet(
                     fixture = fixture,
                     homeTeam = homeTeam,
                     awayTeam = awayTeam,
-                    playersById = playersById
+                    playersById = playersById,
+                    myTeamPlayerIds = myTeamPlayerIds
                 )
             }
 
@@ -155,13 +157,13 @@ internal fun MatchDetailBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MatchSheetPillTab(
-                    title = "Game",
+                    title = tr("المباراة", "Game"),
                     isSelected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     modifier = Modifier.weight(1f)
                 )
                 MatchSheetPillTab(
-                    title = "Line-up",
+                    title = tr("التشكيلة", "Line-up"),
                     isSelected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     modifier = Modifier.weight(1f)
@@ -226,7 +228,7 @@ private fun MatchDetailTopBar(
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Close",
+                contentDescription = tr("إغلاق", "Close"),
                 tint = FplText,
                 modifier = Modifier.size(18.dp)
             )
@@ -270,7 +272,7 @@ private fun MatchAlertBellButton(
         if (isAlertEnabled) {
             Toast.makeText(
                 context,
-                "🔔 Match alerts ON ($homeShort vs $awayShort)",
+                tr(context, "🔔 تم تفعيل تنبيهات المباراة ($homeShort ضد $awayShort)", "🔔 Match alerts ON ($homeShort vs $awayShort)"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -309,7 +311,7 @@ private fun MatchAlertBellButton(
                 showSettingsDialog = true
             } else {
                 pendingEnable = false
-                Toast.makeText(context, "⚠️ Notification permission denied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr(context, "⚠️ تم رفض إذن الإشعارات", "⚠️ Notification permission denied"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -351,9 +353,9 @@ private fun MatchAlertBellButton(
                     )
                     isAlertEnabled = nextState
                     val msg = if (nextState) {
-                        "🔔 Match alerts ON ($homeShort vs $awayShort)"
+                        tr(context, "🔔 تم تفعيل تنبيهات المباراة ($homeShort ضد $awayShort)", "🔔 Match alerts ON ($homeShort vs $awayShort)")
                     } else {
-                        "🔕 Match alerts OFF"
+                        tr(context, "🔕 تم إيقاف تنبيهات المباراة", "🔕 Match alerts OFF")
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -362,7 +364,7 @@ private fun MatchAlertBellButton(
     ) {
         Icon(
             imageVector = if (isAlertEnabled) Icons.Filled.NotificationsActive else Icons.Outlined.Notifications,
-            contentDescription = "Match Alerts",
+            contentDescription = tr("تنبيهات المباراة", "Match Alerts"),
             tint = if (isAlertEnabled) FplGreen else FplText.copy(alpha = 0.75f),
             modifier = Modifier.size(19.dp)
         )
@@ -386,26 +388,29 @@ private fun NotificationPermissionSettingsDialog(
         containerColor = FplSurface,
         title = {
             Text(
-                text = "تفعيل الإشعارات",
+                text = tr("تفعيل الإشعارات", "Enable Notifications"),
                 color = FplText,
                 fontWeight = FontWeight.ExtraBold
             )
         },
         text = {
             Text(
-                text = "تم رفض إذن الإشعارات نهائياً. افتح إعدادات التطبيق لتفعيل الإشعارات واستلام تنبيهات المباراة.",
+                text = tr(
+                    "تم رفض إذن الإشعارات نهائياً. افتح إعدادات التطبيق لتفعيل الإشعارات واستلام تنبيهات المباراة.",
+                    "Notification permission was permanently denied. Open app settings to enable match alerts."
+                ),
                 color = FplText.copy(alpha = 0.85f),
                 fontSize = 13.sp
             )
         },
         confirmButton = {
             TextButton(onClick = onOpenSettings) {
-                Text("الإعدادات", color = FplGreen, fontWeight = FontWeight.Bold)
+                Text(tr("الإعدادات", "Settings"), color = FplGreen, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("إلغاء", color = FplText.copy(alpha = 0.7f))
+                Text(tr("إلغاء", "Cancel"), color = FplText.copy(alpha = 0.7f))
             }
         }
     )
@@ -416,7 +421,8 @@ private fun MatchShareSummaryButton(
     fixture: FixtureDto,
     homeTeam: TeamDto?,
     awayTeam: TeamDto?,
-    playersById: Map<Int, PlayerDto>
+    playersById: Map<Int, PlayerDto>,
+    myTeamPlayerIds: Set<Int>
 ) {
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
@@ -432,16 +438,16 @@ private fun MatchShareSummaryButton(
                 shareScope.launch {
                     isPreparingShare = true
                     try {
-                        val summary = buildMatchShareSummary(fixture, homeTeam, awayTeam, playersById)
+                        val summary = buildMatchShareSummary(fixture, homeTeam, awayTeam, playersById, myTeamPlayerIds)
                         if (summary == null) {
-                            Toast.makeText(context, "Match summary not available", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr(context, "ملخص المباراة غير متاح", "Match summary not available"), Toast.LENGTH_SHORT).show()
                         } else {
-                            MatchShareImage.share(context, summary, "Share match summary")
+                            MatchShareImage.share(context, summary, tr(context, "مشاركة ملخص المباراة", "Share match summary"))
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        Toast.makeText(context, "Could not create the card", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr(context, "تعذر إنشاء البطاقة", "Could not create the card"), Toast.LENGTH_SHORT).show()
                     } finally {
                         isPreparingShare = false
                     }
@@ -451,7 +457,7 @@ private fun MatchShareSummaryButton(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = if (isPreparingShare) "…" else "Share match summary",
+            text = if (isPreparingShare) "…" else tr("مشاركة ملخص المباراة", "Share match summary"),
             color = FplGreen,
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold
@@ -660,7 +666,7 @@ private fun UpcomingFixtureFdrCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Fixture Difficulty Rating (FDR)",
+                text = tr("تقييم صعوبة المباراة (FDR)", "Fixture Difficulty Rating (FDR)"),
                 color = FplCyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold

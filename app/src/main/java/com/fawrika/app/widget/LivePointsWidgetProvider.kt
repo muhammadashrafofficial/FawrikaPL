@@ -14,6 +14,7 @@ import com.fawrika.app.R
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.designsystem.AppThemeMode
+import com.fawrika.app.core.localization.tr
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -141,7 +142,7 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.btn_refresh_widget, refreshPending)
 
             if (snapshot != null) {
-                val statusTag = if (snapshot.hasAnyLiveMatch) "GW${snapshot.gwId} LIVE" else "GW${snapshot.gwId}"
+                val statusTag = if (snapshot.hasAnyLiveMatch) tr(context, "جولة ${snapshot.gwId} مباشر", "GW${snapshot.gwId} LIVE") else tr(context, "جولة ${snapshot.gwId}", "GW${snapshot.gwId}")
                 views.setTextViewText(R.id.tv_gw_badge, statusTag)
                 views.setTextViewText(R.id.tv_live_points, "${snapshot.liveGwPoints}")
                 views.setTextViewText(
@@ -169,7 +170,7 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                 val sign = if (margin >= 0) "+" else ""
                 views.setTextViewText(
                     R.id.tv_safety_line,
-                    "Safety: ${snapshot.safetyScore} ($sign$margin)"
+                    tr(context, "الأمان: ${snapshot.safetyScore} ($sign$margin)", "Safety: ${snapshot.safetyScore} ($sign$margin)")
                 )
                 val safetyColor = if (margin >= 0) palette.green else palette.pink
                 views.setTextColor(R.id.tv_safety_line, safetyColor)
@@ -179,19 +180,20 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                 val p2 = snapshot.topContributors.getOrNull(1)
                 val p3 = snapshot.topContributors.getOrNull(2)
 
+                val ptsSuffix = tr(context, "نقطة", "pts")
                 views.setTextViewText(R.id.tv_p1_name, p1?.displayName ?: "—")
-                views.setTextViewText(R.id.tv_p1_pts, "${p1?.totalPoints ?: 0} pts")
+                views.setTextViewText(R.id.tv_p1_pts, "${p1?.totalPoints ?: 0} $ptsSuffix")
 
                 views.setTextViewText(R.id.tv_p2_name, p2?.displayName ?: "—")
-                views.setTextViewText(R.id.tv_p2_pts, "${p2?.totalPoints ?: 0} pts")
+                views.setTextViewText(R.id.tv_p2_pts, "${p2?.totalPoints ?: 0} $ptsSuffix")
 
                 views.setTextViewText(R.id.tv_p3_name, p3?.displayName ?: "—")
-                views.setTextViewText(R.id.tv_p3_pts, "${p3?.totalPoints ?: 0} pts")
+                views.setTextViewText(R.id.tv_p3_pts, "${p3?.totalPoints ?: 0} $ptsSuffix")
 
                 val leftStr = when {
-                    snapshot.playersLeftCount == 0 -> "All players finished"
-                    snapshot.isCaptainLeft -> "${snapshot.playersLeftCount} left + (C) to play"
-                    else -> "${snapshot.playersLeftCount} players left to play"
+                    snapshot.playersLeftCount == 0 -> tr(context, "انتهى جميع اللاعبين", "All players finished")
+                    snapshot.isCaptainLeft -> tr(context, "متبقي ${snapshot.playersLeftCount} + (C)", "${snapshot.playersLeftCount} left + (C) to play")
+                    else -> tr(context, "متبقي ${snapshot.playersLeftCount} لاعبين", "${snapshot.playersLeftCount} players left to play")
                 }
                 views.setTextViewText(R.id.tv_players_left, leftStr)
             } else {
@@ -203,7 +205,7 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tv_live_points, "—")
                 views.setTextViewText(R.id.tv_live_rank, "—")
                 views.setTextViewText(R.id.tv_rank_delta, "—")
-                views.setTextViewText(R.id.tv_safety_line, "Open the app to load live points")
+                views.setTextViewText(R.id.tv_safety_line, tr(context, "افتح التطبيق لتحميل النقاط المباشرة", "Open the app to load live points"))
                 views.setTextViewText(R.id.tv_p1_name, "—")
                 views.setTextViewText(R.id.tv_p1_pts, "")
                 views.setTextViewText(R.id.tv_p2_name, "—")

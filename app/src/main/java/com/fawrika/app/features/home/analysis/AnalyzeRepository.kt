@@ -3,13 +3,16 @@ package com.fawrika.app.features.home.analysis
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.GameweekDto
+import com.fawrika.app.core.model.ManagerPicksResponse
+import com.fawrika.app.core.model.ManagerTransferRawDto
 import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.SeasonHistoryEventRawDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.network.RetrofitClient
-import kotlin.coroutines.cancellation.CancellationException
+import com.fawrika.app.core.network.safeApiCall
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 data class RawAnalysisBundle(
@@ -38,7 +41,11 @@ data class RawAnalysisBundle(
     val rankHistory: List<SeasonHistoryEventRawDto>,
     val usedChips: Map<Int, String>,
     val teamsById: Map<Int, TeamDto>,
-    val upcomingGameweeks: List<GameweekDto>
+    val playersById: Map<Int, PlayerDto>,
+    val upcomingGameweeks: List<GameweekDto>,
+    val transfers: List<ManagerTransferRawDto>,
+    val historicalPicksByGw: Map<Int, ManagerPicksResponse>,
+    val historicalLiveByGw: Map<Int, Map<Int, Int>>
 )
 
 data class SquadPlayerAnalysis(
@@ -59,6 +66,8 @@ data class PlayerGwFixture(
 
 object AnalyzeRepository {
 
+    private const val AUDIT_WINDOW_GWS = 6
+
     suspend fun loadFullAnalysis(managerId: Int, requestedGameweek: Int): RawAnalysisBundle =
         coroutineScope {
             val api = RetrofitClient.api
@@ -67,6 +76,9 @@ object AnalyzeRepository {
             val fixturesDeferred = async { FixturesRepository.getSeason() }
             val entryDeferred = async { api.getManagerEntry(managerId) }
             val historyDeferred = async { api.getManagerHistory(managerId) }
+            val transfersDeferred = async {
+                safeApiCall("analyze_transfers") { api.getManagerTransfers(managerId) }.orEmpty()
+            }
 
             val bootstrap = bootstrapDeferred.await()
             val entry = entryDeferred.await()
@@ -74,19 +86,56 @@ object AnalyzeRepository {
 
             val picksDeferred = async { api.getManagerPicks(managerId, targetGw) }
             val liveDeferred = async {
-                try {
-                    api.getEventLive(targetGw)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
+                safeApiCall("analyze_live_$targetGw") { api.getEventLive(targetGw) }
             }
 
             val fixtures = fixturesDeferred.await()
             val history = historyDeferred.await()
+            val transfers = transfersDeferred.await()
             val picksResponse = picksDeferred.await()
             val liveResponse = liveDeferred.await()
+
+            val historyList = history.current.orEmpty().sortedBy { it.event }
+            val auditGws = historyList
+                .map { it.event }
+                .filter { it in 1..targetGw }
+                .distinct()
+                .takeLast(AUDIT_WINDOW_GWS)
+
+            val earlierGws = auditGws.filter { it != targetGw }
+
+            val historicalPicksMap = mutableMapOf<Int, ManagerPicksResponse>()
+            historicalPicksMap[targetGw] = picksResponse
+
+            val historicalLiveMap = mutableMapOf<Int, Map<Int, Int>>()
+            liveResponse?.elements?.let { elements ->
+                historicalLiveMap[targetGw] = elements.associate { it.id to (it.stats?.totalPoints ?: 0) }
+            }
+
+            if (earlierGws.isNotEmpty()) {
+                val earlierPicksJobs = earlierGws.map { gw ->
+                    async {
+                        gw to safeApiCall("analyze_picks_$gw") {
+                            api.getManagerPicks(managerId, gw)
+                        }
+                    }
+                }
+                val earlierLiveJobs = earlierGws.map { gw ->
+                    async {
+                        gw to safeApiCall("analyze_live_$gw") {
+                            api.getEventLive(gw)
+                        }
+                    }
+                }
+                earlierPicksJobs.awaitAll().forEach { (gw, resp) ->
+                    if (resp != null) historicalPicksMap[gw] = resp
+                }
+                earlierLiveJobs.awaitAll().forEach { (gw, resp) ->
+                    resp?.elements?.let { elements ->
+                        historicalLiveMap[gw] = elements.associate { it.id to (it.stats?.totalPoints ?: 0) }
+                    }
+                }
+            }
 
             val playersById = bootstrap.elements.associateBy { it.id }
             val teamsById = bootstrap.teams.associateBy { it.id }
@@ -123,7 +172,6 @@ object AnalyzeRepository {
                 )
             }
 
-            val historyList = history.current.orEmpty().sortedBy { it.event }
             val currentHist = historyList.firstOrNull { it.event == targetGw }
             val prevHist = historyList.lastOrNull { it.event < targetGw && it.overallRank > 0 }
 
@@ -179,7 +227,11 @@ object AnalyzeRepository {
                 rankHistory = historyList,
                 usedChips = history.chips.orEmpty().associate { it.event to it.name },
                 teamsById = teamsById,
-                upcomingGameweeks = futureGws
+                playersById = playersById,
+                upcomingGameweeks = futureGws,
+                transfers = transfers,
+                historicalPicksByGw = historicalPicksMap,
+                historicalLiveByGw = historicalLiveMap
             )
         }
 

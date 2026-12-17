@@ -1,9 +1,31 @@
 package com.fawrika.app.features.hub.leagues
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.data.fetchLeagueStandingsByPhase
+import com.fawrika.app.core.designsystem.FplGreen
+import com.fawrika.app.core.designsystem.FplPurple
+import com.fawrika.app.core.designsystem.FplSurface
+import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
+import com.fawrika.app.core.model.CupMatchDto
+import com.fawrika.app.core.model.CupSummaryDto
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.LeagueCategory
 import com.fawrika.app.core.model.LeagueSortMode
@@ -12,25 +34,26 @@ import com.fawrika.app.core.model.LeagueSummaryDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.MatchStatus
 import com.fawrika.app.core.model.PlayerDto
+import com.fawrika.app.core.network.FplNativeNetwork
 import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-data class FplMonthPhase(val phaseId: Int, val nameAr: String)
+data class FplMonthPhase(val phaseId: Int, val nameAr: String, val titleAr: String = nameAr)
 
 val fplMonthsList = listOf(
-    FplMonthPhase(2, "Aug"),
-    FplMonthPhase(3, "Sep "),
-    FplMonthPhase(4, "Oct"),
-    FplMonthPhase(5, "Nov"),
-    FplMonthPhase(6, "Dec"),
-    FplMonthPhase(7, "Jan"),
-    FplMonthPhase(8, "Feb"),
-    FplMonthPhase(9, "Mar"),
-    FplMonthPhase(10, "Apr"),
-    FplMonthPhase(11, "May ")
+    FplMonthPhase(2, "Aug", "أغسطس"),
+    FplMonthPhase(3, "Sep", "سبتمبر"),
+    FplMonthPhase(4, "Oct", "أكتوبر"),
+    FplMonthPhase(5, "Nov", "نوفمبر"),
+    FplMonthPhase(6, "Dec", "ديسمبر"),
+    FplMonthPhase(7, "Jan", "يناير"),
+    FplMonthPhase(8, "Feb", "فبراير"),
+    FplMonthPhase(9, "Mar", "مارس"),
+    FplMonthPhase(10, "Apr", "أبريل"),
+    FplMonthPhase(11, "May", "مايو")
 )
 
 fun getCurrentDefaultMonthPhase(): FplMonthPhase {
@@ -62,16 +85,25 @@ fun LeaguesScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     var selectedLeague by remember { mutableStateOf<LeagueSummaryDto?>(null) }
+    var selectedCup by remember { mutableStateOf<CupSummaryDto?>(null) }
+    var cupRoundMatches by remember { mutableStateOf<List<CupMatchDto>>(emptyList()) }
+    var isLoadingCupMatches by remember { mutableStateOf(false) }
     var rawStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
     var liveWeeklyStandings by remember { mutableStateOf<List<LeagueStandingEntryDto>>(emptyList()) }
     var isLiveGwCalculated by remember { mutableStateOf(false) }
     var isCalculatingLiveGw by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    BackHandler(enabled = selectedLeague != null) {
-        selectedLeague = null
-        searchQuery = ""
+    BackHandler(enabled = selectedLeague != null || selectedCup != null) {
+        if (selectedCup != null) {
+            selectedCup = null
+            cupRoundMatches = emptyList()
+        } else {
+            selectedLeague = null
+            searchQuery = ""
+        }
     }
 
     var isLoadingStandings by remember { mutableStateOf(false) }
@@ -79,6 +111,7 @@ fun LeaguesScreen(
 
     var loadJob by remember { mutableStateOf<Job?>(null) }
     var liveGwJob by remember { mutableStateOf<Job?>(null) }
+    var cupJob by remember { mutableStateOf<Job?>(null) }
 
     var standingsComplete by remember { mutableStateOf(true) }
     var hasFailedPages by remember { mutableStateOf(false) }
@@ -150,7 +183,7 @@ fun LeaguesScreen(
                 )
 
                 if (result.entries.isEmpty() && !result.isComplete) {
-                    standingsError = "تعذر تحميل ترتيب الدوري."
+                    standingsError = tr(context, "تعذر تحميل ترتيب الدوري.", "Could not load league standings.")
                 } else {
                     rawStandings = result.entries
                     standingsComplete = result.isComplete
@@ -167,9 +200,33 @@ fun LeaguesScreen(
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("Leagues", "standings failed", e)
-                standingsError = "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName})."
+                standingsError = tr(context, "تعذر تحميل ترتيب الدوري (${e.javaClass.simpleName}).", "Could not load league standings (${e.javaClass.simpleName}).")
             } finally {
                 if (isActive) isLoadingStandings = false
+            }
+        }
+    }
+
+    fun loadCupMatches(cup: CupSummaryDto) {
+        cupJob?.cancel()
+        if (cup.cupLeagueId <= 0) {
+            cupRoundMatches = emptyList()
+            isLoadingCupMatches = false
+            return
+        }
+        cupJob = scope.launch {
+            isLoadingCupMatches = true
+            try {
+                cupRoundMatches = FplNativeNetwork.fetchCupRoundMatches(
+                    cupLeagueId = cup.cupLeagueId,
+                    event = cup.latestMatch?.event
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                cupRoundMatches = emptyList()
+            } finally {
+                if (isActive) isLoadingCupMatches = false
             }
         }
     }
@@ -177,7 +234,11 @@ fun LeaguesScreen(
     LaunchedEffect(managerInfo?.id) {
         loadJob?.cancel()
         liveGwJob?.cancel()
+        cupJob?.cancel()
         selectedLeague = null
+        selectedCup = null
+        cupRoundMatches = emptyList()
+        isLoadingCupMatches = false
         rawStandings = emptyList()
         liveWeeklyStandings = emptyList()
         isLiveGwCalculated = false
@@ -231,6 +292,7 @@ fun LeaguesScreen(
     }
 
     val currentLeague = selectedLeague
+    val currentCup = selectedCup
     if (currentLeague != null) {
         LeagueStandingsDetailView(
             currentLeague = currentLeague,
@@ -278,16 +340,85 @@ fun LeaguesScreen(
             onRetry = { loadLeagueData(currentLeague, sortMode, selectedMonth) },
             onManagerClick = onManagerClick
         )
-    } else {
-        LeaguesOverviewList(
-            managerInfo = managerInfo,
-            onGoToAccount = onGoToAccount,
-            onSelectLeague = { league ->
-                selectedLeague = league
-                searchQuery = ""
-                sortMode = LeagueSortMode.OVERALL
-                loadLeagueData(league, LeagueSortMode.OVERALL, selectedMonth)
-            }
+    } else if (currentCup != null) {
+        CupDetailView(
+            cup = currentCup,
+            managerId = managerInfo.id,
+            roundMatches = cupRoundMatches,
+            isLoadingRoundMatches = isLoadingCupMatches,
+            onBack = {
+                cupJob?.cancel()
+                selectedCup = null
+                cupRoundMatches = emptyList()
+            },
+            onRefresh = { loadCupMatches(currentCup) },
+            onManagerClick = onManagerClick
         )
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FplSurface)
+                    .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val tabs = listOf(
+                    tr("الدوريات (${managerInfo.classicLeagues.size})", "Leagues (${managerInfo.classicLeagues.size})"),
+                    tr("الكؤوس (${managerInfo.cups.size})", "Cups (${managerInfo.cups.size})")
+                )
+                tabs.forEachIndexed { index, label ->
+                    val isSelected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) FplGreen else Color.Transparent)
+                            .clickable {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) FplPurple else FplText.copy(alpha = 0.72f),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f)
+            ) { page ->
+                when (page) {
+                    0 -> LeaguesOverviewList(
+                        managerInfo = managerInfo,
+                        onGoToAccount = onGoToAccount,
+                        onSelectLeague = { league ->
+                            selectedLeague = league
+                            searchQuery = ""
+                            sortMode = LeagueSortMode.OVERALL
+                            loadLeagueData(league, LeagueSortMode.OVERALL, selectedMonth)
+                        }
+                    )
+                    else -> CupsOverviewList(
+                        managerInfo = managerInfo,
+                        onGoToAccount = onGoToAccount,
+                        onSelectCup = { cup ->
+                            selectedCup = cup
+                            cupRoundMatches = emptyList()
+                            loadCupMatches(cup)
+                        }
+                    )
+                }
+            }
+        }
     }
 }

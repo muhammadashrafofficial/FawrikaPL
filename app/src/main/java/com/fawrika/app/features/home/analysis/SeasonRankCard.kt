@@ -35,7 +35,6 @@ private val WarningAmber = Color(0xFFFFB020)
 @Composable
 internal fun SeasonRankCard(
     state: AnalyzeUiState,
-    compact: Boolean,
     isArabic: Boolean
 ) {
     val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -125,7 +124,7 @@ internal fun SeasonRankCard(
                         points = state.rankHistory,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (compact) 145.dp else 185.dp)
+                            .height(185.dp)
                     )
                 }
             } else {
@@ -136,59 +135,64 @@ internal fun SeasonRankCard(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(FplDarkBg.copy(alpha = 0.65f))
-                    .border(1.dp, FplText.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Season Totals & Arrows Strip (replaces duplicated Captain Efficiency bar)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val effPct = "%.1f".format(Locale.US, state.captainEfficiency * 100)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (isArabic) "كفاءة الكابتن" else "Captain Efficiency",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "$effPct%",
-                            color = FplGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                    Text(
-                        text = "${state.captainPointsTotal} / ${state.optimalCaptainPointsTotal} PTS",
-                        color = textMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(FplText.copy(alpha = 0.14f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(state.captainEfficiency)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(Brush.horizontalGradient(listOf(FplGreen, FplCyan)))
-                    )
-                }
+                SeasonStatPill(
+                    label = if (isArabic) "إجمالي النقاط" else "TOTAL PTS",
+                    value = numFormat.format(state.totalPoints),
+                    accent = FplCyan,
+                    modifier = Modifier.weight(1.1f)
+                )
+                SeasonStatPill(
+                    label = if (isArabic) "أسهم خضراء" else "GREEN ARROWS",
+                    value = "▲ ${state.greenArrowsCount}",
+                    accent = FplGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                SeasonStatPill(
+                    label = if (isArabic) "أسهم حمراء" else "RED ARROWS",
+                    value = "▼ ${state.redArrowsCount}",
+                    accent = FplPink,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SeasonStatPill(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(FplDarkBg.copy(alpha = 0.72f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = label,
+            color = FplText.copy(alpha = 0.6f),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            color = accent,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1
+        )
     }
 }
 

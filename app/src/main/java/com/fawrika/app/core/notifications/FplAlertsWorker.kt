@@ -18,6 +18,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fawrika.app.R
+import com.fawrika.app.core.localization.tr
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -32,7 +33,7 @@ class PriceAlertsWorker(
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val ch = NotificationChannel(
                 "fawrika_bg_sync_silent",
-                "مزامنة الإشعارات في الخلفية",
+                tr(applicationContext, "مزامنة الإشعارات في الخلفية", "Background Notification Sync"),
                 NotificationManager.IMPORTANCE_LOW
             ).apply { setShowBadge(false) }
             nm.createNotificationChannel(ch)
@@ -40,7 +41,7 @@ class PriceAlertsWorker(
         val notification = NotificationCompat.Builder(applicationContext, "fawrika_bg_sync_silent")
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(applicationContext.getString(R.string.app_name))
-            .setContentText("جاري فحص توقعات الأسعار...")
+            .setContentText(tr(applicationContext, "جاري فحص توقعات الأسعار...", "Checking price predictions..."))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()

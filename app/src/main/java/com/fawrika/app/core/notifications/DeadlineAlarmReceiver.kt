@@ -6,6 +6,7 @@ import android.content.Intent
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
+import com.fawrika.app.core.localization.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,10 +48,36 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
         val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
         val formattedDeadline = localTimeFormat.format(Date(deadlineMillis))
 
+        val checkResult = SmartPreDeadlineChecker.evaluate(
+            context = context,
+            userPrefs = userPrefs,
+            targetGwId = gwId
+        )
+
+        val title = if (checkResult.hasIssues) {
+            tr(
+                context,
+                "⚠️ تنبيه ذكي قبل ديدلاين GW$gwId!",
+                "⚠️ Smart Alert Before GW$gwId Deadline!"
+            )
+        } else {
+            tr(
+                context,
+                "⏰ اقترب ديدلاين الجولة GW$gwId!",
+                "⏰ GW$gwId Deadline Approaching!"
+            )
+        }
+
+        val message = checkResult.formatBody(
+            context = context,
+            minutesLeft = minutesLeft,
+            formattedDeadline = formattedDeadline
+        )
+
         val sent = FplNotificationHelper.sendNotification(
             context = context,
-            title = "⏰ اقترب ديدلاين الجولة GW$gwId!",
-            message = "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!",
+            title = title,
+            message = message,
             channelId = NotificationChannels.DEADLINE_ALERTS,
             uniqueKey = "deadline_gw_$gwId"
         )

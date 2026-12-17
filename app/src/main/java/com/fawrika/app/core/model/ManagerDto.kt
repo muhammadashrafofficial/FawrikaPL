@@ -13,5 +13,6 @@ data class ManagerDto(
     val eventPoints: Int,
     val currentEvent: Int,
     val classicLeagues: List<LeagueSummaryDto> = emptyList(),
+    val cups: List<CupSummaryDto> = emptyList(),
     val activeChip: String? = null
 )

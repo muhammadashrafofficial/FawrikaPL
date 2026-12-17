@@ -5,7 +5,12 @@
 package com.fawrika.app.core.network
 
 import com.fawrika.app.core.data.FixturesRepository
+import com.fawrika.app.core.model.CupMatchDto
+import com.fawrika.app.core.model.CupMatchRawDto
+import com.fawrika.app.core.model.CupStatus
+import com.fawrika.app.core.model.CupSummaryDto
 import com.fawrika.app.core.model.FixtureDto
+import com.fawrika.app.core.model.LeagueCategory
 import com.fawrika.app.core.model.LeagueSummaryDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.MatchStatus
@@ -158,9 +163,83 @@ object FplNativeNetwork {
                     entryRank = it.entryRank,
                     entryLastRank = it.entryLastRank,
                     leagueType = it.leagueType,
-                    shortName = it.shortName
+                    shortName = it.shortName,
+                    hasCup = it.hasCup,
+                    cupLeagueId = it.cupLeague,
+                    cupQualified = it.cupQualified
                 )
             } ?: emptyList()
+
+            val allCupMatchesRaw = buildList {
+                entryRes.leagues?.cupMatches?.let { addAll(it) }
+                entryRes.leagues?.cup?.matches?.let { addAll(it) }
+            }.distinctBy { "${it.league}_${it.event}_${it.id}" }
+
+            val cupMatchesByLeague = allCupMatchesRaw
+                .map { it.toCupMatchDto() }
+                .groupBy { it.cupLeagueId }
+                .mapValues { (_, list) -> list.sortedByDescending { it.event } }
+
+            val cupsMap = LinkedHashMap<Int, CupSummaryDto>()
+            classicLeagues.forEach { league ->
+                val cupId = league.cupLeagueId
+                if (league.hasCup || cupId != null) {
+                    val keyId = cupId ?: -league.id
+                    val matches = if (cupId != null) cupMatchesByLeague[cupId].orEmpty() else emptyList()
+                    val cupName = if (league.name.contains("cup", ignoreCase = true)) {
+                        league.name
+                    } else {
+                        "${league.name} Cup"
+                    }
+                    cupsMap[keyId] = CupSummaryDto(
+                        cupLeagueId = cupId ?: 0,
+                        parentLeagueId = league.id,
+                        name = cupName,
+                        category = league.category,
+                        qualified = league.cupQualified,
+                        matches = matches
+                    )
+                }
+            }
+
+            val legacyCup = entryRes.leagues?.cup
+            val legacyCupId = legacyCup?.cupLeague
+            val legacyMatches = legacyCup?.matches?.map { it.toCupMatchDto() }?.sortedByDescending { it.event }.orEmpty()
+            if (legacyCup != null && (legacyCupId == null || !cupsMap.containsKey(legacyCupId))) {
+                val state = legacyCup.status?.qualificationState
+                val isQual = when {
+                    state.equals("QUALIFIED", ignoreCase = true) -> true
+                    state != null && state.contains("NOT_QUALIFIED", ignoreCase = true) -> false
+                    legacyMatches.isNotEmpty() -> true
+                    else -> null
+                }
+                if (isQual != null || legacyMatches.isNotEmpty() || legacyCup.status?.qualificationEvent != null) {
+                    val resolvedId = legacyCupId ?: legacyMatches.firstOrNull()?.cupLeagueId ?: 0
+                    if (!cupsMap.containsKey(resolvedId)) {
+                        cupsMap[resolvedId] = CupSummaryDto(
+                            cupLeagueId = resolvedId,
+                            parentLeagueId = 0,
+                            name = "FPL Overall Cup",
+                            category = LeagueCategory.GENERAL,
+                            qualified = isQual,
+                            qualificationEvent = legacyCup.status?.qualificationEvent,
+                            matches = legacyMatches
+                        )
+                    }
+                }
+            }
+
+            val statusOrder = mapOf(
+                CupStatus.ACTIVE to 0,
+                CupStatus.UPCOMING to 1,
+                CupStatus.ELIMINATED to 2,
+                CupStatus.NOT_QUALIFIED to 3
+            )
+            val cups = cupsMap.values.sortedWith(
+                compareBy<CupSummaryDto> { statusOrder[it.statusFor(entryRes.id)] ?: 9 }
+                    .thenBy { if (it.category == LeagueCategory.INVITATIONAL) 0 else 1 }
+                    .thenBy { it.name.lowercase() }
+            )
 
             val history = picksRes?.entryHistory
             // لو /entry/{id}/ استلم تحديث النقاط والترتيب قبل /picks/ على سيرفر CDN، ناخد الأحدث
@@ -198,13 +277,43 @@ object FplNativeNetwork {
                 eventPoints = resolvedEventPoints,
                 currentEvent = if (picksRes != null) eventId else entryRes.currentEvent,
                 classicLeagues = classicLeagues,
+                cups = cups,
                 activeChip = picksRes?.activeChip
             )
 
             val picksList = picksRes?.picks ?: emptyList()
             Pair(managerDto, picksList)
         }
+
+    suspend fun fetchCupRoundMatches(cupLeagueId: Int, event: Int? = null): List<CupMatchDto> {
+        if (cupLeagueId <= 0) return emptyList()
+        return safeApiCall("cupMatches $cupLeagueId gw$event") {
+            withContext(Dispatchers.IO) {
+                RetrofitClient.api.getCupMatches(cupLeagueId = cupLeagueId, page = 1, event = event)
+                    .results.orEmpty()
+                    .map { it.toCupMatchDto() }
+            }
+        } ?: emptyList()
+    }
 }
+
+private fun CupMatchRawDto.toCupMatchDto(): CupMatchDto = CupMatchDto(
+    id = id,
+    event = event,
+    cupLeagueId = league,
+    entry1Id = entry1Entry,
+    entry1Name = entry1Name?.takeIf { it.isNotBlank() } ?: "Team #$entry1Entry",
+    entry1PlayerName = entry1PlayerName.orEmpty(),
+    entry1Points = entry1Points,
+    entry2Id = entry2Entry,
+    entry2Name = entry2Name?.takeIf { it.isNotBlank() } ?: "Team #$entry2Entry",
+    entry2PlayerName = entry2PlayerName.orEmpty(),
+    entry2Points = entry2Points,
+    winnerId = winner,
+    tiebreak = tiebreak,
+    isBye = isBye,
+    knockoutName = knockoutName.orEmpty()
+)
 
 suspend fun fetchEventLivePoints(eventId: Int): Map<Int, Int> =
     safeApiCall("eventLivePoints gw$eventId") {

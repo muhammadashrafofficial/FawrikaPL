@@ -61,7 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.designsystem.TeamBadgeIcon
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -204,11 +207,12 @@ fun MatchCenterCard(
         }
     }
 
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val displayedFixtures = remember(fixtures, showAllMatches) {
         if (showAllMatches || fixtures.size <= 4) fixtures else fixtures.take(4)
     }
-    val groupedDaySections = remember(displayedFixtures) {
-        groupFixturesByDay(displayedFixtures)
+    val groupedDaySections = remember(displayedFixtures, isArabic) {
+        groupFixturesByDay(displayedFixtures, isArabic)
     }
     val selectedFixture = remember(fixtures, selectedFixtureId) {
         fixtures.find { it.id == selectedFixtureId }
@@ -319,6 +323,8 @@ fun MatchCenterCard(
                                         gwId = selectedGwId,
                                         homeTeam = teamsMap[fix.teamH],
                                         awayTeam = teamsMap[fix.teamA],
+                                        playersById = playersById,
+                                        myTeamPlayerIds = myTeamPlayerIds,
                                         isSelected = selectedFixtureId == fix.id,
                                         onClick = { selectedFixtureId = fix.id }
                                     )
@@ -404,14 +410,14 @@ private fun MatchCenterHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Prev GW",
+                    contentDescription = tr("الجولة السابقة", "Prev GW"),
                     tint = if (selectedGwId > 1) FplGreen else FplText.copy(alpha = 0.25f),
                     modifier = Modifier.size(18.dp)
                 )
             }
 
             Text(
-                text = "GW$selectedGwId",
+                text = tr("جولة $selectedGwId", "GW$selectedGwId"),
                 color = FplCyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -425,7 +431,7 @@ private fun MatchCenterHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Next GW",
+                    contentDescription = tr("الجولة التالية", "Next GW"),
                     tint = if (selectedGwId < 38) FplGreen else FplText.copy(alpha = 0.25f),
                     modifier = Modifier.size(18.dp)
                 )
@@ -437,7 +443,7 @@ private fun MatchCenterHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh Matches",
+                    contentDescription = tr("تحديث المباريات", "Refresh Matches"),
                     tint = FplText.copy(alpha = 0.75f),
                     modifier = Modifier.size(16.dp)
                 )
@@ -536,6 +542,8 @@ private fun FixtureMatchItem(
     gwId: Int,
     homeTeam: TeamDto?,
     awayTeam: TeamDto?,
+    playersById: Map<Int, PlayerDto>,
+    myTeamPlayerIds: Set<Int>,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
@@ -573,7 +581,7 @@ private fun FixtureMatchItem(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "إذن الظهور فوق التطبيقات",
+                    text = tr("إذن الظهور فوق التطبيقات", "Display Over Other Apps"),
                     color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 17.sp
@@ -581,7 +589,10 @@ private fun FixtureMatchItem(
             },
             text = {
                 Text(
-                    text = "يستخدم التطبيق إذن «الظهور فوق التطبيقات الأخرى» لعرض نتيجة المباراة المباشرة كنافذة عائمة أثناء تصفحك لتطبيقات أخرى. يمكنك إلغاء هذا الإذن في أي وقت من إعدادات النظام.",
+                    text = tr(
+                        "يستخدم التطبيق إذن «الظهور فوق التطبيقات الأخرى» لعرض نتيجة المباراة المباشرة كنافذة عائمة أثناء تصفحك لتطبيقات أخرى. يمكنك إلغاء هذا الإذن في أي وقت من إعدادات النظام.",
+                        "The app uses the 'Display over other apps' permission to show a floating live match score while you browse other apps. You can revoke this anytime in system settings."
+                    ),
                     color = FplText.copy(alpha = 0.85f),
                     fontSize = 13.sp,
                     lineHeight = 19.sp
@@ -602,12 +613,12 @@ private fun FixtureMatchItem(
                         }
                     }
                 ) {
-                    Text("فتح الإعدادات", color = FplGreen, fontWeight = FontWeight.Bold)
+                    Text(tr("فتح الإعدادات", "Open Settings"), color = FplGreen, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showOverlayPermissionDialog = false }) {
-                    Text("إلغاء", color = FplText.copy(alpha = 0.7f))
+                    Text(tr("إلغاء", "Cancel"), color = FplText.copy(alpha = 0.7f))
                 }
             }
         )
@@ -638,6 +649,17 @@ private fun FixtureMatchItem(
                             isFinished -> "FT"
                             else -> formatFixtureTime12h(fixture.kickoffTime)
                         }
+                        val homeCode = homeTeam?.code ?: 0
+                        val awayCode = awayTeam?.code ?: 0
+                        val myMatchPlayers = myTeamPlayerIds
+                            .mapNotNull { playersById[it] }
+                            .filter { p ->
+                                p.teamId == fixture.teamH || p.teamId == fixture.teamA ||
+                                    (homeCode > 0 && p.teamCode == homeCode) ||
+                                    (awayCode > 0 && p.teamCode == awayCode)
+                            }
+                            .sortedByDescending { it.gwPoints }
+                            .take(6)
                         val started = LiveMatchOverlayService.startDraggingMatch(
                             context = context,
                             fixtureId = fixture.id,
@@ -648,7 +670,10 @@ private fun FixtureMatchItem(
                             awayScore = fixture.teamAScore ?: 0,
                             statusText = statusLabel,
                             startScreenX = screenPt.first,
-                            startScreenY = screenPt.second
+                            startScreenY = screenPt.second,
+                            myPlayerIds = myMatchPlayers.map { it.id }.toIntArray(),
+                            myPlayerNames = myMatchPlayers.map { it.name }.toTypedArray(),
+                            myPlayerPoints = myMatchPlayers.map { it.gwPoints }.toIntArray()
                         )
                         if (started) {
                             isDraggingOverlay = true

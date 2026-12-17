@@ -4,7 +4,6 @@
 
 package com.fawrika.app.features.hub
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,19 +38,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
 import com.fawrika.app.core.designsystem.EmptyState
 import com.fawrika.app.core.designsystem.FdrPalette
-import com.fawrika.app.core.designsystem.USE_SAFE_MODE
+import com.fawrika.app.core.designsystem.TeamBadgeIcon
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.PlayerDto
@@ -69,11 +65,11 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import java.util.Locale
 
-private enum class HubSection(val title: String, val weight: Float) {
-    PRICES("Prices", 1f),
-    LEAGUES("Leagues", 1f),
-    THREATS("Threats", 1f),
-    FDR("FDR", 0.85f)
+private enum class HubSection(val titleAr: String, val titleEn: String, val weight: Float) {
+    PRICES("الأسعار", "Prices", 1f),
+    LEAGUES("الدوريات", "Leagues", 1f),
+    THREATS("التهديدات", "Threats", 1f),
+    FDR("الصعوبة", "FDR", 0.85f)
 }
 
 private data class FdrCellUi(
@@ -119,7 +115,7 @@ fun HubScreen(
         ) {
             HubSection.entries.forEach { section ->
                 HubSectionButton(
-                    title = section.title,
+                    title = tr(section.titleAr, section.titleEn),
                     isSelected = selectedSection == section,
                     onClick = { selectedSection = section },
                     modifier = Modifier.weight(section.weight)
@@ -307,7 +303,7 @@ private fun FdrMatrixSection(
         if (teamSchedules.isEmpty()) {
             EmptyState(
                 icon = Icons.Default.CalendarMonth,
-                title = "No upcoming fixtures available."
+                title = tr("لا توجد مباريات قادمة متاحة حالياً.", "No upcoming fixtures available.")
             )
         } else {
             LazyColumn(
@@ -348,7 +344,7 @@ private fun FdrLegendAndSortHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "FDR ($gwCount GWs):",
+                text = tr("الصعوبة ($gwCount جولات):", "FDR ($gwCount GWs):"),
                 color = FplText.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
@@ -382,7 +378,7 @@ private fun FdrLegendAndSortHeader(
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Text(
-                text = if (sortByEasiest) "Sort: Easiest ⚡" else "Sort: A-Z 🔤",
+                text = if (sortByEasiest) tr("الترتيب: الأسهل ⚡", "Sort: Easiest ⚡") else tr("الترتيب: أ-ي 🔤", "Sort: A-Z 🔤"),
                 color = FplGreen,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -405,7 +401,7 @@ private fun FdrStickyGwHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "CLUB",
+            text = tr("النادي", "CLUB"),
             color = FplCyan,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -459,9 +455,9 @@ private fun FdrTeamScheduleRow(
                 .padding(vertical = 4.dp, horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClubLogoImage(
+            TeamBadgeIcon(
                 teamCode = row.team.code,
-                teamShortName = row.team.shortName,
+                teamShort = row.team.shortName,
                 modifier = Modifier.size(32.dp)
             )
             Spacer(modifier = Modifier.width(7.dp))
@@ -474,7 +470,7 @@ private fun FdrTeamScheduleRow(
                     maxLines = 1
                 )
                 Text(
-                    text = "Avg $avgFormatted",
+                    text = tr("معدل $avgFormatted", "Avg $avgFormatted"),
                     color = when {
                         row.avgDifficulty <= 2.6 -> FplGreen
                         row.avgDifficulty >= 3.6 -> FplPink
@@ -614,77 +610,5 @@ private fun FdrScheduleCell(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ClubLogoImage(
-    teamCode: Int,
-    teamShortName: String,
-    modifier: Modifier = Modifier
-) {
-    val badgeUrl = "https://resources.premierleague.com/premierleague/badges/70/t$teamCode.png"
-
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(FplDarkBg)
-            .border(1.dp, FplText.copy(alpha = 0.12f), CircleShape)
-            .padding(4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (!USE_SAFE_MODE && teamCode > 0) {
-            SubcomposeAsyncImage(
-                model = badgeUrl,
-                contentDescription = teamShortName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-                error = {
-                    FallbackClubShield(teamShortName = teamShortName)
-                }
-            )
-        } else {
-            FallbackClubShield(teamShortName = teamShortName)
-        }
-    }
-}
-
-@Composable
-private fun FallbackClubShield(teamShortName: String) {
-    val (primary, secondary) = remember(teamShortName) {
-        when (teamShortName.uppercase(Locale.US)) {
-            "ARS" -> Color(0xFFEF0107) to Color.White
-            "AVL" -> Color(0xFF670E36) to Color(0xFF95BFE5)
-            "CHE" -> Color(0xFF034694) to Color.White
-            "LIV" -> Color(0xFFC8102E) to Color(0xFFF6EB61)
-            "MCI" -> Color(0xFF6CABDD) to Color.White
-            "MUN" -> Color(0xFFDA291C) to Color(0xFFFBE122)
-            "NEW" -> Color(0xFF241F20) to Color.White
-            "TOT" -> Color(0xFF132257) to Color.White
-            else -> FplPurple to FplCyan
-        }
-    }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val path = Path().apply {
-                moveTo(w * 0.5f, 0f)
-                lineTo(w, h * 0.22f)
-                lineTo(w * 0.85f, h * 0.75f)
-                lineTo(w * 0.5f, h)
-                lineTo(w * 0.15f, h * 0.75f)
-                lineTo(0f, h * 0.22f)
-                close()
-            }
-            drawPath(path, color = primary)
-            drawPath(path, color = secondary, style = Stroke(width = 2.5f))
-        }
-        Text(
-            text = teamShortName.take(3),
-            color = Color.White,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
     }
 }

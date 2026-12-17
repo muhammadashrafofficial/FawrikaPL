@@ -50,7 +50,9 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.ThemeState
 import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 
 @Composable
 internal fun AccountNotificationsSection(
@@ -71,7 +73,7 @@ internal fun AccountNotificationsSection(
     val hasAnyActive = activeCount > 0 || watchedPlayersCount > 0
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountSectionHeader(title = "NOTIFICATIONS & ALERTS")
+        AccountSectionHeader(title = tr("الإشعارات والتنبيهات", "NOTIFICATIONS & ALERTS"))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -87,12 +89,12 @@ internal fun AccountNotificationsSection(
                 AccountSettingsRow(
                     icon = if (activeCount > 0) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
                     iconTint = if (activeCount > 0) FplCyan else FplText.copy(alpha = 0.7f),
-                    title = "Notifications & Alerts",
-                    subtitle = "Manage deadline, price & squad alerts",
+                    title = tr("الإشعارات والتنبيهات", "Notifications & Alerts"),
+                    subtitle = tr("إدارة تنبيهات الديدلاين والأسعار وتشكيلتك", "Manage deadline, price & squad alerts"),
                     onClick = onOpenAlertsDialog,
                     trailingContent = {
                         StatusChipBadge(
-                            text = if (activeCount > 0) "$activeCount / $totalAlerts Active" else "All Off",
+                            text = if (activeCount > 0) tr("$activeCount / $totalAlerts مفعّل", "$activeCount / $totalAlerts Active") else tr("الكل متوقف", "All Off"),
                             accentColor = if (activeCount > 0) FplCyan else FplText.copy(alpha = 0.65f),
                             isHighlighted = activeCount > 0
                         )
@@ -108,17 +110,17 @@ internal fun AccountNotificationsSection(
                 AccountSettingsRow(
                     icon = Icons.Default.NotificationsActive,
                     iconTint = if (watchedPlayersCount > 0) FplGreen else FplCyan,
-                    title = "إشعارات اللاعبين",
+                    title = tr("إشعارات اللاعبين", "Player Alerts"),
                     subtitle = if (watchedPlayersCount == 0) {
-                        "لا توجد تنبيهات مفعّلة حالياً"
+                        tr("لا توجد تنبيهات مفعّلة حالياً", "No active player alerts")
                     } else {
-                        "متابعة $watchedPlayersCount لاعب"
+                        tr("متابعة $watchedPlayersCount لاعب", "Tracking $watchedPlayersCount players")
                     },
                     onClick = onOpenFollowedNotificationsSheet,
                     trailingContent = {
                         if (watchedPlayersCount > 0) {
                             StatusChipBadge(
-                                text = "$watchedPlayersCount Tracked",
+                                text = tr("$watchedPlayersCount متابَع", "$watchedPlayersCount Tracked"),
                                 accentColor = FplGreen,
                                 isHighlighted = true
                             )
@@ -143,6 +145,7 @@ internal fun AccountPreferencesSection(
     onOpenFdrDialog: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val currentTheme = ThemeState.currentMode
     val (currentBg, currentAccent) = when (currentTheme) {
         AppThemeMode.DARK -> Color(0xFF0A0A0A) to Color(0xFFFFFFFF)
@@ -151,7 +154,7 @@ internal fun AccountPreferencesSection(
     val currentFdr = FdrPalette.mode
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountSectionHeader(title = "APP PREFERENCES")
+        AccountSectionHeader(title = tr("تفضيلات التطبيق", "APP PREFERENCES"))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -218,7 +221,7 @@ internal fun AccountPreferencesSection(
                                 )
                             }
                             Text(
-                                text = currentTheme.titleAr,
+                                text = currentTheme.localizedTitle(isArabic),
                                 color = FplGreen,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -237,7 +240,7 @@ internal fun AccountPreferencesSection(
                     icon = Icons.Default.GridView,
                     iconTint = FplGreen,
                     title = strings.fdrTitle,
-                    subtitle = currentFdr.title,
+                    subtitle = currentFdr.localizedTitle(isArabic),
                     onClick = onOpenFdrDialog,
                     trailingContent = {
                         Row(
@@ -282,7 +285,7 @@ internal fun AccountLegalSection(
     onOpenDisclaimerDialog: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountSectionHeader(title = "LEGAL & PRIVACY")
+        AccountSectionHeader(title = tr("الخصوصية والمعلومات القانونية", "LEGAL & PRIVACY"))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -294,8 +297,8 @@ internal fun AccountLegalSection(
                 AccountSettingsRow(
                     icon = Icons.Default.Policy,
                     iconTint = FplCyan,
-                    title = "Privacy Policy · سياسة الخصوصية",
-                    subtitle = "How your data and alerts are handled",
+                    title = tr("سياسة الخصوصية", "Privacy Policy"),
+                    subtitle = tr("كيف نتعامل مع بياناتك وتنبيهاتك", "How your data and alerts are handled"),
                     onClick = onOpenPrivacyDialog
                 )
 
@@ -307,8 +310,8 @@ internal fun AccountLegalSection(
                 AccountSettingsRow(
                     icon = Icons.Default.Info,
                     iconTint = FplOrange,
-                    title = "Disclaimer · إخلاء المسؤولية",
-                    subtitle = "Unofficial Fantasy Premier League companion",
+                    title = tr("إخلاء المسؤولية", "Disclaimer"),
+                    subtitle = tr("تطبيق مساعد غير رسمي لفانتازي الدوري الإنجليزي", "Unofficial Fantasy Premier League companion"),
                     onClick = onOpenDisclaimerDialog
                 )
             }

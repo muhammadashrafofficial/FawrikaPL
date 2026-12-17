@@ -8,22 +8,18 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import com.fawrika.app.core.data.OfficialLineupRepository
 import com.fawrika.app.core.designsystem.AppThemeMode
 import com.fawrika.app.core.designsystem.ThemeState
 import com.fawrika.app.core.designsystem.USE_SAFE_MODE
-import com.fawrika.app.core.designsystem.ClubCrestSpec
-import com.fawrika.app.core.designsystem.CrestPattern
-import com.fawrika.app.core.designsystem.resolveClubCrestSpec
 import com.fawrika.app.core.designsystem.teamsicon.Badge3DRenderer
+import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3D
 import com.fawrika.app.core.designsystem.teamsicon.TeamBadge3DRegistry
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
@@ -52,6 +48,12 @@ data class MatchShareStandout(
     val points: Int?
 )
 
+data class MatchShareMyPlayer(
+    val name: String,
+    val position: String,
+    val points: Int?
+)
+
 data class MatchShareSummary(
     val gwLabel: String,
     val homeName: String,
@@ -64,6 +66,7 @@ data class MatchShareSummary(
     val awayScore: Int,
     val goals: List<MatchShareGoal>,
     val standouts: List<MatchShareStandout>,
+    val myTeamPlayers: List<MatchShareMyPlayer> = emptyList(),
     val provisional: Boolean,
     val minutesAvailable: Boolean
 )
@@ -114,7 +117,8 @@ suspend fun buildMatchShareSummary(
     fixture: FixtureDto,
     homeTeam: TeamDto?,
     awayTeam: TeamDto?,
-    playersById: Map<Int, PlayerDto>
+    playersById: Map<Int, PlayerDto>,
+    myTeamPlayerIds: Set<Int> = emptySet()
 ): MatchShareSummary? {
     val hs = fixture.teamHScore ?: return null
     val aws = fixture.teamAScore ?: return null
@@ -196,13 +200,36 @@ suspend fun buildMatchShareSummary(
             )
         }
 
+    val homeCode = homeTeam?.code ?: 0
+    val awayCode = awayTeam?.code ?: 0
+    val myTeamPlayers = myTeamPlayerIds
+        .mapNotNull { id -> playersById[id] }
+        .filter { p ->
+            p.teamId == fixture.teamH || p.teamId == fixture.teamA ||
+                (homeCode > 0 && p.teamCode == homeCode) ||
+                (awayCode > 0 && p.teamCode == awayCode)
+        }
+        .sortedWith(
+            compareByDescending<PlayerDto> { points?.get(it.id) ?: Int.MIN_VALUE }
+                .thenBy { it.name }
+        )
+        .take(6)
+        .map { p ->
+            MatchShareMyPlayer(
+                name = p.name,
+                position = positionLabel(p.position),
+                points = points?.get(p.id)
+            )
+        }
+
     return MatchShareSummary(
         gwLabel = fixture.event?.let { "GW $it" } ?: "",
         homeName = homeTeam?.name ?: "Home", awayName = awayTeam?.name ?: "Away",
         homeShort = homeTeam?.shortName ?: "HOM", awayShort = awayTeam?.shortName ?: "AWY",
-        homeCode = homeTeam?.code ?: 0, awayCode = awayTeam?.code ?: 0,
+        homeCode = homeCode, awayCode = awayCode,
         homeScore = hs, awayScore = aws,
         goals = goals, standouts = standouts,
+        myTeamPlayers = myTeamPlayers,
         provisional = !fixture.finished,
         minutesAvailable = minutesAvailable
     )
@@ -256,86 +283,12 @@ object MatchShareImage {
         }
     }
 
-    /** نسخة Canvas من SafeVectorClubBadge في designsystem (نفس الدرع والأنماط والشريط والحد والنص). */
-    private fun Canvas.crest(
-        left: Float,
-        top: Float,
-        size: Float,
-        spec: ClubCrestSpec,
-        label: String
-    ) {
-        val w = size;
-        val h = size;
-        val pad = w * 0.06f
-        save(); translate(left, top)
-        val shield = Path().apply {
-            moveTo(pad, h * 0.14f)
-            quadTo(w * 0.5f, pad * 0.4f, w - pad, h * 0.14f)
-            lineTo(w - pad, h * 0.54f)
-            cubicTo(w - pad, h * 0.78f, w * 0.68f, h * 0.90f, w * 0.5f, h - pad)
-            cubicTo(w * 0.32f, h * 0.90f, pad, h * 0.78f, pad, h * 0.54f)
-            close()
-        }
-
-        fun fill(c: androidx.compose.ui.graphics.Color) =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.toArgb() }
-        save(); clipPath(shield)
-        drawRect(0f, 0f, w, h, fill(spec.primary))
-        when (spec.pattern) {
-            CrestPattern.SOLID -> Unit
-            CrestPattern.HALVES -> drawRect(w * 0.5f, 0f, w, h, fill(spec.secondary))
-            CrestPattern.STRIPES -> {
-                val sw = w / 5; for (i in 0 until 5) if (i % 2 == 1) drawRect(
-                    i * sw,
-                    0f,
-                    (i + 1) * sw,
-                    h,
-                    fill(spec.secondary)
-                )
-            }
-
-            CrestPattern.DIAGONAL_SASH -> drawPath(Path().apply {
-                moveTo(0f, h * 0.75f); lineTo(w * 0.75f, 0f); lineTo(w, 0f); lineTo(
-                w,
-                h * 0.25f
-            ); lineTo(w * 0.25f, h); lineTo(0f, h); close()
-            }, fill(spec.secondary))
-
-            CrestPattern.TOP_BAND -> drawRect(0f, 0f, w, h * 0.32f, fill(spec.secondary))
-        }
-        val bandTop = h * 0.36f;
-        val bandH = h * 0.30f
-        drawRect(0f, bandTop, w, bandTop + bandH, Paint().apply { color = 0xD60B0F19.toInt() })
-        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = (spec.rimColor.copy(alpha = 0.75f)).toArgb(); strokeWidth =
-            (h * 0.022f).coerceAtLeast(1f)
-        }
-        drawLine(0f, bandTop, w, bandTop, rim); drawLine(
-            0f,
-            bandTop + bandH,
-            w,
-            bandTop + bandH,
-            rim
-        )
-        restore()
-        drawPath(shield, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = spec.rimColor.toArgb(); style = Paint.Style.STROKE; strokeWidth =
-            (w * 0.065f).coerceAtLeast(1.5f)
-        })
-        val p = tp((w * 0.24f).coerceIn(14f, 60f), 0xFFFFFFFF.toInt(), true).apply {
-            textAlign = Paint.Align.CENTER
-        }
-        val fm = p.fontMetrics
-        drawText(label, w / 2f, h * 0.51f - (fm.ascent + fm.descent) / 2f, p)
-        restore()
-    }
-
     suspend fun share(context: Context, summary: MatchShareSummary, chooserTitle: String) {
         // نلتقط الثيم مرة واحدة: LIGHT = الفاتح، غير كده = الداكن (الفحمي)
         val light = ThemeState.currentMode == AppThemeMode.LIGHT
         val safeMode = USE_SAFE_MODE
-        val homeSpec = resolveClubCrestSpec(summary.homeCode, summary.homeShort)
-        val awaySpec = resolveClubCrestSpec(summary.awayCode, summary.awayShort)
+        val homeBadge3D = TeamBadge3DRegistry.resolve(summary.homeCode, summary.homeShort)
+        val awayBadge3D = TeamBadge3DRegistry.resolve(summary.awayCode, summary.awayShort)
 
         val send = withContext(Dispatchers.IO) {
             val bg1 = if (light) 0xFFF6F7FB.toInt() else 0xFF0A0A0B.toInt()
@@ -357,7 +310,11 @@ object MatchShareImage {
             val standTop = goalsTop + goalsH + 32f
             val standH =
                 if (summary.standouts.isEmpty()) 0f else 80f + summary.standouts.size * 72f + 56f
-            val footerTop = (if (standH > 0f) standTop + standH else goalsTop + goalsH) + 36f
+            val afterStandBottom = if (standH > 0f) standTop + standH else goalsTop + goalsH
+            val impactTop = afterStandBottom + 32f
+            val impactH =
+                if (summary.myTeamPlayers.isEmpty()) 0f else 84f + summary.myTeamPlayers.size * 64f + 28f
+            val footerTop = (if (impactH > 0f) impactTop + impactH else afterStandBottom) + 36f
             val H = (footerTop + 62f).toInt()
 
             val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -380,7 +337,7 @@ object MatchShareImage {
                     Paint.Align.RIGHT
                 )
 
-                fun badge(bmp: Bitmap?, cx: Float, teamCode: Int?, spec: ClubCrestSpec, short: String) {
+                fun badge(bmp: Bitmap?, cx: Float, badge3D: TeamBadge3D?, short: String) {
                     if (bmp != null) {
                         c.drawBitmap(
                             bmp,
@@ -388,22 +345,15 @@ object MatchShareImage {
                             RectF(cx - 90f, 160f, cx + 90f, 340f),
                             Paint(Paint.FILTER_BITMAP_FLAG)
                         )
+                    } else if (badge3D != null) {
+                        Badge3DRenderer.draw(c, badge3D, cx - 90f, 160f, 180f, 180f)
                     } else {
-                        val badge3D = TeamBadge3DRegistry.resolve(teamCode, short)
-                        if (badge3D != null) {
-                            Badge3DRenderer.draw(c, badge3D, cx - 90f, 160f, 180f, 180f)
-                        } else {
-                            c.crest(
-                                cx - 90f,
-                                160f,
-                                180f,
-                                spec,
-                                short.trim().uppercase().take(3).ifEmpty { "FC" })
-                        }
+                        c.drawCircle(cx, 250f, 80f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E293B.toInt() })
+                        c.txt(short.trim().uppercase().take(3).ifEmpty { "FC" }, cx, 232f, 40f, white, true, Paint.Align.CENTER)
                     }
                 }
-                badge(homeBadge, 230f, summary.homeCode, homeSpec, summary.homeShort)
-                badge(awayBadge, 850f, summary.awayCode, awaySpec, summary.awayShort)
+                badge(homeBadge, 230f, homeBadge3D, summary.homeShort)
+                badge(awayBadge, 850f, awayBadge3D, summary.awayShort)
                 c.txt(
                     "${summary.homeScore} - ${summary.awayScore}",
                     W / 2f,
@@ -442,11 +392,12 @@ object MatchShareImage {
                 goals.forEach { gl ->
                     if (gl.minute != null) c.txt(gl.minute, 84f, y + 4f, 28f, ac2, true)
                     val side = if (gl.isHome) summary.homeShort else summary.awayShort
-                    val spec = if (gl.isHome) homeSpec else awaySpec
+                    val badge3D = if (gl.isHome) homeBadge3D else awayBadge3D
                     val pillW = maxOf(92f, measure(side, 22f, true) + 36f)
                     val pillL = x1 - 36f - pillW
                     val pillRect = RectF(pillL, y + 4f, x1 - 36f, y + 42f)
-                    val pillFill = spec.primary.toArgb()
+                    val pillFill = badge3D?.baseColor ?: 0xFF37003C.toInt()
+                    val pillRim = badge3D?.rimColor ?: 0xFF00FF87.toInt()
                     // لون النص حسب سطوع خلفية الكبسولة (ليدز مثلاً أبيض)، مش أبيض دايماً
                     val pillInkColor =
                         if (luminance(pillFill) > 0.55f) 0xFF111111.toInt() else white
@@ -456,7 +407,7 @@ object MatchShareImage {
                         19f,
                         Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillFill })
                     c.drawRoundRect(pillRect, 19f, 19f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = spec.rimColor.toArgb(); style = Paint.Style.STROKE; strokeWidth = 2f
+                        color = pillRim; style = Paint.Style.STROKE; strokeWidth = 2f
                     })
                     c.txt(
                         side,
@@ -538,6 +489,69 @@ object MatchShareImage {
                             mu,
                             false
                         )
+                }
+                if (summary.myTeamPlayers.isNotEmpty()) {
+                    panelBox(impactTop, impactH)
+                    c.txt("YOUR FANTASY IMPACT", 84f, impactTop + 26f, 24f, ac2, true)
+                    val knownPts = summary.myTeamPlayers.mapNotNull { it.points }
+                    if (knownPts.isNotEmpty()) {
+                        val totalLabel = "TOTAL ${knownPts.sum()} pts"
+                        val badgeW = maxOf(176f, measure(totalLabel, 22f, true) + 36f)
+                        val badgeRect = RectF(x1 - 36f - badgeW, impactTop + 18f, x1 - 36f, impactTop + 60f)
+                        c.drawRoundRect(badgeRect, 21f, 21f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ac2 })
+                        c.txt(
+                            totalLabel,
+                            badgeRect.centerX(),
+                            impactTop + 26f,
+                            22f,
+                            pillInk,
+                            true,
+                            Paint.Align.CENTER
+                        )
+                    }
+                    var iy = impactTop + 84f
+                    summary.myTeamPlayers.forEach { mp ->
+                        val pillW = 124f
+                        val maxName = x1 - 36f - pillW - 84f - 110f
+                        c.txt(
+                            mp.name,
+                            84f,
+                            iy + 4f,
+                            29f,
+                            tx,
+                            true,
+                            maxWidth = maxName.coerceAtLeast(160f)
+                        )
+                        val nameW = minOf(measure(mp.name, 29f, true), maxName.coerceAtLeast(160f))
+                        c.txt(
+                            mp.position,
+                            84f + nameW + 18f,
+                            iy + 10f,
+                            22f,
+                            mu,
+                            false
+                        )
+                        val ptsText = mp.points?.let { "$it pts" } ?: "—"
+                        val ptsFill = if ((mp.points ?: 0) >= 6) ac else panel
+                        val ptsInk = if ((mp.points ?: 0) >= 6) pillInk else tx
+                        val pRect = RectF(x1 - 36f - pillW, iy, x1 - 36f, iy + 46f)
+                        c.drawRoundRect(pRect, 23f, 23f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ptsFill })
+                        if ((mp.points ?: 0) < 6) {
+                            c.drawRoundRect(pRect, 23f, 23f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = ac2; style = Paint.Style.STROKE; strokeWidth = 2f
+                            })
+                        }
+                        c.txt(
+                            ptsText,
+                            pRect.centerX(),
+                            iy + 7f,
+                            24f,
+                            ptsInk,
+                            true,
+                            Paint.Align.CENTER
+                        )
+                        iy += 64f
+                    }
                 }
                 c.txt("Made with Fawrika", 64f, footerTop, 26f, ac, true)
                 if (!summary.minutesAvailable)

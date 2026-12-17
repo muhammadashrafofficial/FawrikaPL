@@ -14,7 +14,12 @@ import com.fawrika.app.widget.LivePointsWidgetProvider
 
 enum class AppThemeMode(val id: Int, val titleAr: String) {
     LIGHT(2, "Light Mode"),
-    DARK(3, "Dark Mode")
+    DARK(3, "Dark Mode");
+
+    fun localizedTitle(isArabic: Boolean): String = when (this) {
+        LIGHT -> if (isArabic) "الوضع الفاتح" else "Light Mode"
+        DARK -> if (isArabic) "الوضع الداكن" else "Dark Mode"
+    }
 }
 
 object ThemeState {

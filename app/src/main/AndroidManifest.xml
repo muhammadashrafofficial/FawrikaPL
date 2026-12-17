@@ -14,9 +14,9 @@
     <application
         android:name=".FawrikaApp"
         android:allowBackup="false"
-        android:icon="@mipmap/logoo"
+        android:icon="@mipmap/logowhite"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/logoo"
+        android:roundIcon="@mipmap/logowhite"
         android:supportsRtl="true"
         android:theme="@style/Theme.FawrikaPL">
 

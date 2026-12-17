@@ -33,6 +33,7 @@ import com.fawrika.app.core.localization.AppLanguageManager
 import com.fawrika.app.core.localization.ProvideAppLocalization
 import com.fawrika.app.core.notifications.FplAlertNotificationHelper
 import com.fawrika.app.core.notifications.FplAlertsScheduler
+import com.fawrika.app.core.notifications.NotificationChannels
 import com.fawrika.app.main.FplMainScreen
 import com.fawrika.app.core.designsystem.FplCyan
 import com.fawrika.app.core.designsystem.FplDarkBg
@@ -81,6 +82,8 @@ class MainActivity : ComponentActivity() {
             fun updateAppLanguage(newLanguage: AppLanguage) {
                 if (currentLanguage == newLanguage) return
                 AppLanguageManager.saveLanguage(context, newLanguage)
+                NotificationChannels.registerAll(context.applicationContext)
+                FplAlertNotificationHelper.ensureChannels(context.applicationContext)
             }
 
             val colorScheme = if (isLight) {

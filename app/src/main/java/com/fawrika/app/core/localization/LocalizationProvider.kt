@@ -36,6 +36,7 @@ object AppLanguageManager {
     }
 
     fun getSavedLanguage(context: Context): AppLanguage {
+        if (listenerRegistered) return currentLanguage
         val prefs = AppDataStores.main.read(context)
         return AppLanguage.fromCode(prefs[MainPrefsKeys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code)
     }
@@ -74,3 +75,14 @@ fun ProvideAppLocalization(
         content = content
     )
 }
+
+@Composable
+fun tr(ar: String, en: String): String =
+    if (LocalAppLanguage.current == AppLanguage.ARABIC) ar else en
+
+fun tr(context: Context, ar: String, en: String): String =
+    if (AppLanguageManager.getSavedLanguage(context) == AppLanguage.ARABIC) ar else en
+
+fun tr(language: AppLanguage, ar: String, en: String): String =
+    if (language == AppLanguage.ARABIC) ar else en
+

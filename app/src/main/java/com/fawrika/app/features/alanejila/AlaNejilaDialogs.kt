@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.designsystem.FdrPalette
@@ -27,6 +28,7 @@ import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.network.FplNativeNetwork
 import com.fawrika.app.core.designsystem.*
+import com.fawrika.app.core.localization.tr
 import java.util.Locale
 
 @Composable
@@ -39,23 +41,26 @@ internal fun ResetDraftConfirmDialog(
         onDismissRequest = onDismiss,
         containerColor = FplSurface,
         title = {
-            Text(text = "تفريغ التشكيلة؟", color = FplText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+            Text(text = tr("تفريغ التشكيلة؟", "Clear Squad?"), color = FplText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
         },
         text = {
             Text(
-                text = "هيتمسح كل اللاعبين والكابتن والنائب من تشكيلة GW$nextGwId. مش هينفع ترجع فيها.",
+                text = tr(
+                    "سيتم حذف كل اللاعبين والكابتن والنائب من تشكيلة الجولة $nextGwId. لا يمكن التراجع عن هذا الإجراء.",
+                    "All players, captain, and vice-captain will be cleared from GW$nextGwId squad. This cannot be undone."
+                ),
                 color = FplText.copy(alpha = 0.85f),
                 fontSize = 14.sp
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(text = "تفريغ", color = FplPink, fontWeight = FontWeight.Bold)
+                Text(text = tr("تفريغ", "Clear"), color = FplPink, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "إلغاء", color = FplText, fontWeight = FontWeight.Bold)
+                Text(text = tr("إلغاء", "Cancel"), color = FplText, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -73,13 +78,13 @@ internal fun SquadValidationDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Warning, contentDescription = null, tint = FplPink)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "أكمل تشكيلتك أولاً", color = FplText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text(text = tr("أكمل تشكيلتك أولاً", "Complete Your Squad First"), color = FplText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "لا يمكن حفظ التشكيلة قبل استيفاء الشروط التالية:",
+                    text = tr("لا يمكن حفظ التشكيلة قبل استيفاء الشروط التالية:", "Please fix the following before saving your squad:"),
                     color = FplText.copy(alpha = 0.8f),
                     fontSize = 13.sp
                 )
@@ -93,7 +98,7 @@ internal fun SquadValidationDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
-                Text("حسناً، سأكملها الآن", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+                Text(tr("حسناً، سأكملها الآن", "Got it"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
             }
         }
     )
@@ -125,7 +130,14 @@ internal fun SlotActionDialog(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text(text = player.name, color = FplText, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    Text(
+                        text = player.name,
+                        color = FplText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(text = "£${player.price}m • ${player.positionName}", color = FplText, fontSize = 12.sp)
                 }
             }
@@ -140,7 +152,7 @@ internal fun SlotActionDialog(
                     Icon(Icons.Default.SwapVert, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isBenchSlot) "Substitute In" else "Substitute / Swap",
+                        text = if (isBenchSlot) tr("إشراك كبديل", "Substitute In") else tr("تبديل اللاعب", "Substitute / Swap"),
                         color = FplPurple,
                         fontWeight = FontWeight.Bold
                     )
@@ -154,7 +166,7 @@ internal fun SlotActionDialog(
                     ) {
                         Icon(Icons.Default.Star, contentDescription = null, tint = Color.Black)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Captain (C) ×2", color = FplPurple, fontWeight = FontWeight.Bold)
+                        Text(tr("تعيين كابتن (C) ×2", "Captain (C) ×2"), color = FplPurple, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -164,7 +176,7 @@ internal fun SlotActionDialog(
                     ) {
                         Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Color.Black)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Vice-Captain (V)", color = FplPurple, fontWeight = FontWeight.Bold)
+                        Text(tr("نائب الكابتن (V)", "Vice-Captain (V)"), color = FplPurple, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -175,7 +187,7 @@ internal fun SlotActionDialog(
                 ) {
                     Icon(Icons.Default.SwapCalls, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Transfer / Replace", color = FplPurple, fontWeight = FontWeight.Bold)
+                    Text(tr("استبدال / انتقال", "Transfer / Replace"), color = FplPurple, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -185,7 +197,7 @@ internal fun SlotActionDialog(
                 ) {
                     Icon(Icons.Default.BarChart, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Player Stats", color = FplPurple, fontWeight = FontWeight.Bold)
+                    Text(tr("إحصائيات اللاعب", "Player Stats"), color = FplPurple, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -195,13 +207,13 @@ internal fun SlotActionDialog(
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, tint = FplPink)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Remove from Squad", color = FplPink, fontWeight = FontWeight.Bold)
+                    Text(tr("إزالة من التشكيلة", "Remove from Squad"), color = FplPink, fontWeight = FontWeight.Bold)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FplText.copy(alpha = 0.7f))
+                Text(tr("إغلاق", "Close"), color = FplText.copy(alpha = 0.7f))
             }
         }
     )
@@ -237,7 +249,14 @@ internal fun DraftPlayerStatsWithFdrDialog(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    Text(text = player.name, color = FplText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = player.name,
+                        color = FplText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = "${team?.name ?: "Premier League"} • ${player.positionName} • £${player.price}m",
                         color = FplCyan,
@@ -270,10 +289,10 @@ internal fun DraftPlayerStatsWithFdrDialog(
                         .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    StatMiniBox(label = "Total Pts", value = "${player.totalPoints}", highlight = true)
-                    StatMiniBox(label = "GW Pts", value = "${player.gwPoints}")
-                    StatMiniBox(label = "Form", value = player.form)
-                    StatMiniBox(label = "Selected", value = "${player.ownership}%")
+                    StatMiniBox(label = tr("الإجمالي", "Total Pts"), value = "${player.totalPoints}", highlight = true)
+                    StatMiniBox(label = tr("الجولة", "GW Pts"), value = "${player.gwPoints}")
+                    StatMiniBox(label = tr("الفورمة", "Form"), value = player.form)
+                    StatMiniBox(label = tr("الملكية", "Selected"), value = "${player.ownership}%")
                 }
 
                 Row(
@@ -284,16 +303,16 @@ internal fun DraftPlayerStatsWithFdrDialog(
                         .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    StatMiniBox(label = "Goals", value = "${player.goalsScored}")
-                    StatMiniBox(label = "Assists", value = "${player.assists}")
-                    StatMiniBox(label = "Bonus", value = "${player.bonus}")
-                    StatMiniBox(label = "CS", value = "${player.cleanSheets}")
-                    StatMiniBox(label = "Mins", value = "${player.minutes}")
+                    StatMiniBox(label = tr("أهداف", "Goals"), value = "${player.goalsScored}")
+                    StatMiniBox(label = tr("صناعة", "Assists"), value = "${player.assists}")
+                    StatMiniBox(label = tr("بونص", "Bonus"), value = "${player.bonus}")
+                    StatMiniBox(label = tr("كلين شيت", "CS"), value = "${player.cleanSheets}")
+                    StatMiniBox(label = tr("دقائق", "Mins"), value = "${player.minutes}")
                 }
 
                 if (upcomingFdrList.isNotEmpty()) {
                     HorizontalDivider(color = FplText.copy(alpha = 0.1f))
-                    Text(text = "Upcoming Fixtures (FDR)", color = FplText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(text = tr("المباريات القادمة (FDR)", "Upcoming Fixtures (FDR)"), color = FplText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -330,7 +349,7 @@ internal fun DraftPlayerStatsWithFdrDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
-                Text("Close", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+                Text(tr("إغلاق", "Close"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
             }
         }
     )
@@ -383,13 +402,16 @@ internal fun DraftPlayerPickerDialog(
         title = {
             Column {
                 Text(
-                    text = "Select ${positionLabelOf(requiredPosition)} Player",
+                    text = tr("اختر لاعب (${positionLabelOf(requiredPosition)})", "Select ${positionLabelOf(requiredPosition)} Player"),
                     color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 17.sp
                 )
                 Text(
-                    text = "Budget: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m • Max 3 per club",
+                    text = tr(
+                        "الميزانية: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m • حد أقصى 3 لكل نادٍ",
+                        "Budget: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m • Max 3 per club"
+                    ),
                     color = FplGreen,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -401,7 +423,7 @@ internal fun DraftPlayerPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
+                    placeholder = { Text(tr("ابحث عن لاعب أو نادٍ...", "Search player or club..."), color = FplText.copy(alpha = 0.5f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -435,15 +457,21 @@ internal fun DraftPlayerPickerDialog(
                                     when {
                                         !underClubLimit -> Toast.makeText(
                                             context,
-                                            "لا يمكن اختيار أكثر من 3 لاعبين من فريق ${team?.name ?: "واحد"}!",
+                                            tr(
+                                                context,
+                                                "لا يمكن اختيار أكثر من 3 لاعبين من فريق ${team?.name ?: "واحد"}!",
+                                                "Max 3 players allowed from ${team?.name ?: "one club"}!"
+                                            ),
                                             Toast.LENGTH_SHORT
                                         ).show()
 
                                         !canAfford -> Toast.makeText(
                                             context,
-                                            "الميزانية غير كافية! (سعر اللاعب: £${player.price}m - المتاح: £${
-                                                String.format(Locale.US, "%.1f", maxAffordablePrice)
-                                            }m)",
+                                            tr(
+                                                context,
+                                                "الميزانية غير كافية! (سعر اللاعب: £${player.price}m - المتاح: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m)",
+                                                "Insufficient budget! (Price: £${player.price}m - Available: £${String.format(Locale.US, "%.1f", maxAffordablePrice)}m)"
+                                            ),
                                             Toast.LENGTH_SHORT
                                         ).show()
 
@@ -470,7 +498,10 @@ internal fun DraftPlayerPickerDialog(
                                         fontSize = 13.sp
                                     )
                                     Text(
-                                        text = "${team?.shortName ?: "PL"} • £${player.price}m • ${player.totalPoints} pts",
+                                        text = tr(
+                                            "${team?.shortName ?: "PL"} • £${player.price}m • ${player.totalPoints} ن",
+                                            "${team?.shortName ?: "PL"} • £${player.price}m • ${player.totalPoints} pts"
+                                        ),
                                         color = if (isSelectable) FplText.copy(alpha = 0.65f) else FplText.copy(alpha = 0.3f),
                                         fontSize = 11.sp
                                     )
@@ -479,15 +510,15 @@ internal fun DraftPlayerPickerDialog(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "Form: ${player.form}",
+                                    text = tr("فورمة: ${player.form}", "Form: ${player.form}"),
                                     color = if (isSelectable) FplGreen else FplText.copy(alpha = 0.3f),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (!underClubLimit) {
-                                    Text(text = "Max 3 from club", color = FplPink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = tr("الحد الأقصى 3", "Max 3 from club"), color = FplPink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 } else if (!canAfford) {
-                                    Text(text = "Too expensive", color = FplPink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = tr("أغلى من الميزانية", "Too expensive"), color = FplPink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -497,7 +528,163 @@ internal fun DraftPlayerPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = FplCyan, fontWeight = FontWeight.Bold)
+                Text(tr("إلغاء", "Cancel"), color = FplCyan, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun AutoPickStrategyDialog(
+    hasExistingPlayers: Boolean,
+    hasEmptySlots: Boolean,
+    onConfirm: (AutoPickStrategy, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedStrategy by remember { mutableStateOf(AutoPickStrategy.EASIEST_FDR) }
+    var fillOnlyEmpty by remember(hasExistingPlayers, hasEmptySlots) {
+        mutableStateOf(hasExistingPlayers && hasEmptySlots)
+    }
+
+    val options = listOf(
+        Triple(
+            AutoPickStrategy.EASIEST_FDR,
+            tr("أسهل مباريات قادمة (FDR)", "Easiest Upcoming Fixtures (FDR)"),
+            tr("يختار لاعبين بأسهل جدول خلال الـ 3 جولات القادمة", "Prioritizes clubs with lowest FDR over next 3 GWs")
+        ),
+        Triple(
+            AutoPickStrategy.BEST_FORM,
+            tr("أعلى فورمة حالية", "Best Current Form"),
+            tr("يعتمد على أعلى اللاعبين تألقاً في الجولات الأخيرة", "Focuses on the hottest in-form players right now")
+        ),
+        Triple(
+            AutoPickStrategy.HIGHEST_POINTS,
+            tr("أعلى نقاط إجمالية", "Highest Total Points"),
+            tr("يختار أكثر اللاعبين حصداً للنقاط ضمن الميزانية", "Picks top season point scorers within budget")
+        )
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FplSurface,
+        title = {
+            Column {
+                Text(
+                    text = tr("تشكيلة تلقائية ذكية", "Smart Auto-Pick"),
+                    color = FplText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp
+                )
+                Text(
+                    text = tr(
+                        "تلتزم بميزانية £100.0m وحد 3 لاعبين من نفس النادي",
+                        "Respects £100.0m budget & max 3 players per club"
+                    ),
+                    color = FplGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { (strategy, title, subtitle) ->
+                    val isSelected = selectedStrategy == strategy
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) FplGreen.copy(alpha = 0.16f) else FplDarkBg.copy(alpha = 0.55f))
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) FplGreen else FplText.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { selectedStrategy = strategy }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { selectedStrategy = strategy },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = FplGreen,
+                                unselectedColor = FplText.copy(alpha = 0.5f)
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                color = FplText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = subtitle,
+                                color = FplText.copy(alpha = 0.65f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+
+                if (hasExistingPlayers) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(FplDarkBg.copy(alpha = 0.45f))
+                            .clickable(enabled = hasEmptySlots) { fillOnlyEmpty = !fillOnlyEmpty }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("ملء الخانات الفارغة فقط", "Fill empty slots only"),
+                                color = if (hasEmptySlots) FplText else FplText.copy(alpha = 0.45f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (hasEmptySlots) {
+                                    tr("الإبقاء على لاعبيك الحاليين وإكمال الباقي", "Keep your current players and fill remaining slots")
+                                } else {
+                                    tr("التشكيلة مكتملة؛ سيتم بناء تشكيلة جديدة بالكامل", "Squad is full; will rebuild all 15 slots")
+                                },
+                                color = FplText.copy(alpha = 0.6f),
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = fillOnlyEmpty && hasEmptySlots,
+                            onCheckedChange = { if (hasEmptySlots) fillOnlyEmpty = it },
+                            enabled = hasEmptySlots,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = FplPurple,
+                                checkedTrackColor = FplGreen
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedStrategy, fillOnlyEmpty && hasEmptySlots) },
+                colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
+            ) {
+                Text(
+                    text = tr("تطبيق التشكيلة", "Apply Auto-Pick"),
+                    color = FplPurple,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr("إلغاء", "Cancel"), color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
     )

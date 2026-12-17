@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
 import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -147,7 +148,12 @@ fun ManagerAccountScreen(
             )
         }
 
-        // ─── 4. عن التطبيق والخصوصية ───
+        // ─── 4. الأداء والكاش المحلي وسجل التشخيص ───
+        item {
+            AccountPerformanceSection()
+        }
+
+        // ─── 5. عن التطبيق والخصوصية ───
         item {
             AccountLegalSection(
                 onOpenPrivacyDialog = { showPrivacyDialog = true },
@@ -182,7 +188,7 @@ fun ManagerAccountScreen(
                     onClearAllWatchedPlayers()
                     Toast.makeText(
                         context,
-                        "🔕 تم إلغاء إشعارات جميع اللاعبين ($clearedCount)",
+                        tr(context, "🔕 تم إلغاء إشعارات جميع اللاعبين ($clearedCount)", "🔕 Cleared alerts for all players ($clearedCount)"),
                         Toast.LENGTH_SHORT
                     ).show()
                 }

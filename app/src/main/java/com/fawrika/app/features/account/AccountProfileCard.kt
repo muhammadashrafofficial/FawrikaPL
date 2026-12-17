@@ -57,6 +57,7 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.StatColumn
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.ManagerDto
 
 @Composable
@@ -130,7 +131,7 @@ internal fun ManagerProfileCard(
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "Manager: ${managerInfo.playerName}",
+                                    text = tr("المدرب: ${managerInfo.playerName}", "Manager: ${managerInfo.playerName}"),
                                     color = FplText.copy(alpha = 0.78f),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -158,7 +159,7 @@ internal fun ManagerProfileCard(
                                         )
                                         Toast.makeText(
                                             context,
-                                            "Copied ID: #$savedManagerId",
+                                            tr(context, "تم نسخ المعرّف: #$savedManagerId", "Copied ID: #$savedManagerId"),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -172,7 +173,7 @@ internal fun ManagerProfileCard(
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = "Copy ID",
+                                    contentDescription = tr("نسخ المعرّف", "Copy ID"),
                                     tint = FplText.copy(alpha = 0.65f),
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -395,7 +396,7 @@ internal fun ManagerProfileCard(
                                 onManagerIdInputChange(newValue)
                             }
                         },
-                        label = { Text("Write ID here (ex: 123456)") },
+                        label = { Text(tr("اكتب رقم المعرّف هنا (مثال: 123456)", "Write ID here (ex: 123456)")) },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
                             imeAction = ImeAction.Done
@@ -467,7 +468,7 @@ internal fun ManagerProfileCard(
                                     FplText.copy(alpha = 0.3f)
                                 )
                             ) {
-                                Text("Cancel", color = FplText)
+                                Text(tr("إلغاء", "Cancel"), color = FplText)
                             }
                         }
                     }

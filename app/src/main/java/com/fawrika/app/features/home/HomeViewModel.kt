@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.ManagerDto
@@ -244,7 +245,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 uiState.update {
                     it.copy(
                         isLoadingFixtures = false,
-                        fixturesError = "تعذر تحميل جدول المباريات القادمة"
+                        fixturesError = tr(
+                            getApplication(),
+                            "تعذر تحميل جدول المباريات القادمة",
+                            "Failed to load upcoming fixtures"
+                        )
                     )
                 }
             }

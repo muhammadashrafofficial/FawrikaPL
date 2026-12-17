@@ -23,6 +23,7 @@ import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.FplRepository
 import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
+import com.fawrika.app.core.localization.tr
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.coroutines.cancellation.CancellationException
@@ -40,7 +41,7 @@ class FplNotificationWorker(
             val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val ch = NotificationChannel(
                 BG_SYNC_SILENT_CHANNEL,
-                "مزامنة الإشعارات في الخلفية",
+                tr(appContext, "مزامنة الإشعارات في الخلفية", "Background Notification Sync"),
                 NotificationManager.IMPORTANCE_LOW
             ).apply { setShowBadge(false) }
             nm.createNotificationChannel(ch)
@@ -48,7 +49,7 @@ class FplNotificationWorker(
         val notification = NotificationCompat.Builder(appContext, BG_SYNC_SILENT_CHANNEL)
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(appContext.getString(R.string.app_name))
-            .setContentText("جاري تحديث تنبيهات الفانتازي...")
+            .setContentText(tr(appContext, "جاري تحديث تنبيهات الفانتازي...", "Updating FPL alerts..."))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()
@@ -123,7 +124,7 @@ class FplNotificationWorker(
                     cachedGw.finished
 
             if (deadlineAlertsEnabled) {
-                FplNotificationHelper.evaluateAndSendDeadlineAlert(
+                FplNotificationHelper.evaluateAndSendSmartDeadlineAlert(
                     appContext,
                     deadlineEnabledOverride = true
                 )
@@ -148,7 +149,7 @@ class FplNotificationWorker(
             }
 
             if (deadlineAlertsEnabled) {
-                FplNotificationHelper.evaluateAndSendDeadlineAlert(
+                FplNotificationHelper.evaluateAndSendSmartDeadlineAlert(
                     appContext,
                     deadlineEnabledOverride = true
                 )

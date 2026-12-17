@@ -37,6 +37,7 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.LeagueCategory
 import com.fawrika.app.core.model.LeagueSortMode
 import com.fawrika.app.core.model.LeagueStandingEntryDto
@@ -63,14 +64,17 @@ internal fun LeaguesNoManagerCard(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "لم يتم ربط كود الفريق",
+                    text = tr("لم يتم ربط كود الفريق", "Team ID Not Linked"),
                     color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "يرجى إدخال كود فريقك (Manager ID) في قسم (حسابي) أولاً لعرض الدوريات المشترك بها وترتيبك فيها.",
+                    text = tr(
+                        "يرجى إدخال كود فريقك (Manager ID) في قسم (حسابي) أولاً لعرض الدوريات المشترك بها وترتيبك فيها.",
+                        "Please enter your Manager ID in the Account tab first to view your leagues and standings."
+                    ),
                     color = FplText.copy(alpha = 0.7f),
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
@@ -81,7 +85,7 @@ internal fun LeaguesNoManagerCard(
                     colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Go to my account", color = FplPurple, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("الذهاب إلى حسابي", "Go to my account"), color = FplPurple, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -135,7 +139,7 @@ internal fun LeagueStandingsDetailView(
                         .clip(CircleShape)
                         .background(FplSurface)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("رجوع", "Back"), tint = FplGreen)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
@@ -147,21 +151,22 @@ internal fun LeagueStandingsDetailView(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val monthLabel = tr(selectedMonth.titleAr, selectedMonth.nameAr.trim())
                     val subTitle = when {
                         hasFailedPages ->
-                            "⚠ Partial list: some pages failed to load"
+                            tr("⚠ قائمة جزئية: تعذر تحميل بعض الصفحات", "⚠ Partial list: some pages failed to load")
                         !standingsComplete ->
-                            "Top $rawStandingsCount managers"
+                            tr("أفضل $rawStandingsCount مدرب", "Top $rawStandingsCount managers")
                         sortMode == LeagueSortMode.WEEKLY && isCalculatingLiveGw ->
-                            "Calculating live GW points, BPS & auto-subs..."
+                            tr("جاري حساب النقاط المباشرة والبونص والتبديلات...", "Calculating live GW points, BPS & auto-subs...")
                         sortMode == LeagueSortMode.WEEKLY && isLiveGwCalculated ->
-                            "Live GW$activeGwId Rank (BPS + Auto-Subs + Hits)"
+                            tr("ترتيب جولة $activeGwId المباشر (بونص + تبديلات + خصم)", "Live GW$activeGwId Rank (BPS + Auto-Subs + Hits)")
                         sortMode == LeagueSortMode.WEEKLY ->
-                            "Sort by points for the current GW"
+                            tr("ترتيب حسب نقاط الجولة الحالية", "Sort by points for the current GW")
                         sortMode == LeagueSortMode.MONTHLY ->
-                            "Rank for ${selectedMonth.nameAr}"
+                            tr("الترتيب لشهر $monthLabel", "Rank for $monthLabel")
                         else ->
-                            if (currentLeague.entryRank > 0) "Overall rank: #${currentLeague.entryRank}" else "الترتيب العام للموسم"
+                            if (currentLeague.entryRank > 0) tr("الترتيب العام: #${currentLeague.entryRank}", "Overall rank: #${currentLeague.entryRank}") else tr("الترتيب العام للموسم", "Overall season rank")
                     }
                     Text(
                         text = subTitle,
@@ -184,7 +189,7 @@ internal fun LeagueStandingsDetailView(
                     .clip(CircleShape)
                     .background(FplSurface)
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = FplCyan)
+                Icon(Icons.Default.Refresh, contentDescription = tr("تحديث", "Refresh"), tint = FplCyan)
             }
         }
 
@@ -198,6 +203,11 @@ internal fun LeagueStandingsDetailView(
         ) {
             LeagueSortMode.entries.forEach { mode ->
                 val isSelected = sortMode == mode
+                val modeLabel = when (mode) {
+                    LeagueSortMode.OVERALL -> tr("العام", "Overall")
+                    LeagueSortMode.MONTHLY -> tr("الشهري", "Monthly")
+                    LeagueSortMode.WEEKLY -> tr("الجولة", "Gameweek")
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -208,7 +218,7 @@ internal fun LeagueStandingsDetailView(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = mode.title,
+                        text = modeLabel,
                         color = if (isSelected) FplPurple else FplText.copy(alpha = 0.7f),
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
@@ -246,7 +256,7 @@ internal fun LeagueStandingsDetailView(
                         },
                         label = {
                             Text(
-                                text = monthItem.nameAr,
+                                text = tr(monthItem.titleAr, monthItem.nameAr.trim()),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
                             )
@@ -272,7 +282,7 @@ internal fun LeagueStandingsDetailView(
                     .padding(top = 8.dp),
                 placeholder = {
                     Text(
-                        text = "Search manager or team...",
+                        text = tr("ابحث عن مدرب أو فريق...", "Search manager or team..."),
                         color = FplText.copy(alpha = 0.5f),
                         fontSize = 13.sp
                     )
@@ -280,7 +290,7 @@ internal fun LeagueStandingsDetailView(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
+                        contentDescription = tr("بحث", "Search"),
                         tint = FplGreen,
                         modifier = Modifier.size(20.dp)
                     )
@@ -290,7 +300,7 @@ internal fun LeagueStandingsDetailView(
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
+                                contentDescription = tr("مسح", "Clear"),
                                 tint = FplText.copy(alpha = 0.7f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -325,14 +335,15 @@ internal fun LeagueStandingsDetailView(
         } else if (displayedStandings.isEmpty()) {
             EmptyState(
                 icon = Icons.Default.EmojiEvents,
-                title = "لا توجد نقاط مسجلة في هذه الفترة حتى الآن."
+                title = tr("لا توجد نقاط مسجلة في هذه الفترة حتى الآن.", "No points recorded for this period yet.")
             )
         } else if (filteredStandings.isEmpty()) {
             EmptyState(
                 icon = Icons.Default.Search,
-                title = "No matching manager or team found."
+                title = tr("لم يتم العثور على مدرب أو فريق مطابق.", "No matching manager or team found.")
             )
         } else {
+            val localizedMonthName = tr(selectedMonth.titleAr, selectedMonth.nameAr.trim())
             LazyColumn(
                 contentPadding = PaddingValues(bottom = bottomBarContentPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -344,7 +355,7 @@ internal fun LeagueStandingsDetailView(
                         fallbackRank = index + 1,
                         isCurrentUser = isCurrentUser,
                         sortMode = sortMode,
-                        monthName = selectedMonth.nameAr,
+                        monthName = localizedMonthName,
                         onClick = { onManagerClick(entry.entryId) }
                     )
                 }
@@ -359,6 +370,11 @@ internal fun LeaguesOverviewList(
     onGoToAccount: () -> Unit,
     onSelectLeague: (LeagueSummaryDto) -> Unit
 ) {
+    val sections = listOf(
+        Triple(LeagueCategory.INVITATIONAL, tr("دوريات الدعوة الخاصة", "Invitational Classic Leagues"), tr("الدوريات الخاصة بالأصدقاء", "Private & mini leagues")),
+        Triple(LeagueCategory.GENERAL, tr("الدوريات العامة", "General Leagues"), tr("الترتيب العام والدول والأندية", "Global, country & club leagues")),
+        Triple(LeagueCategory.BROADCASTER, tr("دوريات القنوات", "Broadcaster Leagues"), tr("دوريات الشبكات الرسمية", "Official broadcaster leagues"))
+    )
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -376,13 +392,13 @@ internal fun LeaguesOverviewList(
             ) {
                 Column {
                     Text(
-                        text = "Leagues ${managerInfo.teamName}",
+                        text = tr("دوريات ${managerInfo.teamName}", "${managerInfo.teamName} Leagues"),
                         color = FplGreen,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "Click on league to more",
+                        text = tr("اضغط على أي دوري لعرض الترتيب", "Tap a league to view standings"),
                         color = FplText.copy(alpha = 0.6f),
                         fontSize = 12.sp
                     )
@@ -393,7 +409,7 @@ internal fun LeaguesOverviewList(
                     border = BorderStroke(1.dp, FplGreen.copy(alpha = 0.4f))
                 ) {
                     Text(
-                        text = "${managerInfo.classicLeagues.size} league",
+                        text = tr("${managerInfo.classicLeagues.size} دوري", "${managerInfo.classicLeagues.size} leagues"),
                         color = FplGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -417,14 +433,17 @@ internal fun LeaguesOverviewList(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "لم يتم العثور على دوريات محملة",
+                            text = tr("لم يتم العثور على دوريات محملة", "No Leagues Loaded"),
                             color = FplText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "اذهب إلى تبويب (حسابي) واضغط على حفظ الكود مرة أخرى لتحديث قائمة الدوريات الخاصة بك.",
+                            text = tr(
+                                "اذهب إلى تبويب (حسابي) واضغط على حفظ الكود مرة أخرى لتحديث قائمة الدوريات الخاصة بك.",
+                                "Go to the Account tab and save your Team ID again to refresh your leagues list."
+                            ),
                             color = FplText.copy(alpha = 0.7f),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
@@ -435,18 +454,13 @@ internal fun LeaguesOverviewList(
                             colors = ButtonDefaults.buttonColors(containerColor = FplGreen),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("تحديث من حسابي", color = FplPurple, fontWeight = FontWeight.Bold)
+                            Text(tr("تحديث من حسابي", "Refresh from Account"), color = FplPurple, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         } else {
             val grouped = managerInfo.classicLeagues.groupBy { it.category }
-            val sections = listOf(
-                Triple(LeagueCategory.INVITATIONAL, "Invitational Classic Leagues", "دوريات الدعوة الخاصة"),
-                Triple(LeagueCategory.GENERAL, "General Leagues", "الدوريات العامة"),
-                Triple(LeagueCategory.BROADCASTER, "Broadcaster Leagues", "دوريات القنوات")
-            )
             sections.forEach { (cat, title, subtitle) ->
                 val list = grouped[cat].orEmpty()
                 if (list.isNotEmpty()) {

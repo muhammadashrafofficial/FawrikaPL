@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.fawrika.app.core.designsystem.teamsicon.TeamKit3DView
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.UpcomingFixtureUi
 
@@ -159,7 +160,7 @@ fun PlayerListItem(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Form: ${player.form}",
+                        text = tr("الفورمة: ${player.form}", "Form: ${player.form}"),
                         color = FplText.copy(alpha = 0.5f),
                         fontSize = 11.sp
                     )
@@ -174,7 +175,7 @@ fun PlayerListItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${player.totalPoints} pts",
+                        text = tr("${player.totalPoints} نقطة", "${player.totalPoints} pts"),
                         color = FplGreen,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -217,7 +218,7 @@ fun ErrorView(message: String, onRetry: () -> Unit) {
                 onClick = onRetry,
                 colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
             ) {
-                Text("Try Again", color = FplPurple, fontWeight = FontWeight.Bold)
+                Text(tr("حاول مجدداً", "Try Again"), color = FplPurple, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -233,7 +234,7 @@ fun FdrFixturesRow(fixtures: List<UpcomingFixtureUi>) {
             .padding(vertical = 4.dp)
     ) {
         Text(
-            text = "Upcoming Fixtures (FDR)",
+            text = tr("المباريات القادمة (FDR)", "Upcoming Fixtures (FDR)"),
             color = FplText.copy(alpha = 0.8f),
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,

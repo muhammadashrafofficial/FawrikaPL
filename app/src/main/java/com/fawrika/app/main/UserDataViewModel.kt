@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.data.cacheMyTeamIds
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.core.model.PlayerBoardDto
@@ -177,10 +178,10 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
                 deadlineEnabledOverride = true
             )
             FplNotificationHelper.triggerImmediateCheck(appContext)
-            toast("تم تفعيل تنبيه الديدلاين (قبل إغلاق الجولة بساعة) ⏰")
+            toast(tr(appContext, "تم تفعيل تنبيه الديدلاين (قبل إغلاق الجولة بساعة) ⏰", "Deadline alert enabled (1 hour before lock) ⏰"))
         } else {
             FplNotificationHelper.cancelDeadlineReminderAlarm(appContext)
-            toast("تم إيقاف تنبيه الديدلاين")
+            toast(tr(appContext, "تم إيقاف تنبيه الديدلاين", "Deadline alert disabled"))
         }
     }
 
@@ -192,9 +193,9 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
         state.update { it.copy(allPricesNotifications = newState) }
         if (newState) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
-            toast("تم تفعيل ملخص تغيرات الأسعار 💰")
+            toast(tr(appContext, "تم تفعيل ملخص تغيرات الأسعار 💰", "Price change summary enabled 💰"))
         } else {
-            toast("تم إيقاف ملخص تغيرات الأسعار")
+            toast(tr(appContext, "تم إيقاف ملخص تغيرات الأسعار", "Price change summary disabled"))
         }
     }
 
@@ -222,9 +223,17 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
             toast(
                 if (player.news.isNotBlank()) {
-                    "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔"
+                    tr(
+                        appContext,
+                        "تم تفعيل الإشعارات لـ ${player.name}! سنخبرك فور تعافيه وعودته للملاعب 🔔",
+                        "Alerts enabled for ${player.name}! We'll notify you on recovery & status updates 🔔"
+                    )
                 } else {
-                    "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔"
+                    tr(
+                        appContext,
+                        "تم تفعيل إشعارات النقاط والحالة لـ ${player.name} 🔔",
+                        "Points & status alerts enabled for ${player.name} 🔔"
+                    )
                 }
             )
         } else {
@@ -233,9 +242,15 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
 
             if (!isProtectedByMyTeam) {
                 FplAlertManager.unsubscribeTopicConfirmed(appContext, topic)
-                toast("تم إيقاف إشعارات ${player.name}")
+                toast(tr(appContext, "تم إيقاف إشعارات ${player.name}", "Alerts disabled for ${player.name}"))
             } else {
-                toast("تمت إزالة ${player.name} من المراقبة اليدوية (ستستمر إشعاراته لوجوده في تشكيلتك)")
+                toast(
+                    tr(
+                        appContext,
+                        "تمت إزالة ${player.name} من المراقبة اليدوية (ستستمر إشعاراته لوجوده في تشكيلتك)",
+                        "Removed ${player.name} from manual watchlist (alerts continue as they're in your squad)"
+                    )
+                )
             }
         }
     }
@@ -270,11 +285,19 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
             FplNotificationHelper.schedulePeriodicChecks(appContext)
             FplNotificationHelper.sendNotification(
                 appContext,
-                "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "My Team"})",
-                "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!"
+                tr(
+                    appContext,
+                    "🔔 تم تفعيل إشعارات فريقك (${managerInfo?.teamName ?: "فريقي"})",
+                    "🔔 Squad alerts enabled (${managerInfo?.teamName ?: "My Team"})"
+                ),
+                tr(
+                    appContext,
+                    "سيصلك إشعار فوري عند تسجيل أي لاعب في فريقك لهدف أو أسيست أو بونص أو عند تعرضه لإصابة!",
+                    "You'll get instant alerts when your players score, assist, earn bonus points, or get injured!"
+                )
             )
         } else {
-            toast("تم إيقاف إشعارات الفريق")
+            toast(tr(appContext, "تم إيقاف إشعارات الفريق", "Squad alerts disabled"))
         }
     }
 

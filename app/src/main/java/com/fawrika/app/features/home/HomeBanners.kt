@@ -45,6 +45,7 @@ import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.notifications.FplNotificationHelper
@@ -125,7 +126,7 @@ fun DeadlineCountdownBanner(
             ) {
                 Icon(
                     imageVector = Icons.Default.Timer,
-                    contentDescription = "Deadline",
+                    contentDescription = tr("ديدلاين الجولة", "Deadline"),
                     tint = FplCyan,
                     modifier = Modifier.size(18.dp)
                 )
@@ -133,13 +134,17 @@ fun DeadlineCountdownBanner(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "GW$resolvedGwId Deadline",
+                    text = tr("ديدلاين الجولة $resolvedGwId", "GW$resolvedGwId Deadline"),
                     color = FplText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = if (remainingMillis > 0L) "Transfers lock soon" else "Gameweek Locked / Live",
+                    text = if (remainingMillis > 0L) {
+                        tr("قفل الانتقالات قريباً", "Transfers lock soon")
+                    } else {
+                        tr("الجولة مقفولة / مباشرة", "Gameweek Locked / Live")
+                    },
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 10.sp
                 )
@@ -148,9 +153,9 @@ fun DeadlineCountdownBanner(
 
         if (remainingMillis > 0L) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TimeUnitPill(value = String.format(Locale.US, "%02d", days), unit = "Day")
-                TimeUnitPill(value = String.format(Locale.US, "%02d", hours), unit = "Hour")
-                TimeUnitPill(value = String.format(Locale.US, "%02d", minutes), unit = "Min")
+                TimeUnitPill(value = String.format(Locale.US, "%02d", days), unit = tr("يوم", "Day"))
+                TimeUnitPill(value = String.format(Locale.US, "%02d", hours), unit = tr("ساعة", "Hour"))
+                TimeUnitPill(value = String.format(Locale.US, "%02d", minutes), unit = tr("دقيقة", "Min"))
             }
         } else {
             Surface(
@@ -265,9 +270,13 @@ fun GameweekBanner(
                     ) {
                         Text(
                             text = if (manager != null) {
-                                if (gwNumber != null) "GW$gwNumber Points" else "Your Points"
+                                if (gwNumber != null) {
+                                    tr("نقاط الجولة $gwNumber", "GW$gwNumber Points")
+                                } else {
+                                    tr("نقاطك", "Your Points")
+                                }
                             } else {
-                                "Highest Score"
+                                tr("أعلى نقاط", "Highest Score")
                             },
                             color = FplText.copy(alpha = 0.78f),
                             fontSize = 12.sp,
@@ -278,8 +287,11 @@ fun GameweekBanner(
                         if (manager != null && averageScore > 0) {
                             val isAboveAvg = diffFromAvg >= 0
                             val deltaColor = if (isAboveAvg) FplGreen else FplPink
-                            val deltaText =
-                                if (isAboveAvg) "+$diffFromAvg vs Avg" else "$diffFromAvg vs Avg"
+                            val deltaText = if (isAboveAvg) {
+                                tr("+$diffFromAvg عن المتوسط", "+$diffFromAvg vs Avg")
+                            } else {
+                                tr("$diffFromAvg عن المتوسط", "$diffFromAvg vs Avg")
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -310,7 +322,7 @@ fun GameweekBanner(
                             lineHeight = 42.sp
                         )
                         Text(
-                            text = "PTS",
+                            text = tr("نقطة", "PTS"),
                             color = FplGreen.copy(alpha = 0.75f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -348,7 +360,7 @@ fun GameweekBanner(
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = "View Pitch",
+                        text = tr("عرض الملعب", "View Pitch"),
                         color = FplDarkBg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -374,7 +386,7 @@ fun GameweekBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BannerMiniStat(
-                    label = "Average",
+                    label = tr("المتوسط", "Average"),
                     value = "$averageScore",
                     valueColor = FplText,
                     modifier = Modifier.weight(1f)
@@ -383,7 +395,7 @@ fun GameweekBanner(
                 BannerVerticalDivider()
 
                 BannerMiniStat(
-                    label = "Highest",
+                    label = tr("الأعلى", "Highest"),
                     value = "$highestScore",
                     valueColor = FplCyan,
                     modifier = Modifier.weight(1f),
@@ -395,11 +407,11 @@ fun GameweekBanner(
                 BannerVerticalDivider()
 
                 BannerMiniStat(
-                    label = if (manager != null) "Total Pts" else "Status",
+                    label = if (manager != null) tr("الإجمالي", "Total Pts") else tr("الحالة", "Status"),
                     value = if (manager != null) {
                         String.format(Locale.US, "%,d", manager.overallPoints + pointsDelta)
                     } else {
-                        "Live"
+                        tr("مباشر", "Live")
                     },
                     valueColor = if (manager != null) FplText else FplGreen,
                     modifier = Modifier.weight(1f)

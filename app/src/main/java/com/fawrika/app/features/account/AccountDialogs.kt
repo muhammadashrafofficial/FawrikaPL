@@ -55,7 +55,9 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.ThemeState
 import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.notifications.BackgroundDeliveryHelper
 
 @Composable
@@ -66,7 +68,7 @@ internal fun AccountPrivacyDialog(onDismiss: () -> Unit) {
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = "Privacy Policy · سياسة الخصوصية",
+                text = tr("سياسة الخصوصية", "Privacy Policy"),
                 color = FplText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 18.sp
@@ -78,26 +80,27 @@ internal fun AccountPrivacyDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Fawrika PL respects your privacy and does not require account registration or passwords.",
+                    text = tr(
+                        "يحترم تطبيق Fawrika PL خصوصيتك ولا يتطلب إنشاء حساب أو كلمات مرور.",
+                        "Fawrika PL respects your privacy and does not require account registration or passwords."
+                    ),
                     color = FplText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "• Local Data: Your public FPL Manager ID, followed players, saved boards, and app preferences are stored locally on your device.\n" +
-                        "• Push Notifications: When you enable alerts, Firebase Cloud Messaging (FCM) uses a device notification token and topic subscriptions solely to deliver your selected FPL updates.\n" +
-                        "• Third-Party APIs: Match schedules, player stats, and public manager data are fetched directly from public Fantasy Premier League and ESPN endpoints.\n" +
-                        "• No Data Selling: We do not sell, rent, or share personal data with third-party advertisers, and analytics collection is disabled.\n" +
-                        "• Control: You can disable notifications or clear your saved Manager ID and local data at any time from the app or device settings.",
-                    color = FplText.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
-                HorizontalDivider(color = FplText.copy(alpha = 0.1f))
-                Text(
-                    text = "• البيانات المحلية: يُحفظ رقم معرف المدير (Manager ID) واللاعبون المتابعون والتفضيلات محلياً على جهازك فقط.\n" +
-                        "• الإشعارات: عند تفعيل التنبيهات، يُستخدم Firebase Cloud Messaging لإرسال الإشعارات التي اخترتها فقط.\n" +
-                        "• لا نجمع كلمات مرور ولا نبيع أو نشارك بياناتك مع جهات إعلانية، ويمكنك مسح بياناتك أو إيقاف الإشعارات في أي وقت.",
+                    text = tr(
+                        "• البيانات المحلية: يُحفظ رقم معرّف المدرب (Manager ID) واللاعبون المتابعون والقوائم المحفوظة وتفضيلات التطبيق محلياً على جهازك فقط.\n" +
+                            "• الإشعارات: عند تفعيل التنبيهات، يُستخدم Firebase Cloud Messaging (FCM) لإرسال تحديثات الفانتازي التي اخترتها فقط.\n" +
+                            "• مصادر البيانات: يتم جلب جداول المباريات وإحصائيات اللاعبين والبيانات العامة مباشرة من واجهات Fantasy Premier League و ESPN العامة.\n" +
+                            "• عدم بيع البيانات: لا نبيع أو نؤجر أو نشارك بياناتك مع جهات إعلانية، وتتبع التحليلات معطّل.\n" +
+                            "• التحكم الكامل: يمكنك إيقاف الإشعارات أو مسح معرّف المدرب والبيانات المحلية في أي وقت من التطبيق أو إعدادات الجهاز.",
+                        "• Local Data: Your public FPL Manager ID, followed players, saved boards, and app preferences are stored locally on your device.\n" +
+                            "• Push Notifications: When you enable alerts, Firebase Cloud Messaging (FCM) uses a device notification token and topic subscriptions solely to deliver your selected FPL updates.\n" +
+                            "• Third-Party APIs: Match schedules, player stats, and public manager data are fetched directly from public Fantasy Premier League and ESPN endpoints.\n" +
+                            "• No Data Selling: We do not sell, rent, or share personal data with third-party advertisers, and analytics collection is disabled.\n" +
+                            "• Control: You can disable notifications or clear your saved Manager ID and local data at any time from the app or device settings."
+                    ),
                     color = FplText.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                     lineHeight = 18.sp
@@ -106,7 +109,7 @@ internal fun AccountPrivacyDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("OK", color = FplGreen, fontWeight = FontWeight.Bold)
+                Text(tr("حسناً", "OK"), color = FplGreen, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -120,7 +123,7 @@ internal fun AccountDisclaimerDialog(onDismiss: () -> Unit) {
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = "Disclaimer · إخلاء المسؤولية",
+                text = tr("إخلاء المسؤولية", "Disclaimer"),
                 color = FplText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 18.sp
@@ -129,23 +132,19 @@ internal fun AccountDisclaimerDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Fawrika PL is an independent, unofficial companion app for Fantasy Premier League managers. It is not affiliated with, endorsed by, sponsored by, or officially connected to the Premier League or Fantasy Premier League.",
+                    text = tr(
+                        "تطبيق Fawrika PL هو تطبيق مساعد مستقل وغير رسمي لمدربي فانتازي الدوري الإنجليزي الممتاز، ولا يتبع أو يُرعى أو يرتبط رسمياً بالدوري الإنجليزي الممتاز (Premier League) أو موقع Fantasy Premier League.",
+                        "Fawrika PL is an independent, unofficial companion app for Fantasy Premier League managers. It is not affiliated with, endorsed by, sponsored by, or officially connected to the Premier League or Fantasy Premier League."
+                    ),
                     color = FplText.copy(alpha = 0.9f),
                     fontSize = 13.sp,
                     lineHeight = 19.sp
-                )
-                HorizontalDivider(color = FplText.copy(alpha = 0.1f))
-                Text(
-                    text = "تطبيق Fawrika PL هو تطبيق مساعد غير رسمي لمدربي فانتازي الدوري الإنجليزي الممتاز، ولا يتبع بأي شكل للدوري الإنجليزي الممتاز (Premier League) أو موقعه الرسمي.",
-                    color = FplText.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("OK", color = FplGreen, fontWeight = FontWeight.Bold)
+                Text(tr("حسناً", "OK"), color = FplGreen, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -173,13 +172,13 @@ internal fun AccountAlertsDialog(
         title = {
             Column {
                 Text(
-                    text = "Notifications & Alerts",
+                    text = tr("الإشعارات والتنبيهات", "Notifications & Alerts"),
                     color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp
                 )
                 Text(
-                    text = "Choose which FPL alerts you want to receive",
+                    text = tr("اختر تنبيهات الفانتازي التي تريد استلامها", "Choose which FPL alerts you want to receive"),
                     color = FplText.copy(alpha = 0.65f),
                     fontSize = 12.sp
                 )
@@ -190,7 +189,7 @@ internal fun AccountAlertsDialog(
                 if (hasManager) {
                     AlertToggleDialogItem(
                         icon = if (myTeamNotificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
-                        title = if (myTeamNotificationsEnabled) "My Team Alerts: ON" else "My Team Alerts: OFF",
+                        title = if (myTeamNotificationsEnabled) tr("تنبيهات فريقي: مفعّلة", "My Team Alerts: ON") else tr("تنبيهات فريقي: متوقفة", "My Team Alerts: OFF"),
                         accentColor = FplGreen,
                         checked = myTeamNotificationsEnabled,
                         onToggle = onToggleMyTeamNotifications
@@ -234,13 +233,16 @@ internal fun AccountAlertsDialog(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "تفعيل التشغيل بدون قيود للبطارية",
+                                    text = tr("تفعيل التشغيل بدون قيود للبطارية", "Enable Unrestricted Battery Mode"),
                                     color = FplText,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
                                 Text(
-                                    text = "اضغط لاختيار Battery ← Unrestricted لضمان وصول الإشعارات والتطبيق مغلق",
+                                    text = tr(
+                                        "اضغط لاختيار Battery ← Unrestricted لضمان وصول الإشعارات والتطبيق مغلق",
+                                        "Tap to select Battery → Unrestricted so alerts arrive even when the app is closed"
+                                    ),
                                     color = FplText.copy(alpha = 0.72f),
                                     fontSize = 11.sp
                                 )
@@ -252,7 +254,7 @@ internal fun AccountAlertsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = FplGreen, fontWeight = FontWeight.ExtraBold)
+                Text(tr("تم", "Done"), color = FplGreen, fontWeight = FontWeight.ExtraBold)
             }
         }
     )
@@ -331,7 +333,7 @@ internal fun AccountLanguageDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                Text(tr("إغلاق", "Close"), color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -341,6 +343,7 @@ internal fun AccountLanguageDialog(
 internal fun AccountThemeDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val currentTheme = ThemeState.currentMode
 
     AlertDialog(
@@ -416,7 +419,7 @@ internal fun AccountThemeDialog(onDismiss: () -> Unit) {
                             Spacer(modifier = Modifier.width(12.dp))
 
                             Text(
-                                text = mode.titleAr,
+                                text = mode.localizedTitle(isArabic),
                                 color = if (isSelected) FplGreen else FplText,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
@@ -440,7 +443,7 @@ internal fun AccountThemeDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                Text(tr("إغلاق", "Close"), color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -450,6 +453,7 @@ internal fun AccountThemeDialog(onDismiss: () -> Unit) {
 internal fun AccountFdrDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val current = FdrPalette.mode
 
     AlertDialog(
@@ -494,7 +498,7 @@ internal fun AccountFdrDialog(onDismiss: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = mode.title,
+                            text = mode.localizedTitle(isArabic),
                             color = if (selected) FplGreen else FplText,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp,
@@ -524,7 +528,7 @@ internal fun AccountFdrDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = FplCyan, fontWeight = FontWeight.Bold)
+                Text(tr("إغلاق", "Close"), color = FplCyan, fontWeight = FontWeight.Bold)
             }
         }
     )

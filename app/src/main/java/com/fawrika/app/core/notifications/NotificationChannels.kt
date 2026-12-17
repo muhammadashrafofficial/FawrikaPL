@@ -8,6 +8,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import com.fawrika.app.core.localization.tr
 
 object NotificationChannels {
 
@@ -36,31 +37,47 @@ object NotificationChannels {
         val channels = listOf(
             NotificationChannel(
                 LIVE_MATCHES_AND_GOALS,
-                "الأهداف وأحداث المباريات المباشرة",
+                tr(context, "الأهداف وأحداث المباريات المباشرة", "Goals & Live Match Events"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "إشعارات الأهداف، الأسيست، البونص، وبداية ونهاية المباريات"
+                description = tr(
+                    context,
+                    "إشعارات الأهداف، الأسيست، البونص، وبداية ونهاية المباريات",
+                    "Notifications for goals, assists, bonus points, kickoffs, and full-time"
+                )
             },
             NotificationChannel(
                 DEADLINE_ALERTS,
-                "تذكير الديدلاين",
+                tr(context, "تذكير الديدلاين", "Deadline Reminders"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تنبيهات اقتراب موعد إغلاق الانتقالات للجولة"
+                description = tr(
+                    context,
+                    "تنبيهات اقتراب موعد إغلاق الانتقالات للجولة",
+                    "Alerts before the upcoming gameweek transfer deadline"
+                )
             },
             NotificationChannel(
                 INJURIES_AND_NEWS,
-                "الإصابات وأخبار اللاعبين",
+                tr(context, "الإصابات وأخبار اللاعبين", "Injuries & Player News"),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "تحديثات إصابات اللاعبين وعودتهم للمشاركة"
+                description = tr(
+                    context,
+                    "تحديثات إصابات اللاعبين وعودتهم للمشاركة",
+                    "Updates on player injuries and return to availability"
+                )
             },
             NotificationChannel(
                 PRICE_CHANGES,
-                "تغيرات الأسعار",
+                tr(context, "تغيرات الأسعار", "Price Changes"),
                 NotificationManager.IMPORTANCE_LOW // بدون صوت مزعج، تظهر في شريط الإشعارات بهدوء
             ).apply {
-                description = "ملخصات وتوقعات ارتفاع وانخفاض أسعار اللاعبين"
+                description = tr(
+                    context,
+                    "ملخصات وتوقعات ارتفاع وانخفاض أسعار اللاعبين",
+                    "Summaries and predictions for player price rises and falls"
+                )
             }
         )
 

@@ -46,6 +46,7 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.PlayerListItem
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -115,13 +116,13 @@ fun MarketScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Players Market",
+                    text = tr("سوق اللاعبين", "Players Market"),
                     color = FplText,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Search stats or compare 2 players head-to-head",
+                    text = tr("ابحث في الإحصائيات أو قارن بين لاعبين", "Search stats or compare 2 players head-to-head"),
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
@@ -137,13 +138,13 @@ fun MarketScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.CompareArrows,
-                    contentDescription = "Compare",
+                    contentDescription = tr("مقارنة", "Compare"),
                     tint = FplPurple,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "VS Compare",
+                    text = tr("مقارنة VS", "VS Compare"),
                     color = FplPurple,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 12.sp
@@ -156,14 +157,14 @@ fun MarketScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search player or club...", color = FplText.copy(alpha = 0.5f)) },
+            placeholder = { Text(tr("ابحث عن لاعب أو نادي...", "Search player or club..."), color = FplText.copy(alpha = 0.5f)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     IconButton(onClick = { searchQuery = "" }) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = tr("مسح البحث", "Clear search"),
                             tint = FplText.copy(alpha = 0.6f),
                             modifier = Modifier.size(18.dp)
                         )

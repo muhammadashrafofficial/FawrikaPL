@@ -43,6 +43,7 @@ import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import java.util.Locale
 
@@ -67,13 +68,13 @@ internal fun PlannerHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Squad Planner",
+                text = tr("مخطط التشكيلة", "Squad Planner"),
                 color = FplText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Simulate transfers, subs & captaincy ahead",
+                text = tr("جرّب الانتقالات والتبديلات والكابتن للجولات القادمة", "Simulate transfers, subs & captaincy ahead"),
                 color = FplText.copy(alpha = 0.6f),
                 fontSize = 11.sp
             )
@@ -82,14 +83,14 @@ internal fun PlannerHeader(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (hasActiveGwActions) {
                 PlannerPillButton(
-                    label = "Reset GW$activeGw",
+                    label = tr("إعادة جولة $activeGw", "Reset GW$activeGw"),
                     accent = FplCyan,
                     onClick = onResetGw
                 )
             }
             if (hasAnyPlanChanges) {
                 PlannerPillButton(
-                    label = "Reset All",
+                    label = tr("إعادة الكل", "Reset All"),
                     accent = FplPink,
                     onClick = onResetAll
                 )
@@ -177,7 +178,7 @@ internal fun PlannerMetricsBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlannerMetricCell(
-            label = "Bank",
+            label = tr("البنك", "Bank"),
             value = formatMoneyTenths(activeState.bankAfterTenths),
             valueColor = if (activeState.overBudget) FplPink else FplGreen
         )
@@ -185,7 +186,7 @@ internal fun PlannerMetricsBar(
         // التحويلات المجانية (قابلة للتعديل في أول جولة أو عرض المتاح في الجولات التالية)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "Free Transfers",
+                text = tr("تحويلات مجانية", "Free Transfers"),
                 color = FplText.copy(alpha = 0.55f),
                 fontSize = 10.sp
             )
@@ -216,14 +217,14 @@ internal fun PlannerMetricsBar(
         }
 
         PlannerMetricCell(
-            label = "GW Hit",
-            value = if (activeState.hitPoints == 0) "0 pts" else "-${activeState.hitPoints} pts",
+            label = tr("خصم الجولة", "GW Hit"),
+            value = if (activeState.hitPoints == 0) tr("0 نقطة", "0 pts") else tr("-${activeState.hitPoints} نقطة", "-${activeState.hitPoints} pts"),
             valueColor = if (activeState.hitPoints == 0) FplText else FplOrange
         )
 
         val deltaVsBaseline = activeState.totalProjectedXPts - activeState.baselineProjectedXPts
         PlannerMetricCell(
-            label = "GW xPts",
+            label = tr("توقع الجولة", "GW xPts"),
             value = formatPoints(activeState.totalProjectedXPts),
             valueColor = when {
                 deltaVsBaseline > 0.05 -> FplGreen
@@ -261,7 +262,7 @@ internal fun PlannerSwapBanner(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Tap a highlighted player to swap with $sourceName",
+                text = tr("اضغط على لاعب مميّز لتبديله مع $sourceName", "Tap a highlighted player to swap with $sourceName"),
                 color = FplText,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold
@@ -273,7 +274,7 @@ internal fun PlannerSwapBanner(
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Cancel swap",
+                contentDescription = tr("إلغاء التبديل", "Cancel swap"),
                 tint = FplCyan,
                 modifier = Modifier.size(16.dp)
             )
@@ -304,14 +305,14 @@ internal fun PlannerTransfersSummaryCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "GW$activeGw Planned Transfers (${transfers.size})",
+                text = tr("انتقالات الجولة $activeGw المخططة (${transfers.size})", "GW$activeGw Planned Transfers (${transfers.size})"),
                 color = FplText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 13.sp
             )
             if (totalHitsAcrossPlan > 0) {
                 Text(
-                    text = "Total Hits: -$totalHitsAcrossPlan pts",
+                    text = tr("إجمالي الخصم: -$totalHitsAcrossPlan نقطة", "Total Hits: -$totalHitsAcrossPlan pts"),
                     color = FplOrange,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
@@ -321,7 +322,10 @@ internal fun PlannerTransfersSummaryCard(
 
         if (transfers.isEmpty()) {
             Text(
-                text = "Tap any player on the pitch or bench to transfer out, substitute, or change captain.",
+                text = tr(
+                    "اضغط على أي لاعب في الملعب أو الدكة لبيعه أو تبديله أو تعيينه كابتن.",
+                    "Tap any player on the pitch or bench to transfer out, substitute, or change captain."
+                ),
                 color = FplText.copy(alpha = 0.55f),
                 fontSize = 11.5.sp
             )
@@ -386,7 +390,7 @@ internal fun PlannerTransfersSummaryCard(
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Remove transfer",
+                                contentDescription = tr("إزالة الانتقال", "Remove transfer"),
                                 tint = FplText.copy(alpha = 0.6f),
                                 modifier = Modifier
                                     .size(16.dp)

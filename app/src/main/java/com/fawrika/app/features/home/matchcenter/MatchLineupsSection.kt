@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +55,9 @@ import com.fawrika.app.core.designsystem.FplGreen
 import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun MatchOfficialLineupsSection(
@@ -86,12 +91,46 @@ internal fun MatchOfficialLineupsSection(
         } while (true)
     }
 
+    val pagerState = rememberPagerState(
+        initialPage = if (showHomeLineup) 0 else 1,
+        pageCount = { 2 }
+    )
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(showHomeLineup) {
+        val targetPage = if (showHomeLineup) 0 else 1
+        if (pagerState.currentPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    LaunchedEffect(pagerState.currentPage) {
+        val isHome = pagerState.currentPage == 0
+        if (isHome != showHomeLineup) {
+            onToggleTeamLineup(isHome)
+        }
+    }
+
+    val homeFallbackPool = remember(allPlayersList, homeTeam?.code) {
+        allPlayersList
+            .filter { it.teamCode == homeTeam?.code }
+            .sortedByDescending { it.totalPoints }
+    }
+    val awayFallbackPool = remember(allPlayersList, awayTeam?.code) {
+        allPlayersList
+            .filter { it.teamCode == awayTeam?.code }
+            .sortedByDescending { it.totalPoints }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LineupTeamToggleBar(
-            homeLabel = homeTeam?.name ?: "Home XI",
-            awayLabel = awayTeam?.name ?: "Away XI",
-            showHomeLineup = showHomeLineup,
-            onToggleTeamLineup = onToggleTeamLineup
+            homeLabel = homeTeam?.name ?: tr("تشكيلة الأرض", "Home XI"),
+            awayLabel = awayTeam?.name ?: tr("تشكيلة الضيف", "Away XI"),
+            showHomeLineup = pagerState.currentPage == 0,
+            onToggleTeamLineup = { isHome ->
+                onToggleTeamLineup(isHome)
+                scope.launch { pagerState.animateScrollToPage(if (isHome) 0 else 1) }
+            }
         )
 
         if (isLoadingLineup) {
@@ -107,54 +146,67 @@ internal fun MatchOfficialLineupsSection(
         }
 
         val result = lineupResult
-        val activeTeam = if (showHomeLineup) homeTeam else awayTeam
+        val probableAmber = Color(0xFFFFB703)
 
-        if (result?.isOfficial == true) {
-            val starters = if (showHomeLineup) result.homeStarters else result.awayStarters
-            val subs = if (showHomeLineup) result.homeSubs else result.awaySubs
-            val formation = if (showHomeLineup) result.homeFormation else result.awayFormation
-            val slots = (if (showHomeLineup) result.homeSlots else result.awaySlots).orEmpty()
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            val isHomePage = page == 0
+            val activeTeam = if (isHomePage) homeTeam else awayTeam
 
-            LineupDisplayContent(
-                title = "${activeTeam?.shortName ?: "Official"} Line-up ${formation?.let { "($it)" } ?: ""}",
-                titleColor = FplGreen,
-                badgeText = "OFFICIAL XI ✓",
-                badgeBg = FplGreen,
-                badgeFg = FplPurple,
-                badgeBorderColor = null,
-                starters = starters,
-                subs = subs,
-                team = activeTeam,
-                myTeamPlayerIds = myTeamPlayerIds,
-                slots = slots,
-                formation = formation,
-                approximateNote = "Approximate positions (exact formation slots unavailable)",
-                onPlayerClick = onPlayerClick
-            )
-        } else {
-            val fallbackPool = remember(allPlayersList, activeTeam?.code) {
-                allPlayersList
-                    .filter { it.teamCode == activeTeam?.code }
-                    .sortedByDescending { it.totalPoints }
+            if (result?.isOfficial == true) {
+                val starters = if (isHomePage) result.homeStarters else result.awayStarters
+                val subs = if (isHomePage) result.homeSubs else result.awaySubs
+                val formation = if (isHomePage) result.homeFormation else result.awayFormation
+                val slots = (if (isHomePage) result.homeSlots else result.awaySlots).orEmpty()
+
+                val teamTag = activeTeam?.shortName ?: tr("رسمي", "Official")
+                val formTag = formation?.let { " ($it)" } ?: ""
+                LineupDisplayContent(
+                    title = tr("تشكيلة $teamTag$formTag", "$teamTag Line-up$formTag"),
+                    titleColor = FplGreen,
+                    badgeText = tr("تشكيلة رسمية ✓", "OFFICIAL XI ✓"),
+                    badgeBg = FplGreen,
+                    badgeFg = FplPurple,
+                    badgeBorderColor = null,
+                    starters = starters,
+                    subs = subs,
+                    team = activeTeam,
+                    myTeamPlayerIds = myTeamPlayerIds,
+                    slots = slots,
+                    formation = formation,
+                    approximateNote = tr(
+                        "مراكز تقريبية (خطة اللعب الدقيقة غير متاحة)",
+                        "Approximate positions (exact formation slots unavailable)"
+                    ),
+                    onPlayerClick = onPlayerClick
+                )
+            } else {
+                val fallbackPool = if (isHomePage) homeFallbackPool else awayFallbackPool
+                val teamTag = activeTeam?.shortName ?: tr("متوقعة", "Probable")
+
+                LineupDisplayContent(
+                    title = tr("تشكيلة $teamTag المتوقعة", "$teamTag Line-up"),
+                    titleColor = FplCyan,
+                    badgeText = tr("تشكيلة متوقعة", "PROBABLE XI"),
+                    badgeBg = FplDarkBg,
+                    badgeFg = probableAmber,
+                    badgeBorderColor = probableAmber,
+                    starters = fallbackPool.take(11),
+                    subs = fallbackPool.drop(11).take(7),
+                    team = activeTeam,
+                    myTeamPlayerIds = myTeamPlayerIds,
+                    slots = emptyMap(),
+                    formation = null,
+                    approximateNote = tr(
+                        "مراكز تقريبية (تشكيلة متوقعة وليست رسمية)",
+                        "Approximate positions (probable XI, not an official formation)"
+                    ),
+                    onPlayerClick = onPlayerClick
+                )
             }
-            val probableAmber = Color(0xFFFFB703)
-
-            LineupDisplayContent(
-                title = "${activeTeam?.shortName ?: "Probable"} Line-up",
-                titleColor = FplCyan,
-                badgeText = "PROBABLE XI",
-                badgeBg = FplDarkBg,
-                badgeFg = probableAmber,
-                badgeBorderColor = probableAmber,
-                starters = fallbackPool.take(11),
-                subs = fallbackPool.drop(11).take(7),
-                team = activeTeam,
-                myTeamPlayerIds = myTeamPlayerIds,
-                slots = emptyMap(),
-                formation = null,
-                approximateNote = "Approximate positions (probable XI, not an official formation)",
-                onPlayerClick = onPlayerClick
-            )
         }
     }
 }
@@ -504,7 +556,7 @@ private fun LineupBenchCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "Substitutes Bench (${benchPlayers.size})",
+                text = tr("دكة البدلاء (${benchPlayers.size})", "Substitutes Bench (${benchPlayers.size})"),
                 color = FplText.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,

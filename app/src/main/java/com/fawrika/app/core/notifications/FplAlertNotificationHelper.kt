@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.fawrika.app.R
 import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.localization.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,18 +52,26 @@ object FplAlertNotificationHelper {
 
             val priceChannel = NotificationChannel(
                 CHANNEL_PRICE_ALERTS,
-                "توقعات تغير أسعار اللاعبين",
+                tr(context, "توقعات تغير أسعار اللاعبين", "Price Change Predictions"),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "تنبيهات باحتمالية ارتفاع أو انخفاض أسعار لاعبي الفانتازي"
+                description = tr(
+                    context,
+                    "تنبيهات باحتمالية ارتفاع أو انخفاض أسعار لاعبي الفانتازي",
+                    "Alerts for likely FPL player price rises and falls"
+                )
             }
 
             val defconChannel = NotificationChannel(
                 CHANNEL_LIVE_DEFCON,
-                "نقاط DEFCON المباشرة",
+                tr(context, "نقاط DEFCON المباشرة", "Live DEFCON Points"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تنبيهات فورية عند اقتراب أو تحقيق لاعبيك لنقاط المساهمات الدفاعية (+2)"
+                description = tr(
+                    context,
+                    "تنبيهات فورية عند اقتراب أو تحقيق لاعبيك لنقاط المساهمات الدفاعية (+2)",
+                    "Instant alerts when your players approach or hit defensive contribution (+2) points"
+                )
             }
 
             manager.createNotificationChannel(priceChannel)
@@ -106,16 +115,32 @@ object FplAlertNotificationHelper {
         )
 
         val title = if (isRise) {
-            "📈 مرشح للارتفاع الليلة: $playerName ($teamShort)"
+            tr(
+                context,
+                "📈 مرشح للارتفاع الليلة: $playerName ($teamShort)",
+                "📈 Set to Rise Tonight: $playerName ($teamShort)"
+            )
         } else {
-            val ownedTag = if (isOwnedByUser) "⚠️ في تشكيلتك • " else ""
-            "📉 ${ownedTag}مرشح للانخفاض: $playerName ($teamShort)"
+            val ownedTag = if (isOwnedByUser) tr(context, "⚠️ في تشكيلتك • ", "⚠️ In Your Squad • ") else ""
+            tr(
+                context,
+                "📉 ${ownedTag}مرشح للانخفاض: $playerName ($teamShort)",
+                "📉 ${ownedTag}Set to Fall: $playerName ($teamShort)"
+            )
         }
 
         val body = if (isRise) {
-            "نسبة احتمالية الارتفاع $probabilityPercent% • السعر الحالي $priceFormatted (قد يصبح $nextPriceFormatted)"
+            tr(
+                context,
+                "نسبة احتمالية الارتفاع $probabilityPercent% • السعر الحالي $priceFormatted (قد يصبح $nextPriceFormatted)",
+                "Rise probability $probabilityPercent% • Current price $priceFormatted (may rise to $nextPriceFormatted)"
+            )
         } else {
-            "نسبة احتمالية الانخفاض $probabilityPercent% • السعر الحالي $priceFormatted (قد ينخفض إلى $nextPriceFormatted)"
+            tr(
+                context,
+                "نسبة احتمالية الانخفاض $probabilityPercent% • السعر الحالي $priceFormatted (قد ينخفض إلى $nextPriceFormatted)",
+                "Fall probability $probabilityPercent% • Current price $priceFormatted (may drop to $nextPriceFormatted)"
+            )
         }
 
         showNotification(
@@ -160,15 +185,31 @@ object FplAlertNotificationHelper {
         ensureChannels(context)
 
         val title = if (isCompleted) {
-            "🛡️ +2 نقطة DEFCON! $playerName ($teamShort)"
+            tr(
+                context,
+                "🛡️ +2 نقطة DEFCON! $playerName ($teamShort)",
+                "🛡️ +2 DEFCON Points! $playerName ($teamShort)"
+            )
         } else {
-            "🔥 على بُعد تدخل واحد من DEFCON: $playerName ($teamShort)"
+            tr(
+                context,
+                "🔥 على بُعد تدخل واحد من DEFCON: $playerName ($teamShort)",
+                "🔥 1 Action Away from DEFCON: $playerName ($teamShort)"
+            )
         }
 
         val body = if (isCompleted) {
-            "أكمل $currentActions/$targetThreshold مساهمة دفاعية وحصل على +2 نقطة إضافية رسمياً!"
+            tr(
+                context,
+                "أكمل $currentActions/$targetThreshold مساهمة دفاعية وحصل على +2 نقطة إضافية رسمياً!",
+                "Completed $currentActions/$targetThreshold defensive actions and officially earned +2 bonus points!"
+            )
         } else {
-            "وصل إلى $currentActions/$targetThreshold مساهمة دفاعية — متبقي تدخل واحد فقط للحصول على +2 نقطة."
+            tr(
+                context,
+                "وصل إلى $currentActions/$targetThreshold مساهمة دفاعية — متبقي تدخل واحد فقط للحصول على +2 نقطة.",
+                "Reached $currentActions/$targetThreshold defensive actions — just 1 more needed for +2 points."
+            )
         }
 
         showNotification(

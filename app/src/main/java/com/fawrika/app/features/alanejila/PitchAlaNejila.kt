@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -33,6 +34,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fawrika.app.core.designsystem.FplCyan
+import com.fawrika.app.core.designsystem.FplDarkBg
 import com.fawrika.app.core.designsystem.TeamKitIcon
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -42,6 +45,7 @@ import com.fawrika.app.core.designsystem.FplOrange
 import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 
 @Composable
 fun DraftPitchRow(
@@ -57,14 +61,9 @@ fun DraftPitchRow(
     isReadOnly: Boolean = false,
     getPoints: (PlayerDto) -> Int,
     onSlotClick: (Int) -> Unit,
-    showManagerSlot: Boolean = false,
-    manager: FplManager? = null,
-    managerTeamCode: Int? = null,
-    managerPoints: Int? = null,
-    onManagerClick: (() -> Unit)? = null
+    onBenchReorder: ((Int, Int) -> Unit)? = null
 ) {
-    val totalCells = slotIndices.size + if (showManagerSlot) 1 else 0
-    val isFive = totalCells >= 5
+    val isFive = slotIndices.size >= 5
 
     Row(
         modifier = Modifier
@@ -78,10 +77,17 @@ fun DraftPitchRow(
             val team = player?.let { teamsMap[it.teamId] }
             val pos = slotPositions.getOrNull(slotIdx) ?: 1
             val isBench = slotIdx >= 11
+            val benchOrderLabel = when (slotIdx) {
+                11 -> "GK"
+                12 -> "1"
+                13 -> "2"
+                14 -> "3"
+                else -> null
+            }
 
-            Box(
+            Column(
                 modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 DraftPitchNode(
                     positionLabel = positionLabelOf(pos),
@@ -91,29 +97,60 @@ fun DraftPitchRow(
                     nextOpponent = player?.let { nextOpponentByTeam[it.teamId] },
                     isCaptain = player != null && player.id == captainId && !isBench,
                     isViceCaptain = player != null && player.id == viceCaptainId && !isBench,
+                    benchOrderLabel = benchOrderLabel,
                     isSwapSelected = swapSourceIndex == slotIdx,
                     isReadOnly = isReadOnly,
                     points = player?.let { getPoints(it) } ?: 0,
                     isFiveInRow = isFive,
                     onClick = { onSlotClick(slotIdx) }
                 )
-            }
-        }
 
-        // الخانة الخامسة: مدرب الجولة
-        if (showManagerSlot) {
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                ManagerPitchNode(
-                    manager = manager,
-                    teamCode = managerTeamCode,
-                    isReadOnly = isReadOnly,
-                    points = managerPoints,
-                    isFiveInRow = isFive,
-                    onClick = { onManagerClick?.invoke() }
-                )
+                if (!isReadOnly && onBenchReorder != null && slotIdx in 12..14) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (slotIdx > 12) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(FplDarkBg.copy(alpha = 0.85f))
+                                    .border(0.8.dp, FplCyan.copy(alpha = 0.5f), CircleShape)
+                                    .clickable { onBenchReorder(slotIdx, slotIdx - 1) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "‹",
+                                    color = FplCyan,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    lineHeight = 12.sp
+                                )
+                            }
+                        }
+                        if (slotIdx < 14) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(FplDarkBg.copy(alpha = 0.85f))
+                                    .border(0.8.dp, FplCyan.copy(alpha = 0.5f), CircleShape)
+                                    .clickable { onBenchReorder(slotIdx, slotIdx + 1) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "›",
+                                    color = FplCyan,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    lineHeight = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -128,6 +165,7 @@ fun DraftPitchNode(
     nextOpponent: String? = null,
     isCaptain: Boolean,
     isViceCaptain: Boolean,
+    benchOrderLabel: String? = null,
     isSwapSelected: Boolean,
     isReadOnly: Boolean = false,
     points: Int,
@@ -174,7 +212,7 @@ fun DraftPitchNode(
                 ) {
                     Icon(
                         imageVector = if (isReadOnly) Icons.Default.Lock else Icons.Default.Add,
-                        contentDescription = if (isReadOnly) "Locked" else "Add Player",
+                        contentDescription = if (isReadOnly) tr("مقفل", "Locked") else tr("إضافة لاعب", "Add Player"),
                         tint = if (isReadOnly) FplText.copy(alpha = 0.4f) else FplGreen,
                         modifier = Modifier.size(16.dp)
                     )
@@ -210,7 +248,7 @@ fun DraftPitchNode(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isReadOnly) "Empty" else "+ Add",
+                        text = if (isReadOnly) tr("فارغ", "Empty") else tr("+ إضافة", "+ Add"),
                         color = FplPurple.copy(alpha = 0.7f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -238,6 +276,31 @@ fun DraftPitchNode(
                         .align(Alignment.BottomCenter)
                         .offset(y = 13.dp)
                 )
+
+                benchOrderLabel?.let { orderLbl ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(3.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (orderLbl == "GK") FplPurple.copy(alpha = 0.9f) else FplCyan.copy(alpha = 0.9f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = orderLbl,
+                            color = if (orderLbl == "GK") FplGreen else FplPurple,
+                            fontSize = 8.5.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            style = TextStyle(
+                                platformStyle = PlatformTextStyle(
+                                    includeFontPadding = false
+                                )
+                            )
+                        )
+                    }
+                }
 
                 val badgeText = when {
                     isCaptain -> "C"
@@ -313,8 +376,9 @@ fun DraftPitchNode(
                     contentAlignment = Alignment.Center
                 ) {
                     // سطر الكارت السفلي: النقط + الفريق اللي هيلاقيه اللاعب في الجولة الجاية بدل السعر
-                    val bottomText = nextOpponent?.let { "$displayedPoints pts • $it" }
-                        ?: "$displayedPoints pts • £${player.price}m"
+                    val ptsUnit = tr("ن", "pts")
+                    val bottomText = nextOpponent?.let { "$displayedPoints $ptsUnit • $it" }
+                        ?: "$displayedPoints $ptsUnit • £${player.price}m"
                     Text(
                         text = bottomText,
                         color = FplGradientTop,

@@ -47,9 +47,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerBoardDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.PlayerHistoryRawDto
@@ -116,11 +118,11 @@ fun PlayerDetailDialog(
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(sendIntent, "Share player card"))
+                context.startActivity(Intent.createChooser(sendIntent, tr(context, "مشاركة بطاقة اللاعب", "Share player card")))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Toast.makeText(context, "Couldn't share the card", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr(context, "تعذرت مشاركة البطاقة", "Couldn't share the card"), Toast.LENGTH_SHORT).show()
             } finally {
                 isSharingCard = false
             }
@@ -164,12 +166,18 @@ fun PlayerDetailDialog(
                         Text(
                             text = player.name,
                             color = FplText,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$teamName • ${player.positionName}",
                             color = FplGreen,
-                            fontSize = 13.sp
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -180,7 +188,7 @@ fun PlayerDetailDialog(
                             } else {
                                 Icons.Outlined.NotificationsNone
                             },
-                            contentDescription = "Player Alerts",
+                            contentDescription = tr("إشعارات اللاعب", "Player Alerts"),
                             tint = if (isNotificationEnabled) FplCyan else FplText.copy(alpha = 0.5f)
                         )
                     }
@@ -188,7 +196,7 @@ fun PlayerDetailDialog(
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Favorite",
+                            contentDescription = tr("المفضلة", "Favorite"),
                             tint = if (isFavorite) FplPink else FplText
                         )
                     }
@@ -217,7 +225,7 @@ fun PlayerDetailDialog(
                 if (boards.isNotEmpty()) {
                     HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     Text(
-                        text = "Add to Board:",
+                        text = tr("إضافة إلى قائمة:", "Add to Board:"),
                         color = FplText.copy(alpha = 0.8f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -256,9 +264,9 @@ fun PlayerDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    StatColumn(label = "Price", value = "£${player.price}m")
-                    StatColumn(label = "Total Pts", value = "${player.totalPoints}", highlight = true)
-                    StatColumn(label = "GW Pts", value = "${player.gwPoints}")
+                    StatColumn(label = tr("السعر", "Price"), value = "£${player.price}m")
+                    StatColumn(label = tr("إجمالي النقاط", "Total Pts"), value = "${player.totalPoints}", highlight = true)
+                    StatColumn(label = tr("نقاط الجولة", "GW Pts"), value = "${player.gwPoints}")
                 }
 
                 Row(
@@ -269,11 +277,11 @@ fun PlayerDetailDialog(
                         .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    MiniStatItem("Goals", "${player.goalsScored}")
-                    MiniStatItem("Assists", "${player.assists}")
-                    MiniStatItem("Bonus", "${player.bonus}")
-                    MiniStatItem("Form", player.form)
-                    MiniStatItem("Selected", "${player.ownership}%")
+                    MiniStatItem(tr("أهداف", "Goals"), "${player.goalsScored}")
+                    MiniStatItem(tr("صناعة", "Assists"), "${player.assists}")
+                    MiniStatItem(tr("بونص", "Bonus"), "${player.bonus}")
+                    MiniStatItem(tr("الفورمة", "Form"), player.form)
+                    MiniStatItem(tr("الملكية", "Selected"), "${player.ownership}%")
                 }
 
                 if (upcomingFixtures.isNotEmpty()) {
@@ -284,7 +292,7 @@ fun PlayerDetailDialog(
                 if (!isLoadingHistory && recentHistory.isNotEmpty()) {
                     HorizontalDivider(color = FplText.copy(alpha = 0.1f))
                     Text(
-                        text = "Recent Gameweeks",
+                        text = tr("الجولات الأخيرة", "Recent Gameweeks"),
                         color = FplText.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
@@ -314,7 +322,7 @@ fun PlayerDetailDialog(
                                     fontSize = 11.sp
                                 )
                                 Text(
-                                    text = "${match.totalPoints} pts",
+                                    text = tr("${match.totalPoints} نقطة", "${match.totalPoints} pts"),
                                     color = FplGreen,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -329,7 +337,7 @@ fun PlayerDetailDialog(
             if (onRemoveFromBoard != null) {
                 TextButton(onClick = { showRemoveConfirmDialog = true }) {
                     Text(
-                        text = "Remove",
+                        text = tr("إزالة", "Remove"),
                         color = FplPink,
                         fontWeight = FontWeight.Bold
                     )
@@ -340,14 +348,14 @@ fun PlayerDetailDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onShareCard, enabled = !isSharingCard) {
                     Text(
-                        text = if (isSharingCard) "Sharing..." else "Share",
+                        text = if (isSharingCard) tr("جاري المشاركة...", "Sharing...") else tr("مشاركة", "Share"),
                         color = FplCyan,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Close",
+                        text = tr("إغلاق", "Close"),
                         color = FplGreen,
                         fontWeight = FontWeight.Bold
                     )
@@ -363,7 +371,7 @@ fun PlayerDetailDialog(
             shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    text = "Remove Player?",
+                    text = tr("إزالة اللاعب؟", "Remove Player?"),
                     color = FplText,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp
@@ -371,7 +379,10 @@ fun PlayerDetailDialog(
             },
             text = {
                 Text(
-                    text = "Are you sure you want to remove ${player.name} from this board?",
+                    text = tr(
+                        "هل أنت متأكد من إزالة ${player.name} من هذه القائمة؟",
+                        "Are you sure you want to remove ${player.name} from this board?"
+                    ),
                     color = FplText.copy(alpha = 0.8f),
                     fontSize = 14.sp
                 )
@@ -387,7 +398,7 @@ fun PlayerDetailDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = FplPink)
                 ) {
                     Text(
-                        text = "Remove",
+                        text = tr("إزالة", "Remove"),
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -396,7 +407,7 @@ fun PlayerDetailDialog(
             dismissButton = {
                 TextButton(onClick = { showRemoveConfirmDialog = false }) {
                     Text(
-                        text = "Cancel",
+                        text = tr("إلغاء", "Cancel"),
                         color = FplText.copy(alpha = 0.75f),
                         fontWeight = FontWeight.Bold
                     )

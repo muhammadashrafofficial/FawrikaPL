@@ -33,6 +33,7 @@ import com.fawrika.app.core.designsystem.FplOrange
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 
 internal data class SetPieceTaker(
@@ -87,7 +88,10 @@ internal fun TeamSetPiecesSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Set piece data is not available yet. Pull to refresh to sync latest FPL data.",
+                    text = tr(
+                        "بيانات الكرات الثابتة غير متاحة حالياً. اسحب للتحديث لمزامنة أحدث بيانات الفانتازي.",
+                        "Set piece data is not available yet. Pull to refresh to sync latest FPL data."
+                    ),
                     color = FplText.copy(alpha = 0.65f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -97,7 +101,7 @@ internal fun TeamSetPiecesSection(
         }
 
         SetPieceCategoryCard(
-            title = "Penalties",
+            title = tr("ركلات الجزاء", "Penalties"),
             emoji = "⚽",
             accentColor = FplGreen,
             takers = setPieces.penalties,
@@ -107,7 +111,7 @@ internal fun TeamSetPiecesSection(
         )
 
         SetPieceCategoryCard(
-            title = "Direct Free Kicks",
+            title = tr("الركلات الحرة المباشرة", "Direct Free Kicks"),
             emoji = "🎯",
             accentColor = FplCyan,
             takers = setPieces.directFreeKicks,
@@ -117,7 +121,7 @@ internal fun TeamSetPiecesSection(
         )
 
         SetPieceCategoryCard(
-            title = "Corners & Indirect FKs",
+            title = tr("الركنيات والحرة غير المباشرة", "Corners & Indirect FKs"),
             emoji = "🚩",
             accentColor = FplOrange,
             takers = setPieces.cornersAndIndirect,
@@ -143,7 +147,7 @@ internal fun TeamSetPiecesSection(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Loading FPL set-piece notes...",
+                    text = tr("جاري تحميل ملاحظات الكرات الثابتة...", "Loading FPL set-piece notes..."),
                     color = FplText.copy(alpha = 0.65f),
                     fontSize = 11.sp
                 )
@@ -159,7 +163,7 @@ internal fun TeamSetPiecesSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "FPL Scout Notes",
+                    text = tr("ملاحظات الكشافين", "FPL Scout Notes"),
                     color = FplCyan,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -235,7 +239,10 @@ private fun SetPieceCategoryCard(
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "${takers.size} ${if (takers.size == 1) "taker" else "takers"}",
+                        text = tr(
+                            "${takers.size} منفذ",
+                            "${takers.size} ${if (takers.size == 1) "taker" else "takers"}"
+                        ),
                         color = accentColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -246,7 +253,7 @@ private fun SetPieceCategoryCard(
 
         if (takers.isEmpty()) {
             Text(
-                text = "No takers listed yet",
+                text = tr("لا يوجد منفذون مسجلون حالياً", "No takers listed yet"),
                 color = FplText.copy(alpha = 0.5f),
                 fontSize = 11.sp,
                 modifier = Modifier.padding(vertical = 4.dp)
@@ -331,7 +338,7 @@ private fun SetPieceCategoryCard(
                                 if (isMine) {
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = "★ IN SQUAD",
+                                        text = tr("★ بفريقي", "★ IN SQUAD"),
                                         color = FplGreen,
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.ExtraBold
@@ -339,7 +346,10 @@ private fun SetPieceCategoryCard(
                                 }
                             }
                             Text(
-                                text = "${player.positionName} • £${player.price}m • ${player.totalPoints} pts",
+                                text = tr(
+                                    "${player.positionName} • £${player.price}m • ${player.totalPoints} ن",
+                                    "${player.positionName} • £${player.price}m • ${player.totalPoints} pts"
+                                ),
                                 color = FplText.copy(alpha = 0.58f),
                                 fontSize = 10.sp
                             )
@@ -354,7 +364,7 @@ private fun SetPieceCategoryCard(
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "1ST",
+                                text = tr("الأول", "1ST"),
                                 color = accentColor,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold

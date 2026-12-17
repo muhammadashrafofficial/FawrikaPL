@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -32,9 +34,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,11 +59,15 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamBadgeIcon
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.features.home.matchcenter.formatFixtureTime12h
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -86,7 +92,13 @@ fun TeamProfileBottomSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 0 = Upcoming Matches, 1 = League Table, 2 = Squad, 3 = Set Pieces
-    var selectedTab by remember(team.id) { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val scope = rememberCoroutineScope()
+    val selectedTab = pagerState.currentPage
+
+    LaunchedEffect(team.id) {
+        pagerState.scrollToPage(0)
+    }
 
     var allSeasonFixtures by remember {
         mutableStateOf(FixturesRepository.peekSeason() ?: emptyList())
@@ -195,14 +207,14 @@ fun TeamProfileBottomSheet(
                 ) {
                     Icon(
                         imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                        contentDescription = if (canGoBack) "Back" else "Close",
+                        contentDescription = if (canGoBack) tr("رجوع", "Back") else tr("إغلاق", "Close"),
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Text(
-                    text = "Club Profile",
+                    text = tr("ملف النادي", "Club Profile"),
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -220,7 +232,7 @@ fun TeamProfileBottomSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = tr("إغلاق", "Close"),
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
@@ -287,7 +299,11 @@ fun TeamProfileBottomSheet(
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = if (currentTeamStanding != null) "Rank #${currentTeamStanding.rank}" else "Premier League",
+                                        text = if (currentTeamStanding != null) {
+                                            tr("المركز #${currentTeamStanding.rank}", "Rank #${currentTeamStanding.rank}")
+                                        } else {
+                                            tr("الدوري الإنجليزي", "Premier League")
+                                        },
                                         color = FplGreen,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.ExtraBold
@@ -296,7 +312,10 @@ fun TeamProfileBottomSheet(
 
                                 if (currentTeamStanding != null) {
                                     Text(
-                                        text = "${currentTeamStanding.points} PTS • ${currentTeamStanding.played} PL",
+                                        text = tr(
+                                            "${currentTeamStanding.points} نقطة • ${currentTeamStanding.played} لعب",
+                                            "${currentTeamStanding.points} PTS • ${currentTeamStanding.played} PL"
+                                        ),
                                         color = FplCyan,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -315,7 +334,7 @@ fun TeamProfileBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Recent Form",
+                                text = tr("الفورمة الأخيرة", "Recent Form"),
                                 color = FplText.copy(alpha = 0.7f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -336,7 +355,7 @@ fun TeamProfileBottomSheet(
                     fixture = next,
                     teamId = team.id,
                     teamsMap = teamsMap,
-                    onClick = { selectedTab = 0 }
+                    onClick = { scope.launch { pagerState.animateScrollToPage(0) } }
                 )
             }
 
@@ -346,70 +365,76 @@ fun TeamProfileBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TeamProfilePillTab(
-                    title = "Fixtures",
+                    title = tr("المباريات", "Fixtures"),
                     isSelected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                     modifier = Modifier.weight(1f)
                 )
                 TeamProfilePillTab(
-                    title = "Table",
+                    title = tr("الترتيب", "Table"),
                     isSelected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
                     modifier = Modifier.weight(1f)
                 )
                 TeamProfilePillTab(
-                    title = "Squad",
+                    title = tr("التشكيلة", "Squad"),
                     isSelected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
                     modifier = Modifier.weight(1f)
                 )
                 TeamProfilePillTab(
-                    title = "Set Pieces",
+                    title = tr("الكرات الثابتة", "Set Pieces"),
                     isSelected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(3) } },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // 4. محتوى التاب المختار
-            if (isLoading && (selectedTab == 0 || selectedTab == 1)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = FplGreen, strokeWidth = 2.5.dp)
-                }
-            } else {
-                when (selectedTab) {
-                    0 -> TeamUpcomingFixturesSection(
-                        teamId = team.id,
-                        upcomingMatches = upcomingMatches,
-                        teamsMap = teamsMap,
-                        onTeamClick = onTeamClick
-                    )
+            // 4. محتوى التاب المختار مع التنقل بالسحب
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) { page ->
+                if (isLoading && (page == 0 || page == 1)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = FplGreen, strokeWidth = 2.5.dp)
+                    }
+                } else {
+                    when (page) {
+                        0 -> TeamUpcomingFixturesSection(
+                            teamId = team.id,
+                            upcomingMatches = upcomingMatches,
+                            teamsMap = teamsMap,
+                            onTeamClick = onTeamClick
+                        )
 
-                    1 -> TeamStandingsTableSection(
-                        highlightedTeamId = team.id,
-                        standings = standings
-                    )
+                        1 -> TeamStandingsTableSection(
+                            highlightedTeamId = team.id,
+                            standings = standings
+                        )
 
-                    2 -> TeamSquadSection(
-                        teamShort = team.shortName,
-                        squad = teamSquad,
-                        myTeamPlayerIds = myTeamPlayerIds,
-                        onPlayerClick = onPlayerClick
-                    )
+                        2 -> TeamSquadSection(
+                            teamShort = team.shortName,
+                            squad = teamSquad,
+                            myTeamPlayerIds = myTeamPlayerIds,
+                            onPlayerClick = onPlayerClick
+                        )
 
-                    3 -> TeamSetPiecesSection(
-                        teamShort = team.shortName,
-                        setPieces = teamSetPieces,
-                        notes = setPieceNotes,
-                        isLoadingNotes = isLoadingSetPieceNotes,
-                        myTeamPlayerIds = myTeamPlayerIds,
-                        onPlayerClick = onPlayerClick
-                    )
+                        3 -> TeamSetPiecesSection(
+                            teamShort = team.shortName,
+                            setPieces = teamSetPieces,
+                            notes = setPieceNotes,
+                            isLoadingNotes = isLoadingSetPieceNotes,
+                            myTeamPlayerIds = myTeamPlayerIds,
+                            onPlayerClick = onPlayerClick
+                        )
+                    }
                 }
             }
         }
@@ -504,15 +529,16 @@ private fun NextMatchCard(
     val difficulty = if (isHome) fixture.teamHDifficulty else fixture.teamADifficulty
     val isLive = fixture.started == true && !fixture.finished && !fixture.finishedProvisional
 
-    val subtitle = remember(fixture.id, fixture.kickoffTime, fixture.teamHScore, fixture.teamAScore) {
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val subtitle = remember(fixture.id, fixture.kickoffTime, fixture.teamHScore, fixture.teamAScore, isArabic) {
         val h = fixture.teamHScore
         val a = fixture.teamAScore
         if (isLive && h != null && a != null) {
-            "Score: $h - $a"
+            if (isArabic) "النتيجة: $h - $a" else "Score: $h - $a"
         } else {
             val kickoff = parseKickoffMillis(fixture.kickoffTime)
             val abs = formatFixtureTime12h(fixture.kickoffTime)
-            if (kickoff != null) "$abs • ${relativeKickoffLabel(kickoff)}" else abs
+            if (kickoff != null) "$abs • ${relativeKickoffLabel(kickoff, isArabic)}" else abs
         }
     }
 
@@ -543,13 +569,13 @@ private fun NextMatchCard(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = if (isLive) "LIVE NOW" else "NEXT MATCH",
+                    text = if (isLive) tr("مباشر الآن", "LIVE NOW") else tr("المباراة القادمة", "NEXT MATCH"),
                     color = if (isLive) FplGreen else FplCyan,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "${if (isHome) "vs" else "@"} ${opponent?.name ?: opponent?.shortName ?: "Opponent"}",
+                    text = "${if (isHome) "vs" else "@"} ${opponent?.name ?: opponent?.shortName ?: tr("الخصم", "Opponent")}",
                     color = FplText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -591,15 +617,23 @@ private fun parseKickoffMillis(iso: String?): Long? =
         null
     }
 
-private fun relativeKickoffLabel(kickoffMillis: Long): String {
+private fun relativeKickoffLabel(kickoffMillis: Long, isArabic: Boolean): String {
     val diff = kickoffMillis - System.currentTimeMillis()
-    if (diff <= 0) return "starting soon"
+    if (diff <= 0) return if (isArabic) "تبدأ قريباً" else "starting soon"
     val minutes = diff / 60_000
     val hours = minutes / 60
     val days = hours / 24
-    return when {
-        days >= 1 -> "in ${days}d ${hours % 24}h"
-        hours >= 1 -> "in ${hours}h ${minutes % 60}m"
-        else -> "in ${minutes}m"
+    return if (isArabic) {
+        when {
+            days >= 1 -> "بعد ${days}ي ${hours % 24}س"
+            hours >= 1 -> "بعد ${hours}س ${minutes % 60}د"
+            else -> "بعد ${minutes}د"
+        }
+    } else {
+        when {
+            days >= 1 -> "in ${days}d ${hours % 24}h"
+            hours >= 1 -> "in ${hours}h ${minutes % 60}m"
+            else -> "in ${minutes}m"
+        }
     }
 }

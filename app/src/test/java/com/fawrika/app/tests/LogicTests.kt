@@ -11,9 +11,7 @@ import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.notifications.computeTopicSyncPlan
 import com.fawrika.app.features.alanejila.autoSubPlan
 import com.fawrika.app.features.alanejila.buildRealTeamSlots
-import com.fawrika.app.features.alanejila.countTransfersIn
 import com.fawrika.app.features.alanejila.effectiveCaptainId
-import com.fawrika.app.features.alanejila.transferHitPoints
 import com.fawrika.app.core.model.FixtureStatEntryDto
 import com.fawrika.app.core.model.FixtureStatGroupDto
 import com.fawrika.app.core.model.ManagerDto
@@ -145,11 +143,6 @@ class LogicTests {
             6,
             effectiveCaptainId(6, 2, captainDnp = true, viceInXi = true, viceDnp = true)
         )
-
-        assertEquals(1, countTransfersIn(listOf(1, 2, 99, null), listOf(1, 2, 3, 4)))
-        assertEquals(0, transferHitPoints(1))
-        assertEquals(0, transferHitPoints(0))
-        assertEquals(8, transferHitPoints(3))
     }
 
     @Test

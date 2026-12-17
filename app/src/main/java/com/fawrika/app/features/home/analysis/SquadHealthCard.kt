@@ -43,7 +43,6 @@ private val WarningAmber = Color(0xFFFFB020)
 @Composable
 internal fun SquadHealthCard(
     state: AnalyzeUiState,
-    compact: Boolean,
     isArabic: Boolean,
     onPlayerClick: (Int) -> Unit = {}
 ) {
@@ -98,100 +97,64 @@ internal fun SquadHealthCard(
                 }
             }
 
-            if (compact) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                HealthGaugeRing(
+                    score = state.healthScore,
+                    label = statusLabel,
+                    isArabic = isArabic,
+                    size = 128.dp
+                )
+
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    HealthGaugeRing(
-                        score = state.healthScore,
-                        label = statusLabel,
-                        isArabic = isArabic,
-                        size = 102.dp
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill(
-                            label = if (isArabic) "قيمة الفريق" else "TEAM VALUE",
-                            value = "£${"%.1f".format(Locale.US, state.teamValue)}m",
-                            valueColor = Color.White
-                        )
-                        MetricPill(
-                            label = if (isArabic) "قيمة البيع" else "SELL VALUE",
-                            value = "£${"%.1f".format(Locale.US, state.sellValue)}m",
-                            valueColor = FplCyan
-                        )
-                        MetricPill(
-                            label = if (isArabic) "في البنك" else "IN BANK",
-                            value = "£${"%.1f".format(Locale.US, state.inBank)}m",
-                            valueColor = FplGreen
-                        )
-                    }
-                }
-            } else {
-                // في شاشة صحة الفريق الكاملة: حلقة الجاهزية في المنتصف + كروت الميزانية الثلاثة
-                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HealthGaugeRing(
-                        score = state.healthScore,
-                        label = statusLabel,
-                        isArabic = isArabic,
-                        size = 128.dp
+                    FinancialBentoCard(
+                        label = if (isArabic) "قيمة الفريق" else "TEAM VALUE",
+                        value = "£${"%.1f".format(Locale.US, state.teamValue)}m",
+                        accent = Color.White,
+                        modifier = Modifier.weight(1f)
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FinancialBentoCard(
-                            label = if (isArabic) "قيمة الفريق" else "TEAM VALUE",
-                            value = "£${"%.1f".format(Locale.US, state.teamValue)}m",
-                            accent = Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FinancialBentoCard(
-                            label = if (isArabic) "قيمة البيع" else "SELL VALUE",
-                            value = "£${"%.1f".format(Locale.US, state.sellValue)}m",
-                            accent = FplCyan,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FinancialBentoCard(
-                            label = if (isArabic) "في البنك" else "IN BANK",
-                            value = "£${"%.1f".format(Locale.US, state.inBank)}m",
-                            accent = FplGreen,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    FinancialBentoCard(
+                        label = if (isArabic) "قيمة البيع" else "SELL VALUE",
+                        value = "£${"%.1f".format(Locale.US, state.sellValue)}m",
+                        accent = FplCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FinancialBentoCard(
+                        label = if (isArabic) "في البنك" else "IN BANK",
+                        value = "£${"%.1f".format(Locale.US, state.inBank)}m",
+                        accent = FplGreen,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             if (state.alerts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!compact) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isArabic) "تنبيهات التشكيلة" else "SQUAD ALERTS",
-                                color = textMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = if (isArabic) "${state.alerts.size} تنبيهات" else "${state.alerts.size} alerts",
-                                color = FplPink,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "تنبيهات التشكيلة" else "SQUAD ALERTS",
+                            color = textMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (isArabic) "${state.alerts.size} تنبيهات" else "${state.alerts.size} alerts",
+                            color = FplPink,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    val displayedAlerts = if (compact) state.alerts.take(2) else state.alerts
-                    displayedAlerts.forEach { alert ->
+                    state.alerts.forEach { alert ->
                         val accent = if (alert.severity == AlertSeverity.DANGER) FplPink else WarningAmber
                         Row(
                             modifier = Modifier
@@ -222,7 +185,7 @@ internal fun SquadHealthCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (!compact && alert.subtitle.isNotBlank()) {
+                                if (alert.subtitle.isNotBlank()) {
                                     Text(alert.subtitle, color = textMuted, fontSize = 11.sp)
                                 }
                             }
@@ -274,32 +237,23 @@ internal fun SquadHealthCard(
             }
 
             if (state.clubExposure.isNotEmpty()) {
-                val clubs = if (compact) state.clubExposure.take(3) else state.clubExposure
-                if (compact) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        clubs.forEach { club ->
-                            ClubExposureTile(club, modifier = Modifier.weight(1f))
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = if (isArabic) "توزيع الأندية (الحد الأقصى 3)" else "CLUB EXPOSURE (MAX 3)",
-                            color = textMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        clubs.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { club ->
-                                    ClubExposureTile(club, modifier = Modifier.weight(1f))
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isArabic) "توزيع الأندية (الحد الأقصى 3)" else "CLUB EXPOSURE (MAX 3)",
+                        color = textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    state.clubExposure.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { club ->
+                                ClubExposureTile(club, modifier = Modifier.weight(1f))
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }

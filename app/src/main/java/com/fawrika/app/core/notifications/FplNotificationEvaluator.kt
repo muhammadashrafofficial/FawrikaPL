@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.MainPrefsKeys
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -163,25 +164,20 @@ private fun evaluateAndSendNotificationsLocked(
                 val oldPrice = oldNowCost / 10.0
                 val newPrice = player.nowCost / 10.0
                 val diff = abs(newPrice - oldPrice)
-                val tag = if (player.id in myTeamIds) " (في تشكيلتك)" else ""
+                val diffStr = String.format(Locale.ENGLISH, "%.1f", diff)
+                val newPriceStr = String.format(Locale.ENGLISH, "%.1f", newPrice)
+                val oldPriceStr = String.format(Locale.ENGLISH, "%.1f", oldPrice)
+                val tag = if (player.id in myTeamIds) tr(context, " (في تشكيلتك)", " (In Your Squad)") else ""
 
                 if (player.nowCost > oldNowCost) {
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "📈 ارتفاع سعر ${player.name}$tag",
-                            message = "ارتفع سعر ${player.name} بمقدار +£${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.1f",
-                                    diff
-                                )
-                            }m ليصبح £${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.1f",
-                                    newPrice
-                                )
-                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            title = tr(context, "📈 ارتفاع سعر ${player.name}$tag", "📈 Price Rise: ${player.name}$tag"),
+                            message = tr(
+                                context,
+                                "ارتفع سعر ${player.name} بمقدار +£${diffStr}m ليصبح £${newPriceStr}m (كان £${oldPriceStr}m).",
+                                "${player.name} rose by +£${diffStr}m to £${newPriceStr}m (was £${oldPriceStr}m)."
+                            ),
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -189,20 +185,12 @@ private fun evaluateAndSendNotificationsLocked(
                 } else {
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "📉 انخفاض سعر ${player.name}$tag",
-                            message = "انخفض سعر ${player.name} بمقدار -£${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.1f",
-                                    diff
-                                )
-                            }m ليصبح £${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.1f",
-                                    newPrice
-                                )
-                            }m (كان £${String.format(Locale.ENGLISH, "%.1f", oldPrice)}m).",
+                            title = tr(context, "📉 انخفاض سعر ${player.name}$tag", "📉 Price Fall: ${player.name}$tag"),
+                            message = tr(
+                                context,
+                                "انخفض سعر ${player.name} بمقدار -£${diffStr}m ليصبح £${newPriceStr}m (كان £${oldPriceStr}m).",
+                                "${player.name} dropped by -£${diffStr}m to £${newPriceStr}m (was £${oldPriceStr}m)."
+                            ),
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -214,16 +202,15 @@ private fun evaluateAndSendNotificationsLocked(
                 if (priceTargetPercent >= 95.0) {
                     val expectedPrice =
                         String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) + 0.1)
+                    val pctStr = String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "🔥 ${player.name} على وشك الزيادة الليلة!",
-                            message = "وصل مؤشر ${player.name} إلى +${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.0f",
-                                    priceTargetPercent
-                                )
-                            }% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
+                            title = tr(context, "🔥 ${player.name} على وشك الزيادة الليلة!", "🔥 ${player.name} is close to rising tonight!"),
+                            message = tr(
+                                context,
+                                "وصل مؤشر ${player.name} إلى +${pctStr}% ومن المتوقع ارتفاع سعره إلى £${expectedPrice}m!",
+                                "${player.name} reached +${pctStr}% and is expected to rise to £${expectedPrice}m!"
+                            ),
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -232,16 +219,15 @@ private fun evaluateAndSendNotificationsLocked(
                 } else if (priceTargetPercent <= -95.0) {
                     val expectedPrice =
                         String.format(Locale.ENGLISH, "%.1f", (player.nowCost / 10.0) - 0.1)
+                    val pctStr = String.format(Locale.ENGLISH, "%.0f", priceTargetPercent)
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "⚠️ تحذير: سعر ${player.name} سينخفض الليلة!",
-                            message = "وصل مؤشر ${player.name} إلى ${
-                                String.format(
-                                    Locale.ENGLISH,
-                                    "%.0f",
-                                    priceTargetPercent
-                                )
-                            }% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
+                            title = tr(context, "⚠️ تحذير: سعر ${player.name} سينخفض الليلة!", "⚠️ Warning: ${player.name} is set to fall tonight!"),
+                            message = tr(
+                                context,
+                                "وصل مؤشر ${player.name} إلى ${pctStr}% ومن المتوقع هبوط سعره إلى £${expectedPrice}m.",
+                                "${player.name} reached ${pctStr}% and is expected to drop to £${expectedPrice}m."
+                            ),
                             player = player,
                             channelId = NotificationChannels.PRICE_CHANGES
                         )
@@ -254,8 +240,12 @@ private fun evaluateAndSendNotificationsLocked(
                 if (wasInjured && !isInjuredNow) {
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "✅ اللاعب أصبح متاحاً: ${player.name}",
-                            message = "تعافى ${player.name} من الإصابة وأصبح جاهزاً للمشاركة (السعر: £${player.nowCost / 10.0}m)!",
+                            title = tr(context, "✅ اللاعب أصبح متاحاً: ${player.name}", "✅ Player Available: ${player.name}"),
+                            message = tr(
+                                context,
+                                "تعافى ${player.name} من الإصابة وأصبح جاهزاً للمشاركة (السعر: £${player.nowCost / 10.0}m)!",
+                                "${player.name} recovered and is available to play (Price: £${player.nowCost / 10.0}m)!"
+                            ),
                             player = player,
                             channelId = NotificationChannels.INJURIES_AND_NEWS
                         )
@@ -263,8 +253,12 @@ private fun evaluateAndSendNotificationsLocked(
                 } else if (!wasInjured && isInjuredNow) {
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "⚠️ تنبيه إصابة / غياب: ${player.name}",
-                            message = "تحديث حالة ${player.name}: $currentNews",
+                            title = tr(context, "⚠️ تنبيه إصابة / غياب: ${player.name}", "⚠️ Injury / Absence Alert: ${player.name}"),
+                            message = tr(
+                                context,
+                                "تحديث حالة ${player.name}: $currentNews",
+                                "${player.name} status update: $currentNews"
+                            ),
                             player = player,
                             channelId = NotificationChannels.INJURIES_AND_NEWS
                         )
@@ -282,11 +276,16 @@ private fun evaluateAndSendNotificationsLocked(
                     !FawrikaFirebaseMessagingService.wasPlayerRecentlyNotified(context, player.id)
                 ) {
                     val goalsDiff = player.goalsScored - oldGoals
-                    val goalWord = if (goalsDiff > 1) "$goalsDiff أهداف" else "هدفاً"
+                    val goalWordAr = if (goalsDiff > 1) "$goalsDiff أهداف" else "هدفاً"
+                    val goalWordEn = if (goalsDiff > 1) "$goalsDiff goals" else "a goal"
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "⚽ هدف! ${player.name}",
-                            message = "سجّل ${player.name} $goalWord! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                            title = tr(context, "⚽ هدف! ${player.name}", "⚽ Goal! ${player.name}"),
+                            message = tr(
+                                context,
+                                "سجّل ${player.name} $goalWordAr! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                                "${player.name} scored $goalWordEn! GW points now: ${player.gwPoints} pts."
+                            ),
                             player = player,
                             channelId = NotificationChannels.LIVE_MATCHES_AND_GOALS,
                             markPlayerPushDedupe = true
@@ -296,11 +295,16 @@ private fun evaluateAndSendNotificationsLocked(
                     !FawrikaFirebaseMessagingService.wasPlayerRecentlyNotified(context, player.id)
                 ) {
                     val assistsDiff = player.assists - oldAssists
-                    val assistWord = if (assistsDiff > 1) "$assistsDiff أسيست" else "أسيست"
+                    val assistWordAr = if (assistsDiff > 1) "$assistsDiff أسيست" else "أسيست"
+                    val assistWordEn = if (assistsDiff > 1) "$assistsDiff assists" else "an assist"
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "🎯 أسيست لـ ${player.name}!",
-                            message = "صنع ${player.name} $assistWord! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                            title = tr(context, "🎯 أسيست لـ ${player.name}!", "🎯 Assist for ${player.name}!"),
+                            message = tr(
+                                context,
+                                "صنع ${player.name} $assistWordAr! نقاطه في الجولة الآن: ${player.gwPoints} نقطة.",
+                                "${player.name} provided $assistWordEn! GW points now: ${player.gwPoints} pts."
+                            ),
                             player = player,
                             channelId = NotificationChannels.LIVE_MATCHES_AND_GOALS,
                             markPlayerPushDedupe = true
@@ -315,8 +319,12 @@ private fun evaluateAndSendNotificationsLocked(
                 if (bonusReady) {
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "⭐ نقاط بونص لـ ${player.name}!",
-                            message = "حصل ${player.name} على +${player.gwBonus} نقاط بونص! نقاطه في الجولة الآن: ${player.gwPoints} pts",
+                            title = tr(context, "⭐ نقاط بونص لـ ${player.name}!", "⭐ Bonus Points for ${player.name}!"),
+                            message = tr(
+                                context,
+                                "حصل ${player.name} على +${player.gwBonus} نقاط بونص! نقاطه في الجولة الآن: ${player.gwPoints} نقطة",
+                                "${player.name} earned +${player.gwBonus} bonus points! GW points now: ${player.gwPoints} pts"
+                            ),
                             player = player,
                             bonusKey = bonusKey
                         )
@@ -325,8 +333,12 @@ private fun evaluateAndSendNotificationsLocked(
                     val diff = player.gwPoints - oldGwPts
                     pendingNotifications.add(
                         PendingNotification(
-                            title = "📈 زيادة نقاط لـ ${player.name}",
-                            message = "ارتفعت نقاط ${player.name} بمقدار +$diff لتصبح ${player.gwPoints} نقطة في هذه الجولة!",
+                            title = tr(context, "📈 زيادة نقاط لـ ${player.name}", "📈 Points Update for ${player.name}"),
+                            message = tr(
+                                context,
+                                "ارتفعت نقاط ${player.name} بمقدار +$diff لتصبح ${player.gwPoints} نقطة في هذه الجولة!",
+                                "${player.name} gained +$diff pts, now on ${player.gwPoints} pts this gameweek!"
+                            ),
                             player = player
                         )
                     )
@@ -399,18 +411,19 @@ fun sendPriceSummary(
 ): Boolean {
     fun describe(list: List<PlayerDto>): String {
         val top = list.sortedByDescending { it.ownership.toDoubleOrNull() ?: 0.0 }.take(5)
-        val names = top.joinToString("، ") {
+        val sep = tr(context, "، ", ", ")
+        val names = top.joinToString(sep) {
             "${it.name} (£${String.format(Locale.ENGLISH, "%.1f", it.nowCost / 10.0)}m)"
         }
         val rest = list.size - top.size
-        return if (rest > 0) "$names + $rest آخرين" else names
+        return if (rest > 0) tr(context, "$names + $rest آخرين", "$names + $rest more") else names
     }
 
     var allSent = true
     if (risers.isNotEmpty()) {
         val sent = FplNotificationHelper.sendNotification(
             context = context,
-            title = "📈 ارتفع سعر ${risers.size} لاعب",
+            title = tr(context, "📈 ارتفع سعر ${risers.size} لاعب", "📈 ${risers.size} Player Price Rises"),
             message = describe(risers),
             channelId = NotificationChannels.PRICE_CHANGES
         )
@@ -419,7 +432,7 @@ fun sendPriceSummary(
     if (fallers.isNotEmpty()) {
         val sent = FplNotificationHelper.sendNotification(
             context = context,
-            title = "📉 انخفض سعر ${fallers.size} لاعب",
+            title = tr(context, "📉 انخفض سعر ${fallers.size} لاعب", "📉 ${fallers.size} Player Price Falls"),
             message = describe(fallers),
             channelId = NotificationChannels.PRICE_CHANGES
         )

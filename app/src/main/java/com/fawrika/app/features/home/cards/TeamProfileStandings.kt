@@ -32,6 +32,7 @@ import com.fawrika.app.core.designsystem.FplGreen
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamBadgeIcon
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.TeamDto
 
@@ -55,11 +56,11 @@ private const val EL_SPOTS = 1
 private const val CONF_SPOTS = 1
 private const val RELEGATION_SPOTS = 3
 
-private enum class TableZone(val color: Color, val label: String) {
-    CHAMPIONS_LEAGUE(Color(0xFF3B82F6), "Champions League"),
-    EUROPA(Color(0xFFF59E0B), "Europa League"),
-    CONFERENCE(Color(0xFF14B8A6), "Conference League"),
-    RELEGATION(Color(0xFFEF4444), "Relegation")
+private enum class TableZone(val color: Color, val labelEn: String, val labelAr: String) {
+    CHAMPIONS_LEAGUE(Color(0xFF3B82F6), "Champions League", "دوري الأبطال"),
+    EUROPA(Color(0xFFF59E0B), "Europa League", "الدوري الأوروبي"),
+    CONFERENCE(Color(0xFF14B8A6), "Conference League", "دوري المؤتمر"),
+    RELEGATION(Color(0xFFEF4444), "Relegation", "الهبوط")
 }
 
 private fun zoneFor(rank: Int, totalTeams: Int): TableZone? = when {
@@ -97,13 +98,13 @@ internal fun TeamStandingsTableSection(
         ) {
             val head = FplText.copy(alpha = 0.5f)
             Text("#", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
-            Text("Club", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("PL", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
-            Text("W", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
-            Text("D", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
-            Text("L", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
-            Text("GD", color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(30.dp))
-            Text("PTS", color = FplCyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
+            Text(tr("النادي", "Club"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(tr("لعب", "PL"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(26.dp))
+            Text(tr("ف", "W"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+            Text(tr("ت", "D"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+            Text(tr("خ", "L"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+            Text(tr("فارق", "GD"), color = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(30.dp))
+            Text(tr("نقاط", "PTS"), color = FplCyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
             Spacer(modifier = Modifier.width(10.dp)) // مكان شريط المنطقة
         }
 
@@ -208,7 +209,7 @@ internal fun TeamStandingsTableSection(
                             .background(z.color)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text(z.label, color = FplText.copy(alpha = 0.7f), fontSize = 11.sp)
+                    Text(tr(z.labelAr, z.labelEn), color = FplText.copy(alpha = 0.7f), fontSize = 11.sp)
                 }
             }
         }

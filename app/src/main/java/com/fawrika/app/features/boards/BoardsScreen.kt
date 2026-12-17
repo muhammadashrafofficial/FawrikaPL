@@ -62,6 +62,7 @@ import com.fawrika.app.core.designsystem.EmptyState
 import com.fawrika.app.core.designsystem.PlayerListItem
 import com.fawrika.app.core.designsystem.TeamKitIcon
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FAVORITES_BOARD_ID
 import com.fawrika.app.core.model.PlayerBoardDto
 import com.fawrika.app.core.model.PlayerDto
@@ -139,13 +140,13 @@ fun BoardsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Your boards",
+                text = tr("قوائمك", "Your boards"),
                 color = FplText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "${boards.size} groups",
+                text = tr("${boards.size} قوائم", "${boards.size} groups"),
                 color = FplCyan,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -186,13 +187,13 @@ fun BoardsScreen(
             onDismissRequest = { showCreateDialog = false },
             containerColor = FplSurface,
             title = {
-                Text("Create New Board", color = FplText, fontWeight = FontWeight.ExtraBold)
+                Text(tr("إنشاء قائمة جديدة", "Create New Board"), color = FplText, fontWeight = FontWeight.ExtraBold)
             },
             text = {
                 OutlinedTextField(
                     value = newBoardName,
                     onValueChange = { newBoardName = it },
-                    placeholder = { Text("Name of board", color = FplText.copy(alpha = 0.4f)) },
+                    placeholder = { Text(tr("اسم القائمة", "Name of board"), color = FplText.copy(alpha = 0.4f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = FplText,
@@ -212,12 +213,12 @@ fun BoardsScreen(
                         }
                     }
                 ) {
-                    Text("Create", color = FplGreen, fontWeight = FontWeight.Bold)
+                    Text(tr("إنشاء", "Create"), color = FplGreen, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel", color = FplText.copy(alpha = 0.7f))
+                    Text(tr("إلغاء", "Cancel"), color = FplText.copy(alpha = 0.7f))
                 }
             }
         )
@@ -299,7 +300,7 @@ private fun BoardGridCard(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = "$totalCount players",
+            text = tr("$totalCount لاعب", "$totalCount players"),
             color = FplText.copy(alpha = 0.5f),
             fontSize = 11.sp
         )
@@ -387,7 +388,7 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
 
             Icon(
                 imageVector = Icons.Default.Add,
-                contentDescription = "New Board",
+                contentDescription = tr("قائمة جديدة", "New Board"),
                 tint = FplText.copy(alpha = 0.85f),
                 modifier = Modifier.size(36.dp)
             )
@@ -396,13 +397,13 @@ private fun NewBoardDashedCard(onClick: () -> Unit) {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "New",
+            text = tr("جديدة", "New"),
             color = FplText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Create board",
+            text = tr("إنشاء قائمة", "Create board"),
             color = FplText.copy(alpha = 0.5f),
             fontSize = 11.sp
         )
@@ -442,7 +443,7 @@ private fun BoardDetailView(
                         .clip(CircleShape)
                         .background(FplSurface)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = FplGreen)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("رجوع", "Back"), tint = FplGreen)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
@@ -453,7 +454,7 @@ private fun BoardDetailView(
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "${boardPlayers.size} players in board",
+                        text = tr("${boardPlayers.size} لاعب في القائمة", "${boardPlayers.size} players in board"),
                         color = FplCyan,
                         fontSize = 12.sp
                     )
@@ -467,7 +468,7 @@ private fun BoardDetailView(
                         .clip(CircleShape)
                         .background(FplGreen)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Players", tint = FplPurple)
+                    Icon(Icons.Default.Add, contentDescription = tr("إضافة لاعبين", "Add Players"), tint = FplPurple)
                 }
 
                 // إخفاء زر الحذف إذا كانت هذه هي مجموعة المفضلة الأساسية
@@ -478,7 +479,7 @@ private fun BoardDetailView(
                             .clip(CircleShape)
                             .background(FplSurface)
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete Board", tint = FplPink)
+                        Icon(Icons.Default.Delete, contentDescription = tr("حذف القائمة", "Delete Board"), tint = FplPink)
                     }
                 }
             }
@@ -489,8 +490,8 @@ private fun BoardDetailView(
         if (boardPlayers.isEmpty()) {
             EmptyState(
                 icon = Icons.Default.Folder,
-                title = "This board is empty",
-                subtitle = "Tap the + button above or add players from Market"
+                title = tr("هذه القائمة فارغة", "This board is empty"),
+                subtitle = tr("اضغط على زر + بالأعلى أو أضف لاعبين من السوق", "Tap the + button above or add players from Market")
             )
         } else {
             LazyColumn(
@@ -531,14 +532,14 @@ private fun AddPlayersToBoardDialog(
         onDismissRequest = onDismiss,
         containerColor = FplSurface,
         title = {
-            Text("Add to ${board.name}", color = FplText, fontWeight = FontWeight.ExtraBold)
+            Text(tr("إضافة إلى ${board.name}", "Add to ${board.name}"), color = FplText, fontWeight = FontWeight.ExtraBold)
         },
         text = {
             Column(modifier = Modifier.height(380.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search player...", color = FplText.copy(alpha = 0.5f)) },
+                    placeholder = { Text(tr("ابحث عن لاعب...", "Search player..."), color = FplText.copy(alpha = 0.5f)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -594,7 +595,7 @@ private fun AddPlayersToBoardDialog(
                                 }
                             }
                             Text(
-                                text = if (isAdded) "Added ✓" else "+ Add",
+                                text = if (isAdded) tr("تمت الإضافة ✓", "Added ✓") else tr("+ إضافة", "+ Add"),
                                 color = if (isAdded) FplGreen else FplCyan,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp
@@ -606,7 +607,7 @@ private fun AddPlayersToBoardDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = FplGreen, fontWeight = FontWeight.Bold)
+                Text(tr("تم", "Done"), color = FplGreen, fontWeight = FontWeight.Bold)
             }
         }
     )

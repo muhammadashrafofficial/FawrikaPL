@@ -46,6 +46,7 @@ import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
 import com.fawrika.app.core.localization.LocalAppStrings
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.MatchStatus
@@ -267,7 +268,7 @@ private fun HomeTopHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Search Players",
+                    contentDescription = tr("بحث عن اللاعبين", "Search Players"),
                     tint = FplGreen
                 )
             }
@@ -299,7 +300,7 @@ private fun HomeTopHeader(
                         onClick = onGoToAccount,
                         colors = ButtonDefaults.buttonColors(containerColor = FplGreen)
                     ) {
-                        Text("Add Team ID", color = FplPurple, fontWeight = FontWeight.Bold)
+                        Text(tr("إضافة رقم الفريق", "Add Team ID"), color = FplPurple, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -316,7 +317,7 @@ private fun HomeTopHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Search Players",
+                    contentDescription = tr("بحث عن اللاعبين", "Search Players"),
                     tint = FplGreen
                 )
             }

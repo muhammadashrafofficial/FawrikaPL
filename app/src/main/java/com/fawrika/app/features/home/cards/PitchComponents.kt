@@ -76,6 +76,7 @@ import com.fawrika.app.core.designsystem.FplGreen
 import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -140,12 +141,19 @@ fun FootballPitchView(
                         putExtra(Intent.EXTRA_STREAM, contentUri)
                         putExtra(
                             Intent.EXTRA_TEXT,
-                            "تشكيلتي للجولة $gwId على تطبيق Fawrika FPL! ⚽🔥"
+                            tr(
+                                context,
+                                "تشكيلتي للجولة $gwId على تطبيق Fawrika FPL! ⚽🔥",
+                                "My GW$gwId squad on Fawrika FPL! ⚽🔥"
+                            )
                         )
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivity(
-                        Intent.createChooser(shareIntent, "Share Squad via")
+                        Intent.createChooser(
+                            shareIntent,
+                            tr(context, "مشاركة التشكيلة عبر", "Share Squad via")
+                        )
                     )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -308,7 +316,7 @@ fun FootballPitchView(
             ) {
                 Icon(
                     imageVector = Icons.Default.Share,
-                    contentDescription = "Share My Pitch",
+                    contentDescription = tr("مشاركة تشكيلتي", "Share My Pitch"),
                     tint = FplText,
                     modifier = Modifier.size(30.dp)
                 )
@@ -324,7 +332,7 @@ fun BenchRowView(
     teamStatuses: Map<Int, MatchStatus>,
     showGwPoints: Boolean,
     viceCaptainId: Int? = null,
-    benchTitle: String = "Bench",
+    benchTitle: String = tr("دكة البدلاء", "Bench"),
     currentGwId: Int = 1,
     futureGwOffset: Int = 0,
     fixturesByGw: Map<Int, Map<Int, String>> = emptyMap(),
@@ -353,7 +361,7 @@ fun BenchRowView(
                 if (hasIncomingSub) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "(Auto-Sub active)",
+                        text = tr("(التبديل التلقائي نشط)", "(Auto-Sub active)"),
                         color = Color(0xFFFFB703),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -460,11 +468,11 @@ fun ActiveChipPitchBadge(
     modifier: Modifier = Modifier
 ) {
     val (shortText, labelText, badgeColor, iconVec) = when (chipCode.lowercase()) {
-        "3xc" -> Quadruple("3xC", "Triple Cap", FplPink, Icons.Default.Star)
-        "bboost" -> Quadruple("BB", "Bench Boost", FplCyan, Icons.Default.Bolt)
-        "freehit" -> Quadruple("FH", "Free Hit", FplGreen, Icons.Default.FlashOn)
-        "wildcard" -> Quadruple("WC", "Wildcard", Color(0xFFFFD700), Icons.Default.AutoAwesome)
-        else -> Quadruple(chipCode.uppercase(), "Active Chip", FplGreen, Icons.Default.Stars)
+        "3xc" -> Quadruple("3xC", tr("تريبل كابتن", "Triple Cap"), FplPink, Icons.Default.Star)
+        "bboost" -> Quadruple("BB", tr("بنش بوست", "Bench Boost"), FplCyan, Icons.Default.Bolt)
+        "freehit" -> Quadruple("FH", tr("فري هيت", "Free Hit"), FplGreen, Icons.Default.FlashOn)
+        "wildcard" -> Quadruple("WC", tr("وايلد كارد", "Wildcard"), Color(0xFFFFD700), Icons.Default.AutoAwesome)
+        else -> Quadruple(chipCode.uppercase(), tr("خاصية نشطة", "Active Chip"), FplGreen, Icons.Default.Stars)
     }
 
     Column(
@@ -534,9 +542,9 @@ fun PitchPlayerNode(
     val displayedPoints = if (showGwPoints && isCaptain) rawPoints * captainMultiplier else rawPoints
     val bottomBadgeText = when {
         fixtureLabel != null -> fixtureLabel
-        showGwPoints && matchStatus == MatchStatus.UPCOMING -> "will play"
-        showGwPoints && matchStatus == MatchStatus.LIVE -> "$displayedPoints pts •"
-        else -> "$displayedPoints pts"
+        showGwPoints && matchStatus == MatchStatus.UPCOMING -> tr("لم يلعب", "will play")
+        showGwPoints && matchStatus == MatchStatus.LIVE -> tr("$displayedPoints ن •", "$displayedPoints pts •")
+        else -> tr("$displayedPoints ن", "$displayedPoints pts")
     }
 
     val bottomBgColor = when {
@@ -673,10 +681,10 @@ fun PitchPlayerNode(
         val liveBadgeSpec = if (showGwPoints && liveBadgeInfo != null) {
             when {
                 isBenchSlot && liveBadgeInfo.isAutoSubbedIn -> {
-                    Triple("→ COMING ON", Color(0xFFFFB703), Color(0xFF1A1200))
+                    Triple(tr("→ سيدخل", "→ COMING ON"), Color(0xFFFFB703), Color(0xFF1A1200))
                 }
                 !isBenchSlot && liveBadgeInfo.isAutoSubbedOut -> {
-                    Triple("Auto-Sub", Color(0xFFFFB703), Color(0xFF1A1200))
+                    Triple(tr("تبديل تلقائي", "Auto-Sub"), Color(0xFFFFB703), Color(0xFF1A1200))
                 }
                 liveBadgeInfo.pendingBonus > 0 -> {
                     Triple(

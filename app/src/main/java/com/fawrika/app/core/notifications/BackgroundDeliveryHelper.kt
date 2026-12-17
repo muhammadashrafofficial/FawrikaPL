@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import com.fawrika.app.core.localization.tr
 
 /**
  * أدوات فحص وتوجيه المستخدم لإلغاء قيود البطارية في الخلفية بشكل متوافق 100% مع سياسات Google Play
@@ -21,7 +22,11 @@ object BackgroundDeliveryHelper {
     fun openAppBatterySettings(context: Context) {
         Toast.makeText(
             context,
-            "اختر البطارية (Battery) ← بدون قيود (Unrestricted) لضمان وصول الإشعارات والتطبيق مغلق",
+            tr(
+                context,
+                "اختر البطارية (Battery) ← بدون قيود (Unrestricted) لضمان وصول الإشعارات والتطبيق مغلق",
+                "Select Battery → Unrestricted to ensure notifications arrive while the app is closed"
+            ),
             Toast.LENGTH_LONG
         ).show()
 

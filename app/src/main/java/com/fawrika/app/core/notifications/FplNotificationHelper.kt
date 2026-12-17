@@ -24,6 +24,7 @@ import com.fawrika.app.R
 import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -219,13 +220,76 @@ object FplNotificationHelper {
 
             val sent = sendNotification(
                 context = context,
-                title = "⏰ اقترب ديدلاين الجولة GW$gwId!",
-                message = "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!",
+                title = tr(context, "⏰ اقترب ديدلاين الجولة GW$gwId!", "⏰ GW$gwId Deadline Approaching!"),
+                message = tr(
+                    context,
+                    "متبقي $minutesLeft دقيقة فقط على إغلاق الانتقالات ($formattedDeadline). لا تنسَ حفظ تشكيلتك وتحديد الكابتن!",
+                    "Only $minutesLeft min left until transfer deadline ($formattedDeadline). Don't forget to save your squad and pick your captain!"
+                ),
                 channelId = NotificationChannels.DEADLINE_ALERTS,
                 uniqueKey = "deadline_gw_$gwId"
             )
             if (sent) {
                 AppDataStores.main.editSync(context) { mutable ->
+                    mutable[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] = gwId
+                }
+            }
+        }
+    }
+
+    suspend fun evaluateAndSendSmartDeadlineAlert(
+        context: Context,
+        deadlineEnabledOverride: Boolean? = null
+    ) {
+        val prefs = AppDataStores.main.awaitLoaded(context)
+        val userPrefs = UserPrefs(context).apply { awaitLoaded() }
+        val isEnabled = deadlineEnabledOverride ?: userPrefs.deadlineNotificationsEnabled
+        if (!isEnabled) return
+
+        val gwId = prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] ?: -1
+        val deadlineIso = prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
+        if (gwId <= 0 || deadlineIso.isBlank()) return
+
+        val lastAlertedGw = prefs[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] ?: -1
+        if (lastAlertedGw == gwId) return
+
+        val deadlineMillis = parseIsoDeadlineMillis(deadlineIso)
+        val now = System.currentTimeMillis()
+        val remainingMillis = deadlineMillis - now
+
+        val minWindowMs = 60 * 1000L
+        val maxWindowMs = 75 * 60 * 1000L
+
+        if (remainingMillis in minWindowMs..maxWindowMs) {
+            val minutesLeft = (remainingMillis / (60 * 1000L)).coerceAtLeast(1)
+            val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
+            val formattedDeadline = localTimeFormat.format(Date(deadlineMillis))
+
+            val checkResult = SmartPreDeadlineChecker.evaluate(
+                context = context,
+                userPrefs = userPrefs,
+                targetGwId = gwId
+            )
+
+            val title = if (checkResult.hasIssues) {
+                tr(context, "⚠️ تنبيه ذكي قبل ديدلاين GW$gwId!", "⚠️ Smart Alert Before GW$gwId Deadline!")
+            } else {
+                tr(context, "⏰ اقترب ديدلاين الجولة GW$gwId!", "⏰ GW$gwId Deadline Approaching!")
+            }
+
+            val sent = sendNotification(
+                context = context,
+                title = title,
+                message = checkResult.formatBody(
+                    context = context,
+                    minutesLeft = minutesLeft,
+                    formattedDeadline = formattedDeadline
+                ),
+                channelId = NotificationChannels.DEADLINE_ALERTS,
+                uniqueKey = "deadline_gw_$gwId"
+            )
+            if (sent) {
+                AppDataStores.main.editSuspend(context) { mutable ->
                     mutable[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] = gwId
                 }
             }

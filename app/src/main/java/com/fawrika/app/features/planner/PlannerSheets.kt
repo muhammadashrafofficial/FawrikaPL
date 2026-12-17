@@ -57,6 +57,7 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -123,8 +124,8 @@ internal fun PlannerPlayerActionsSheet(
             // 1. تبديل مع الدكة / الملعب
             PlannerSheetActionRow(
                 icon = Icons.Default.SwapVert,
-                title = if (isStarter) "Substitute to Bench" else "Sub On to Starting XI",
-                subtitle = "Highlights valid formation swap options",
+                title = if (isStarter) tr("إنزال للدكة", "Substitute to Bench") else tr("إشراك في التشكيل الأساسي", "Sub On to Starting XI"),
+                subtitle = tr("يُبرز اللاعبين المتاحين للتبديل الصحيح", "Highlights valid formation swap options"),
                 accent = FplCyan,
                 onClick = onStartSubstitute
             )
@@ -132,8 +133,8 @@ internal fun PlannerPlayerActionsSheet(
             // 2. بيع وشراء بديل في هذه الجولة
             PlannerSheetActionRow(
                 icon = Icons.Default.SwapHoriz,
-                title = "Transfer Out (GW$activeGw)",
-                subtitle = "Budget available: ${formatMoneyTenths(activeState.bankAfterTenths + player.nowCost)}",
+                title = tr("بيع وشراء بديل (جولة $activeGw)", "Transfer Out (GW$activeGw)"),
+                subtitle = tr("الميزانية المتاحة: ${formatMoneyTenths(activeState.bankAfterTenths + player.nowCost)}", "Budget available: ${formatMoneyTenths(activeState.bankAfterTenths + player.nowCost)}"),
                 accent = FplGreen,
                 onClick = onOpenTransferPicker
             )
@@ -155,7 +156,7 @@ internal fun PlannerPlayerActionsSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = if (isCaptain) "Captain (C)" else "Make Captain (C)",
+                            text = if (isCaptain) tr("كابتن (C)", "Captain (C)") else tr("تعيين كابتن (C)", "Make Captain (C)"),
                             color = if (isCaptain) FplText.copy(alpha = 0.5f) else FplPurple,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
@@ -173,7 +174,7 @@ internal fun PlannerPlayerActionsSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = if (isVice) "Vice (V)" else "Make Vice (V)",
+                            text = if (isVice) tr("نائب كابتن (V)", "Vice (V)") else tr("تعيين نائب (V)", "Make Vice (V)"),
                             color = if (isVice || isCaptain) FplText.copy(alpha = 0.5f) else FplPurple,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
@@ -185,8 +186,8 @@ internal fun PlannerPlayerActionsSheet(
             // 4. عرض إحصائيات اللاعب التفصيلية
             PlannerSheetActionRow(
                 icon = Icons.Default.Info,
-                title = "View Full Player Profile",
-                subtitle = "Season stats, xG/xA & full fixture run",
+                title = tr("عرض ملف اللاعب الكامل", "View Full Player Profile"),
+                subtitle = tr("إحصائيات الموسم و xG/xA والمباريات القادمة", "Season stats, xG/xA & full fixture run"),
                 accent = FplText.copy(alpha = 0.8f),
                 onClick = onViewProfile
             )
@@ -248,13 +249,13 @@ internal fun PlannerTransferPickerSheet(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = "Replace ${outPlayer.name} (${formatMoneyTenths(outPlayer.nowCost)})",
+                text = tr("استبدال ${outPlayer.name} (${formatMoneyTenths(outPlayer.nowCost)})", "Replace ${outPlayer.name} (${formatMoneyTenths(outPlayer.nowCost)})"),
                 color = FplText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Max Budget: ${formatMoneyTenths(maxBudgetTenths)} • ${outPlayer.positionName}",
+                text = tr("أقصى ميزانية: ${formatMoneyTenths(maxBudgetTenths)} • ${outPlayer.positionName}", "Max Budget: ${formatMoneyTenths(maxBudgetTenths)} • ${outPlayer.positionName}"),
                 color = FplGreen,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
@@ -266,7 +267,7 @@ internal fun PlannerTransferPickerSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = {
-                    Text("Search replacement or club...", color = FplText.copy(alpha = 0.5f), fontSize = 12.sp)
+                    Text(tr("ابحث عن بديل أو نادي...", "Search replacement or club..."), color = FplText.copy(alpha = 0.5f), fontSize = 12.sp)
                 },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FplGreen) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
@@ -296,10 +297,10 @@ internal fun PlannerTransferPickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 listOf(
-                    PlannerCandidateSort.XPTS to "GW$activeGw xPts",
-                    PlannerCandidateSort.FORM to "Form",
-                    PlannerCandidateSort.FIXTURES to "Fixtures",
-                    PlannerCandidateSort.PRICE to "Price"
+                    PlannerCandidateSort.XPTS to tr("توقع ج$activeGw", "GW$activeGw xPts"),
+                    PlannerCandidateSort.FORM to tr("الفورمة", "Form"),
+                    PlannerCandidateSort.FIXTURES to tr("المباريات", "Fixtures"),
+                    PlannerCandidateSort.PRICE to tr("السعر", "Price")
                 ).forEach { (mode, label) ->
                     val selected = sortMode == mode
                     Box(
@@ -373,7 +374,7 @@ internal fun PlannerTransferPickerSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${team?.shortName ?: "PL"} • ${formatMoneyTenths(candidate.nowCost)} • Form ${candidate.form}",
+                                text = tr("${team?.shortName ?: "PL"} • ${formatMoneyTenths(candidate.nowCost)} • الفورمة ${candidate.form}", "${team?.shortName ?: "PL"} • ${formatMoneyTenths(candidate.nowCost)} • Form ${candidate.form}"),
                                 color = FplText.copy(alpha = 0.6f),
                                 fontSize = 10.5.sp
                             )

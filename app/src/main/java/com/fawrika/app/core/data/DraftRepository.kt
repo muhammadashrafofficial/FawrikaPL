@@ -18,8 +18,7 @@ data class DraftSnapshot(
     val positions: String? = null,
     val names: String? = null,
     val captainId: Int? = null,
-    val viceId: Int? = null,
-    val managerId: Int? = null
+    val viceId: Int? = null
 )
 
 object DraftRepository {
@@ -36,8 +35,7 @@ object DraftRepository {
             positions = p[DraftKeys.draftPositionsKey(gw)],
             names = p[DraftKeys.draftNamesKey(gw)],
             captainId = p[DraftKeys.draftCaptainKey(gw)]?.takeIf { it != -1 },
-            viceId = p[DraftKeys.draftViceKey(gw)]?.takeIf { it != -1 },
-            managerId = p[DraftKeys.draftManagerKey(gw)]?.takeIf { it != -1 }
+            viceId = p[DraftKeys.draftViceKey(gw)]?.takeIf { it != -1 }
         )
     }
 
@@ -48,8 +46,7 @@ object DraftRepository {
         positions: String,
         names: String,
         captainId: Int,
-        viceId: Int,
-        managerId: Int
+        viceId: Int
     ) {
         context.draftDataStore.edit { p ->
             p[DraftKeys.draftSlotsKey(gw)] = slots
@@ -57,7 +54,6 @@ object DraftRepository {
             p[DraftKeys.draftNamesKey(gw)] = names
             p[DraftKeys.draftCaptainKey(gw)] = captainId
             p[DraftKeys.draftViceKey(gw)] = viceId
-            p[DraftKeys.draftManagerKey(gw)] = managerId
         }
     }
 
@@ -68,7 +64,6 @@ object DraftRepository {
             p.remove(DraftKeys.draftNamesKey(gw))
             p.remove(DraftKeys.draftCaptainKey(gw))
             p.remove(DraftKeys.draftViceKey(gw))
-            p.remove(DraftKeys.draftManagerKey(gw))
         }
     }
 }
@@ -93,5 +88,4 @@ object DraftKeys {
     fun draftNamesKey(gw: Int) = stringPreferencesKey("draft_names_gw_$gw")
     fun draftCaptainKey(gw: Int) = intPreferencesKey("draft_captain_gw_$gw")
     fun draftViceKey(gw: Int) = intPreferencesKey("draft_vice_gw_$gw")
-    fun draftManagerKey(gw: Int) = intPreferencesKey("draft_manager_gw_$gw")
 }

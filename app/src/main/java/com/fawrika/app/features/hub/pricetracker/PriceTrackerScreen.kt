@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.designsystem.EmptyState
 import com.fawrika.app.core.designsystem.TeamKitIcon
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.network.RetrofitClient
@@ -252,7 +253,7 @@ fun PriceTrackerScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        text = "Search player or club...",
+                        text = tr("ابحث عن لاعب أو نادي...", "Search player or club..."),
                         color = FplText.copy(alpha = 0.45f),
                         fontSize = 12.sp
                     )
@@ -260,7 +261,7 @@ fun PriceTrackerScreen(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "search",
+                        contentDescription = tr("بحث", "Search"),
                         tint = FplCyan,
                         modifier = Modifier.size(18.dp)
                     )
@@ -270,7 +271,7 @@ fun PriceTrackerScreen(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = tr("مسح البحث", "Clear search"),
                                 tint = FplText.copy(alpha = 0.6f),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -300,7 +301,7 @@ fun PriceTrackerScreen(
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("All" to 0, "▲" to 1, "▼" to 2).forEach { (label, filterVal) ->
+                    listOf(tr("الكل", "All") to 0, "▲" to 1, "▼" to 2).forEach { (label, filterVal) ->
                         val active = predictorSubFilter == filterVal
                         Box(
                             modifier = Modifier
@@ -345,7 +346,7 @@ fun PriceTrackerScreen(
                     if (predictedItems.isEmpty()) {
                         EmptyState(
                             icon = Icons.Default.BarChart,
-                            title = "No players matching this live filter."
+                            title = tr("لا يوجد لاعبون مطابقون لهذا الفلتر.", "No players matching this live filter.")
                         )
                     } else {
                         LazyColumn(
@@ -368,7 +369,7 @@ fun PriceTrackerScreen(
                     if (gwRisersList.isEmpty()) {
                         EmptyState(
                             icon = Icons.Default.BarChart,
-                            title = "No official price rises recorded in this GW yet."
+                            title = tr("لا توجد ارتفاعات رسمية مسجلة في هذه الجولة بعد.", "No official price rises recorded in this GW yet.")
                         )
                     } else {
                         LazyColumn(
@@ -391,7 +392,7 @@ fun PriceTrackerScreen(
                     if (gwFallersList.isEmpty()) {
                         EmptyState(
                             icon = Icons.Default.BarChart,
-                            title = "No official price falls recorded in this GW yet."
+                            title = tr("لا توجد انخفاضات رسمية مسجلة في هذه الجولة بعد.", "No official price falls recorded in this GW yet.")
                         )
                     } else {
                         LazyColumn(
@@ -443,14 +444,14 @@ private fun PricePredictorHeaderCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Live Price Predictor",
+                        text = tr("توقعات تغيّر الأسعار المباشرة", "Live Price Predictor"),
                         color = FplText,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
                     )
                 }
                 Text(
-                    text = "Last live sync: $lastSyncTime • Target ±100%",
+                    text = tr("آخر تحديث: $lastSyncTime • الهدف ±100%", "Last live sync: $lastSyncTime • Target ±100%"),
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 11.sp
                 )
@@ -473,7 +474,7 @@ private fun PricePredictorHeaderCard(
                 } else {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Sync Live Prices",
+                        contentDescription = tr("تحديث الأسعار", "Sync Live Prices"),
                         tint = FplCyan,
                         modifier = Modifier.size(18.dp)
                     )
@@ -496,7 +497,7 @@ private fun PriceTrackerModeTabs(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val modes = listOf("🔥 Live Target %", "📈 GW Risers", "📉 GW Fallers")
+        val modes = listOf(tr("🔥 التوقعات %", "🔥 Live Target %"), tr("📈 الارتفاعات", "📈 GW Risers"), tr("📉 الانخفاضات", "📉 GW Fallers"))
         modes.forEachIndexed { idx, title ->
             val isSelected = selectedMode == idx
             Box(
@@ -544,12 +545,12 @@ private fun LivePredictorCard(
 
     val nextExpectedPrice = if (item.isRising) player.price + 0.1 else player.price - 0.1
     val statusBadgeText = when {
-        item.targetPercent >= 95.0 -> "RISING TONIGHT ⚡"
-        item.targetPercent >= 65.0 -> "APPROACHING RISE"
-        item.targetPercent <= -95.0 -> "FALLING TONIGHT ⚠️"
-        item.targetPercent <= -65.0 -> "APPROACHING DROP"
-        item.isRising -> "TRENDING UP"
-        else -> "TRENDING DOWN"
+        item.targetPercent >= 95.0 -> tr("يرتفع الليلة ⚡", "RISING TONIGHT ⚡")
+        item.targetPercent >= 65.0 -> tr("قريب من الارتفاع", "APPROACHING RISE")
+        item.targetPercent <= -95.0 -> tr("ينخفض الليلة ⚠️", "FALLING TONIGHT ⚠️")
+        item.targetPercent <= -65.0 -> tr("قريب من الانخفاض", "APPROACHING DROP")
+        item.isRising -> tr("في صعود", "TRENDING UP")
+        else -> tr("في هبوط", "TRENDING DOWN")
     }
 
     Card(
@@ -618,7 +619,10 @@ private fun LivePredictorCard(
 
                         val netSign = if (item.netTransfers >= 0) "+" else ""
                         Text(
-                            text = "${team?.shortName ?: ""} • ${player.positionName} • Own ${player.ownership}% • Net: $netSign${formatCompactNumber(item.netTransfers)}",
+                            text = tr(
+                                "${team?.shortName ?: ""} • ${player.positionName} • ملكية ${player.ownership}% • صافي: $netSign${formatCompactNumber(item.netTransfers)}",
+                                "${team?.shortName ?: ""} • ${player.positionName} • Own ${player.ownership}% • Net: $netSign${formatCompactNumber(item.netTransfers)}"
+                            ),
                             color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -725,7 +729,10 @@ private fun OfficialPriceChangeCard(
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "${team?.shortName ?: ""} • ${player.positionName} • Selected ${player.ownership}%",
+                        text = tr(
+                            "${team?.shortName ?: ""} • ${player.positionName} • ملكية ${player.ownership}%",
+                            "${team?.shortName ?: ""} • ${player.positionName} • Selected ${player.ownership}%"
+                        ),
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 11.sp
                     )
@@ -744,7 +751,7 @@ private fun OfficialPriceChangeCard(
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "GW Change",
+                        text = tr("تغيّر الجولة", "GW Change"),
                         color = FplText.copy(alpha = 0.5f),
                         fontSize = 10.sp
                     )

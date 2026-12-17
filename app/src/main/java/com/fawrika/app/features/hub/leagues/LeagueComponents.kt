@@ -27,6 +27,7 @@ import com.fawrika.app.core.designsystem.FplGreen
 import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.LeagueSortMode
 import com.fawrika.app.core.model.LeagueStandingEntryDto
 import com.fawrika.app.core.model.LeagueSummaryDto
@@ -110,7 +111,11 @@ fun LeagueCardItem(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (league.entryLastRank > 0) "Last rank: #${league.entryLastRank}" else "Classic league",
+                    text = if (league.entryLastRank > 0) {
+                        tr("الترتيب السابق: #${league.entryLastRank}", "Last rank: #${league.entryLastRank}")
+                    } else {
+                        tr("دوري كلاسيك", "Classic league")
+                    },
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
@@ -210,7 +215,7 @@ fun StandingRowItem(
                     if (isWeeklyLeader) {
                         Icon(
                             imageVector = Icons.Default.EmojiEvents,
-                            contentDescription = "GW Leader",
+                            contentDescription = tr("متصدر الجولة", "GW Leader"),
                             tint = goldAccent,
                             modifier = Modifier.size(18.dp)
                         )
@@ -246,7 +251,7 @@ fun StandingRowItem(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            text = entry.teamName.ifEmpty { "FPL Team" },
+                            text = entry.teamName.ifEmpty { tr("فريق فانتازي", "FPL Team") },
                             color = when {
                                 isWeeklyLeader -> goldAccent
                                 isCurrentUser -> FplGreen
@@ -280,11 +285,16 @@ fun StandingRowItem(
                         }
                     }
 
+                    val defaultManager = tr("مدرب", "Manager")
                     val subtitleText = if (sortMode == LeagueSortMode.WEEKLY && entry.playersLeftCount != null) {
-                        val leftLabel = if (entry.playersLeftCount == 0) "All played" else "${entry.playersLeftCount} left"
-                        "${entry.playerName.ifEmpty { "Manager" }} • $leftLabel"
+                        val leftLabel = if (entry.playersLeftCount == 0) {
+                            tr("الكل لعب", "All played")
+                        } else {
+                            tr("متبقي ${entry.playersLeftCount}", "${entry.playersLeftCount} left")
+                        }
+                        "${entry.playerName.ifEmpty { defaultManager }} • $leftLabel"
                     } else {
-                        entry.playerName.ifEmpty { "Manager" }
+                        entry.playerName.ifEmpty { defaultManager }
                     }
 
                     Text(
@@ -297,6 +307,7 @@ fun StandingRowItem(
                 }
             }
 
+            val ptsShort = tr("ن", "P")
             Column(horizontalAlignment = Alignment.End) {
                 when (sortMode) {
                     LeagueSortMode.WEEKLY -> {
@@ -305,7 +316,7 @@ fun StandingRowItem(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "${entry.eventPoints} P",
+                                text = "${entry.eventPoints} $ptsShort",
                                 color = if (isWeeklyLeader) goldAccent else FplCyan,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp
@@ -328,33 +339,33 @@ fun StandingRowItem(
                             }
                         }
                         Text(
-                            text = "Total points: ${entry.totalPoints}",
+                            text = tr("الإجمالي: ${entry.totalPoints}", "Total points: ${entry.totalPoints}"),
                             color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
                     }
                     LeagueSortMode.MONTHLY -> {
                         Text(
-                            text = "${entry.totalPoints} P",
+                            text = "${entry.totalPoints} $ptsShort",
                             color = FplGreen,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Month $monthName GW: ${entry.eventPoints}",
+                            text = tr("شهر $monthName • الجولة: ${entry.eventPoints}", "Month $monthName GW: ${entry.eventPoints}"),
                             color = FplText.copy(alpha = 0.65f),
                             fontSize = 11.sp
                         )
                     }
                     LeagueSortMode.OVERALL -> {
                         Text(
-                            text = "${entry.totalPoints} P",
+                            text = "${entry.totalPoints} $ptsShort",
                             color = FplGreen,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "GW: ${entry.eventPoints}",
+                            text = tr("الجولة: ${entry.eventPoints}", "GW: ${entry.eventPoints}"),
                             color = FplText.copy(alpha = 0.75f),
                             fontSize = 12.sp
                         )

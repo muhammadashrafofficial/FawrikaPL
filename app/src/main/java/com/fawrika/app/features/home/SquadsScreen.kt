@@ -55,6 +55,7 @@ import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
 import com.fawrika.app.core.localization.AppLanguage
 import com.fawrika.app.core.localization.LocalAppLanguage
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.GameweekDto
 import com.fawrika.app.core.model.ManagerDto
@@ -171,7 +172,7 @@ fun SquadsScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to Home",
+                    contentDescription = tr("رجوع للرئيسية", "Back to Home"),
                     tint = FplGreen,
                     modifier = Modifier.size(20.dp)
                 )
@@ -179,18 +180,19 @@ fun SquadsScreen(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = managerInfo?.teamName ?: "Squads Overview",
+                    text = managerInfo?.teamName ?: tr("نظرة على التشكيلات", "Squads Overview"),
                     color = FplText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val resolvedPts = managerInfo?.let { resolveGwPoints(liveInsights?.liveGwPoints, it.eventPoints) }
                 Text(
-                    text = if (managerInfo != null) {
-                        "GW$baseGwId Points: ${resolveGwPoints(liveInsights?.liveGwPoints, managerInfo.eventPoints)} pts"
+                    text = if (resolvedPts != null) {
+                        tr("نقاط الجولة $baseGwId: $resolvedPts نقطة", "GW$baseGwId Points: $resolvedPts pts")
                     } else {
-                        "Gameweek $baseGwId Lineups"
+                        tr("تشكيلات الجولة $baseGwId", "Gameweek $baseGwId Lineups")
                     },
                     color = FplGreen,
                     fontSize = 12.sp,
@@ -221,13 +223,13 @@ fun SquadsScreen(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SquadModeTab(
-                title = "My Team",
+                title = tr("فريقي", "My Team"),
                 isSelected = pagerState.currentPage == 0,
                 onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
                 modifier = Modifier.weight(1f)
             )
             SquadModeTab(
-                title = "Planner",
+                title = tr("المخطط", "Planner"),
                 isSelected = pagerState.currentPage == 1,
                 accentColor = FplCyan,
                 showIndicatorDot = hasPlannerDraft,
@@ -235,13 +237,13 @@ fun SquadsScreen(
                 modifier = Modifier.weight(1f)
             )
             SquadModeTab(
-                title = "GW Team",
+                title = tr("تشكيلة الجولة", "GW Team"),
                 isSelected = pagerState.currentPage == 2,
                 onClick = { coroutineScope.launch { pagerState.animateScrollToPage(2) } },
                 modifier = Modifier.weight(1f)
             )
             SquadModeTab(
-                title = "Dream Team",
+                title = tr("فريق الأحلام", "Dream Team"),
                 isSelected = pagerState.currentPage == 3,
                 onClick = { coroutineScope.launch { pagerState.animateScrollToPage(3) } },
                 modifier = Modifier.weight(1f)
@@ -391,7 +393,7 @@ private fun FutureGwSelectorBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Previous GW",
+                contentDescription = tr("الجولة السابقة", "Previous GW"),
                 tint = if (futureGwOffset > 0) FplGreen else FplText.copy(alpha = 0.25f)
             )
         }
@@ -399,9 +401,9 @@ private fun FutureGwSelectorBar(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = if (futureGwOffset == 0) {
-                    "Gameweek $baseGwId (Current Points)"
+                    tr("الجولة $baseGwId (النقاط الحالية)", "Gameweek $baseGwId (Current Points)")
                 } else {
-                    "Gameweek ${baseGwId + futureGwOffset} (Upcoming +$futureGwOffset)"
+                    tr("الجولة ${baseGwId + futureGwOffset} (القادمة +$futureGwOffset)", "Gameweek ${baseGwId + futureGwOffset} (Upcoming +$futureGwOffset)")
                 },
                 color = if (futureGwOffset == 0) FplText else FplSilver,
                 fontSize = 13.sp,
@@ -416,7 +418,7 @@ private fun FutureGwSelectorBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Next GW",
+                contentDescription = tr("الجولة القادمة", "Next GW"),
                 tint = if (futureGwOffset < 3) FplGreen else FplText.copy(alpha = 0.25f)
             )
         }
@@ -448,7 +450,7 @@ private fun FixturesErrorBanner(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = if (isLoading) "جاري التحميل..." else "إعادة المحاولة",
+            text = if (isLoading) tr("جاري التحميل...", "Loading...") else tr("إعادة المحاولة", "Retry"),
             color = FplGreen,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,

@@ -40,6 +40,7 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.MatchStatus
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
@@ -103,7 +104,7 @@ internal fun ManagerSheetHeader(
                 }
             }
             Text(
-                text = "$playerName • GW $currentGwId",
+                text = tr("$playerName • الجولة $currentGwId", "$playerName • GW $currentGwId"),
                 color = FplCyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -144,7 +145,7 @@ internal fun ManagerSheetHeader(
                     }
                 }
                 Text(
-                    text = "GW PTS",
+                    text = tr("نقاط الجولة", "GW PTS"),
                     color = FplText.copy(alpha = 0.6f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -160,7 +161,7 @@ internal fun ManagerSheetHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
+                    contentDescription = tr("إغلاق", "Close"),
                     tint = FplText,
                     modifier = Modifier.size(18.dp)
                 )
@@ -194,7 +195,7 @@ internal fun SquadViewModeToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Squad Pitch",
+                text = tr("ملعب التشكيلة", "Squad Pitch"),
                 color = if (pitchSelected) FplPurple else FplText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.sp
@@ -211,7 +212,7 @@ internal fun SquadViewModeToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "VS My Team",
+                text = tr("ضد فريقي", "VS My Team"),
                 color = if (showRivalComparison) FplPurple else FplText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.sp
@@ -255,7 +256,11 @@ internal fun RivalBenchSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isBenchBoost) "Substitutes Bench (Bench Boost ⚡)" else "Substitutes Bench",
+                text = if (isBenchBoost) {
+                    tr("دكة البدلاء (بنش بوست ⚡)", "Substitutes Bench (Bench Boost ⚡)")
+                } else {
+                    tr("دكة البدلاء", "Substitutes Bench")
+                },
                 color = if (isBenchBoost) FplCyan else FplText.copy(alpha = 0.8f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -272,7 +277,7 @@ internal fun RivalBenchSection(
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "Bench Pts: $totalBenchPoints",
+                    text = tr("نقاط الدكة: $totalBenchPoints", "Bench Pts: $totalBenchPoints"),
                     color = if (totalBenchPoints >= 10) FplPink else FplGreen,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -291,10 +296,10 @@ internal fun RivalBenchSection(
                 val team = teamsMap[player.teamId]
                 val status = teamStatuses[player.teamId] ?: MatchStatus.UPCOMING
                 val subLabel = when {
-                    index == 0 || player.position == 1 -> "GKP"
-                    index == 1 -> "1st Sub"
-                    index == 2 -> "2nd Sub"
-                    else -> "3rd Sub"
+                    index == 0 || player.position == 1 -> tr("حارس", "GKP")
+                    index == 1 -> tr("بديل 1", "1st Sub")
+                    index == 2 -> tr("بديل 2", "2nd Sub")
+                    else -> tr("بديل 3", "3rd Sub")
                 }
 
                 val ptsBg = when {
@@ -351,7 +356,7 @@ internal fun RivalBenchSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${player.gwPoints} pts",
+                            text = tr("${player.gwPoints} ن", "${player.gwPoints} pts"),
                             color = ptsTextColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold

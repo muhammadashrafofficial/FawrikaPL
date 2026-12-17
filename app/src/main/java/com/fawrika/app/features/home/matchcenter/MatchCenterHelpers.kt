@@ -1,5 +1,7 @@
 package com.fawrika.app.features.home.matchcenter
 
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.AppLanguageManager
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.FixtureStatEntryDto
 import java.text.SimpleDateFormat
@@ -25,9 +27,11 @@ internal fun List<FixtureDto>.sortedLiveFirst(): List<FixtureDto> = sortedWith(
         .thenBy { it.kickoffTime ?: "9999" }
 )
 
-internal fun groupFixturesByDay(fixtures: List<FixtureDto>): List<FixtureDaySection> {
-    val locale = Locale.getDefault()
-    val isArabic = locale.language == "ar"
+internal fun groupFixturesByDay(
+    fixtures: List<FixtureDto>,
+    isArabic: Boolean = AppLanguageManager.currentLanguage == AppLanguage.ARABIC
+): List<FixtureDaySection> {
+    val locale = if (isArabic) Locale.forLanguageTag("ar") else Locale.ENGLISH
     val utcZone = TimeZone.getTimeZone("UTC")
     val localZone = TimeZone.getDefault()
 

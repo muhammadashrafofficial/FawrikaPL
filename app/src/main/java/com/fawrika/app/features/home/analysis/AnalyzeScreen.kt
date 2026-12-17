@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Style
@@ -32,16 +32,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fawrika.app.core.localization.AppLanguage
-import com.fawrika.app.core.localization.LocalAppLanguage
 import com.fawrika.app.core.designsystem.FplCyan
 import com.fawrika.app.core.designsystem.FplDarkBg
 import com.fawrika.app.core.designsystem.FplGreen
-import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
-import java.text.NumberFormat
-import java.util.Locale
+import com.fawrika.app.core.localization.AppLanguage
+import com.fawrika.app.core.localization.LocalAppLanguage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,7 +122,7 @@ fun AnalyzeScreen(
             }
         }
 
-        // Tabs
+        // Tabs (4 distinct, non-overlapping sections)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,7 +136,7 @@ fun AnalyzeScreen(
             tabs.forEachIndexed { index, tab ->
                 val isSelected = pagerState.currentPage == index
                 val tabIcon: ImageVector = when (tab) {
-                    AnalyzeTab.OVERVIEW -> Icons.Default.Dashboard
+                    AnalyzeTab.DECISIONS -> Icons.Default.Analytics
                     AnalyzeTab.HEALTH -> Icons.Default.Favorite
                     AnalyzeTab.RANK_HISTORY -> Icons.AutoMirrored.Filled.ShowChart
                     AnalyzeTab.SHARE_CARD -> Icons.Default.Style
@@ -175,7 +172,7 @@ fun AnalyzeScreen(
             }
         }
 
-        // Pager Content
+        // Pager Content — Zero duplicated data across tabs
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -193,27 +190,52 @@ fun AnalyzeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (tabs[page]) {
-                    AnalyzeTab.OVERVIEW -> {
-                        item { OverviewHeroStrip(state = state, isArabic = isArabic) }
-                        item { SquadHealthCard(state, compact = true, isArabic = isArabic, onPlayerClick = onPlayerClick) }
-                        item { SeasonRankCard(state, compact = true, isArabic = isArabic) }
+                    AnalyzeTab.DECISIONS -> {
                         item {
-                            ShareSummaryBanner(
-                                state = state,
+                            DecisionGradeHeroCard(
+                                audit = state.decisionAudit,
+                                isArabic = isArabic
+                            )
+                        }
+                        item {
+                            CaptaincyAuditCard(
+                                audit = state.decisionAudit,
                                 isArabic = isArabic,
-                                onOpenShareCard = {
-                                    scope.launch { pagerState.animateScrollToPage(AnalyzeTab.SHARE_CARD.ordinal) }
-                                }
+                                onPlayerClick = onPlayerClick
+                            )
+                        }
+                        item {
+                            BenchRegretCard(
+                                audit = state.decisionAudit,
+                                isArabic = isArabic
+                            )
+                        }
+                        item {
+                            TransferRoiCard(
+                                audit = state.decisionAudit,
+                                isArabic = isArabic,
+                                onPlayerClick = onPlayerClick
                             )
                         }
                     }
 
                     AnalyzeTab.HEALTH -> {
-                        item { SquadHealthCard(state, compact = false, isArabic = isArabic, onPlayerClick = onPlayerClick) }
+                        item {
+                            SquadHealthCard(
+                                state = state,
+                                isArabic = isArabic,
+                                onPlayerClick = onPlayerClick
+                            )
+                        }
                     }
 
                     AnalyzeTab.RANK_HISTORY -> {
-                        item { SeasonRankCard(state, compact = false, isArabic = isArabic) }
+                        item {
+                            SeasonRankCard(
+                                state = state,
+                                isArabic = isArabic
+                            )
+                        }
                         item {
                             Row(
                                 modifier = Modifier
@@ -223,7 +245,7 @@ fun AnalyzeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isArabic) "الجولات السابقة" else "RECENT GAMEWEEKS",
+                                    text = if (isArabic) "سجل الجولات" else "GAMEWEEK LOG",
                                     color = Color.White,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -250,84 +272,15 @@ fun AnalyzeScreen(
                     }
 
                     AnalyzeTab.SHARE_CARD -> {
-                        item { ShareCardTabContent(state = state, isArabic = isArabic) }
+                        item {
+                            ShareCardTabContent(
+                                state = state,
+                                isArabic = isArabic
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OverviewHeroStrip(state: AnalyzeUiState, isArabic: Boolean) {
-    val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val isGreenArrow = state.rankDelta >= 0
-    val healthAccent = when {
-        state.healthScore >= 80 -> FplGreen
-        state.healthScore >= 60 -> Color(0xFFFFB020)
-        else -> FplPink
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        HeroKpiTile(
-            label = if (isArabic) "نقاط GW${state.currentGw}" else "GW${state.currentGw} PTS",
-            value = "${state.gwPoints}",
-            accent = FplGreen,
-            modifier = Modifier.weight(1f)
-        )
-        HeroKpiTile(
-            label = if (isArabic) "الترتيب" else "RANK",
-            value = numFormat.format(state.overallRank),
-            accent = if (isGreenArrow) FplCyan else FplPink,
-            modifier = Modifier.weight(1.25f)
-        )
-        HeroKpiTile(
-            label = if (isArabic) "الجاهزية" else "HEALTH",
-            value = "${state.healthScore}%",
-            accent = healthAccent,
-            modifier = Modifier.weight(0.95f)
-        )
-    }
-}
-
-@Composable
-private fun HeroKpiTile(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(accent.copy(alpha = 0.14f), FplSurface)
-                )
-            )
-            .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Text(
-            text = label,
-            color = FplText.copy(alpha = 0.7f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            color = accent,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

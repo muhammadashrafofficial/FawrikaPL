@@ -24,6 +24,7 @@ import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.designsystem.EmptyState
 import com.fawrika.app.core.designsystem.bottomBarContentPadding
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.ManagerDto
 import com.fawrika.app.core.model.PickDto
@@ -143,8 +144,8 @@ fun PlannerScreen(
         ) {
             EmptyState(
                 icon = Icons.Default.EditCalendar,
-                title = "Link your FPL Team ID in Account to plan upcoming Gameweeks.",
-                actionLabel = if (effectiveManagerId <= 0) "Link Team ID" else null,
+                title = tr("اربط كود فريقك في صفحة الحساب لتخطيط الجولات القادمة.", "Link your FPL Team ID in Account to plan upcoming Gameweeks."),
+                actionLabel = if (effectiveManagerId <= 0) tr("ربط كود الفريق", "Link Team ID") else null,
                 onAction = if (effectiveManagerId <= 0) onGoToAccount else null
             )
         }
@@ -219,7 +220,7 @@ fun PlannerScreen(
         // تنبيه وضع التبديل التفاعلي إذا كان مفعلاً
         if (subSourcePlayerId != null) {
             PlannerSwapBanner(
-                sourceName = playersById[subSourcePlayerId]?.name ?: "Player",
+                sourceName = playersById[subSourcePlayerId]?.name ?: tr("اللاعب", "Player"),
                 onCancel = { subSourcePlayerId = null }
             )
         }
@@ -253,10 +254,20 @@ fun PlannerScreen(
 
         // تحذيرات الميزانية أو حد الأندية (3 لاعبين)
         if (activeState.overBudget) {
-            PlannerWarningBanner("Over budget by ${formatMoneyTenths(-activeState.bankAfterTenths)} in GW$activeGw")
+            PlannerWarningBanner(
+                tr(
+                    "تجاوزت الميزانية بمقدار ${formatMoneyTenths(-activeState.bankAfterTenths)} في الجولة $activeGw",
+                    "Over budget by ${formatMoneyTenths(-activeState.bankAfterTenths)} in GW$activeGw"
+                )
+            )
         }
         if (activeState.clubLimitBreached) {
-            PlannerWarningBanner("More than 3 players from the same club in GW$activeGw")
+            PlannerWarningBanner(
+                tr(
+                    "أكثر من 3 لاعبين من نفس النادي في الجولة $activeGw",
+                    "More than 3 players from the same club in GW$activeGw"
+                )
+            )
         }
 
         // 5. ملخص الصفقات المخططة في الجولة الحالية

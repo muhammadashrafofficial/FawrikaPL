@@ -14,7 +14,12 @@ import com.fawrika.app.core.data.MainPrefsKeys
 
 enum class FdrPaletteMode(val id: Int, val title: String) {
     CLASSIC(0, "Classic (green / red)"),
-    COLOR_BLIND(1, "Color-blind friendly (blue / orange)")
+    COLOR_BLIND(1, "Color-blind friendly (blue / orange)");
+
+    fun localizedTitle(isArabic: Boolean): String = when (this) {
+        CLASSIC -> if (isArabic) "كلاسيكي (أخضر / أحمر)" else "Classic (green / red)"
+        COLOR_BLIND -> if (isArabic) "مناسب لعمى الألوان (أزرق / برتقالي)" else "Color-blind friendly (blue / orange)"
+    }
 }
 
 object FdrPalette {

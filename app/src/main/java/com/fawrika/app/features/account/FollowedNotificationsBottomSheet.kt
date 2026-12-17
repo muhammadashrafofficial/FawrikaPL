@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.localization.tr
 import com.fawrika.app.core.model.PlayerDto
 import com.fawrika.app.core.model.TeamDto
 import com.fawrika.app.core.designsystem.*
@@ -93,13 +94,13 @@ fun FollowedNotificationsBottomSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "إشعارات اللاعبين",
+                            text = tr("إشعارات اللاعبين", "Player Alerts"),
                             color = FplText,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "المفعّل حالياً: ${followedPlayerIds.size} لاعب",
+                            text = tr("المفعّل حالياً: ${followedPlayerIds.size} لاعب", "Currently active: ${followedPlayerIds.size} players"),
                             color = FplCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -117,7 +118,7 @@ fun FollowedNotificationsBottomSheet(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "إلغاء الكل",
+                                text = tr("إلغاء الكل", "Clear All"),
                                 color = FplPink,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -135,7 +136,7 @@ fun FollowedNotificationsBottomSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = tr("إغلاق", "Close"),
                             tint = FplText,
                             modifier = Modifier.size(16.dp)
                         )
@@ -167,7 +168,10 @@ fun FollowedNotificationsBottomSheet(
                         )
                     }
                     Text(
-                        text = "لم تقم بتفعيل إشعارات لأي لاعب بعد.\nاضغط على أيقونة الجرس داخل بطاقة أي لاعب لمتابعته.",
+                        text = tr(
+                            "لم تقم بتفعيل إشعارات لأي لاعب بعد.\nاضغط على أيقونة الجرس داخل بطاقة أي لاعب لمتابعته.",
+                            "You haven't enabled alerts for any player yet.\nTap the bell icon on any player card to follow them."
+                        ),
                         color = FplText.copy(alpha = 0.65f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,

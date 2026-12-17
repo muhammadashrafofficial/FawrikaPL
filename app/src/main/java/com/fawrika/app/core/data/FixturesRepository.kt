@@ -59,47 +59,43 @@ object FixturesRepository {
 
     /** آخر نسخة محفوظة لجولة معينة لعرض فوري من غير انتظار. */
     fun peekGameweek(gw: Int): List<FixtureDto>? = gwEntries[gw]?.data
-    suspend fun getSeason(force: Boolean = false): List<FixtureDto> {
-        return seasonMutex.withLock {
-            val cached = seasonEntry
-            if (!force && cached != null && now() - cached.savedAt < SEASON_TTL_MS) {
-                Log.d(TAG, "season: cache")
-                return@withLock cached.data
-            }
-            try {
-                Log.d(TAG, "season: network")
-                val fresh = withContext(Dispatchers.IO) { RetrofitClient.api.getFixtures(null) }
-                seasonEntry = Entry(fresh, now())
-                fresh
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                cached?.data ?: throw e
-            }
+    suspend fun getSeason(force: Boolean = false): List<FixtureDto> = seasonMutex.withLock {
+        val cached = seasonEntry
+        if (!force && cached != null && now() - cached.savedAt < SEASON_TTL_MS) {
+            Log.d(TAG, "season: cache")
+            return@withLock cached.data
+        }
+        try {
+            Log.d(TAG, "season: network")
+            val fresh = withContext(Dispatchers.IO) { RetrofitClient.api.getFixtures(null) }
+            seasonEntry = Entry(fresh, now())
+            fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cached?.data ?: throw e
         }
     }
 
-    suspend fun getGameweek(gw: Int, force: Boolean = false): List<FixtureDto> {
-        return gwMutex(gw).withLock {
-            val cached = gwEntries[gw]
-            if (!force && cached != null) {
-                val fast = cached.data.hasLive() || cached.data.hasJustKickedOff()
-                val ttl = if (fast) GW_TTL_LIVE_MS else GW_TTL_IDLE_MS
-                if (now() - cached.savedAt < ttl) {
-                    Log.d(TAG, "gw$gw: cache")
-                    return@withLock cached.data
-                }
+    suspend fun getGameweek(gw: Int, force: Boolean = false): List<FixtureDto> = gwMutex(gw).withLock {
+        val cached = gwEntries[gw]
+        if (!force && cached != null) {
+            val fast = cached.data.hasLive() || cached.data.hasJustKickedOff()
+            val ttl = if (fast) GW_TTL_LIVE_MS else GW_TTL_IDLE_MS
+            if (now() - cached.savedAt < ttl) {
+                Log.d(TAG, "gw$gw: cache")
+                return@withLock cached.data
             }
-            try {
-                Log.d(TAG, "gw$gw: network")
-                val fresh = withContext(Dispatchers.IO) { RetrofitClient.api.getFixtures(gw) }
-                gwEntries[gw] = Entry(fresh, now())
-                fresh
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                cached?.data ?: throw e
-            }
+        }
+        try {
+            Log.d(TAG, "gw$gw: network")
+            val fresh = withContext(Dispatchers.IO) { RetrofitClient.api.getFixtures(gw) }
+            gwEntries[gw] = Entry(fresh, now())
+            fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cached?.data ?: throw e
         }
     }
 

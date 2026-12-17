@@ -142,23 +142,21 @@ object LivePointsEngine {
         }
     }
 
-    private fun formatStatIdentifier(identifier: String, value: Int): String {
-        return when (identifier) {
-            "minutes" -> "${value}m Played"
-            "goals_scored" -> if (value == 1) "1 Goal" else "$value Goals"
-            "assists" -> if (value == 1) "1 Assist" else "$value Assists"
-            "clean_sheets" -> "Clean Sheet"
-            "goals_conceded" -> "$value Goals Conceded"
-            "own_goals" -> if (value == 1) "Own Goal" else "$value Own Goals"
-            "penalties_saved" -> "Penalty Saved"
-            "penalties_missed" -> "Penalty Missed"
-            "yellow_cards" -> "Yellow Card"
-            "red_cards" -> "Red Card"
-            "saves" -> "$value Saves"
-            "bonus" -> "Official Bonus"
-            "bps" -> "BPS"
-            else -> identifier.replace('_', ' ').replaceFirstChar { it.uppercase() }
-        }
+    private fun formatStatIdentifier(identifier: String, value: Int): String = when (identifier) {
+        "minutes" -> "${value}m Played"
+        "goals_scored" -> if (value == 1) "1 Goal" else "$value Goals"
+        "assists" -> if (value == 1) "1 Assist" else "$value Assists"
+        "clean_sheets" -> "Clean Sheet"
+        "goals_conceded" -> "$value Goals Conceded"
+        "own_goals" -> if (value == 1) "Own Goal" else "$value Own Goals"
+        "penalties_saved" -> "Penalty Saved"
+        "penalties_missed" -> "Penalty Missed"
+        "yellow_cards" -> "Yellow Card"
+        "red_cards" -> "Red Card"
+        "saves" -> "$value Saves"
+        "bonus" -> "Official Bonus"
+        "bps" -> "BPS"
+        else -> identifier.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
     suspend fun fetchPreGwContext(
@@ -255,9 +253,7 @@ object LivePointsEngine {
             }
         }
 
-        fun rawPointsOf(player: PlayerDto): Int {
-            return livePointsOverride[player.id] ?: player.gwPoints
-        }
+        fun rawPointsOf(player: PlayerDto): Int = livePointsOverride[player.id] ?: player.gwPoints
 
         fun didNotPlayAndFinished(player: PlayerDto): Boolean {
             val finished = teamAllFinished[player.teamId] == true

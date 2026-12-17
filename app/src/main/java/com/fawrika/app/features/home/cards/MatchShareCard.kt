@@ -136,18 +136,16 @@ suspend fun buildMatchShareSummary(
             entries: List<com.fawrika.app.core.model.FixtureStatEntryDto>?,
             isHome: Boolean,
             own: Boolean
-        ) {
-            entries.orEmpty().forEach { e ->
-                val name = playersById[e.element]?.name ?: "#${e.element}"
-                repeat(e.value) {
-                    list += MatchShareGoal(
-                        null,
-                        name,
-                        null,
-                        if (own) !isHome else isHome,
-                        own
-                    )
-                }
+        ) = entries.orEmpty().forEach { e ->
+            val name = playersById[e.element]?.name ?: "#${e.element}"
+            repeat(e.value) {
+                list += MatchShareGoal(
+                    null,
+                    name,
+                    null,
+                    if (own) !isHome else isHome,
+                    own
+                )
             }
         }
         add(group("goals_scored")?.home, true, false)

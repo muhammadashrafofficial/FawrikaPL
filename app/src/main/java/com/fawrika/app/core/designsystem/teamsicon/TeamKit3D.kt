@@ -258,12 +258,17 @@ fun TeamKit3DView(
         val srcH = dkitImage.height.takeIf { it > 0 }?.toFloat() ?: DKIT_DEFAULT_H
         val bounds = computeKitLayoutBounds(size.width, size.height, srcW, srcH)
 
+        val dstX = bounds.visLeft.roundToInt()
+        val dstY = bounds.visTop.roundToInt()
+        val dstW = bounds.visW.roundToInt().coerceAtLeast(1)
+        val dstH = bounds.visH.roundToInt().coerceAtLeast(1)
+
         // 1 & 2. رسم طبقة الألوان مقصوصة داخل المساحة الفعلية ثم دمجها مع الجزء المقصوص من dkit.png
         clipRect(
-            left = bounds.visLeft,
-            top = bounds.visTop,
-            right = bounds.visLeft + bounds.visW,
-            bottom = bounds.visTop + bounds.visH
+            left = dstX.toFloat(),
+            top = dstY.toFloat(),
+            right = (dstX + dstW).toFloat(),
+            bottom = (dstY + dstH).toFloat()
         ) {
             drawKitPatternCompose(spec, bounds.fullLeft, bounds.fullTop, bounds.fullW, bounds.fullH)
 
@@ -277,11 +282,8 @@ fun TeamKit3DView(
                     (srcW * DKIT_CROP_W).roundToInt().coerceAtLeast(1),
                     (srcH * DKIT_CROP_H).roundToInt().coerceAtLeast(1)
                 ),
-                dstOffset = IntOffset(bounds.visLeft.roundToInt(), bounds.visTop.roundToInt()),
-                dstSize = IntSize(
-                    bounds.visW.roundToInt().coerceAtLeast(1),
-                    bounds.visH.roundToInt().coerceAtLeast(1)
-                ),
+                dstOffset = IntOffset(dstX, dstY),
+                dstSize = IntSize(dstW, dstH),
                 blendMode = BlendMode.Modulate
             )
         }

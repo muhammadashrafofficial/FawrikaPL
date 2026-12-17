@@ -1,11 +1,13 @@
 package com.fawrika.app.widget
 
 import android.content.Context
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.model.PickDto
 import com.fawrika.app.features.home.live.LiveTeamInsights
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.core.content.edit
 
 data class WidgetContributor(
     val displayName: String,
@@ -26,9 +28,8 @@ data class LiveWidgetSnapshot(
 )
 
 object LiveWidgetStorage {
-    private const val PREFS_NAME = "fawrikapl_live_widget_prefs"
-    private const val KEY_SNAPSHOT_JSON = "snapshot_json"
-    private const val KEY_MANAGER_ID = "manager_id"
+    private val KEY_SNAPSHOT_JSON = stringPreferencesKey("snapshot_json")
+    private val KEY_MANAGER_ID = intPreferencesKey("manager_id")
 
     fun saveFromApp(
         context: Context,
@@ -101,17 +102,24 @@ object LiveWidgetStorage {
             put("contributors", arr)
         }
 
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit {
-                putInt(KEY_MANAGER_ID, snapshot.managerId)
-                    .putString(KEY_SNAPSHOT_JSON, json.toString())
-            }
+        val encoded = json.toString()
+        AppDataStores.liveWidget.editAsync(context) { prefs ->
+            prefs[KEY_MANAGER_ID] = snapshot.managerId
+            prefs[KEY_SNAPSHOT_JSON] = encoded
+        }
     }
 
-
     fun loadSnapshot(context: Context): LiveWidgetSnapshot? {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_SNAPSHOT_JSON, null) ?: return null
+        val raw = AppDataStores.liveWidget.read(context)[KEY_SNAPSHOT_JSON] ?: return null
+        return parseSnapshot(raw)
+    }
+
+    suspend fun loadSnapshotSuspend(context: Context): LiveWidgetSnapshot? {
+        val raw = AppDataStores.liveWidget.awaitLoaded(context)[KEY_SNAPSHOT_JSON] ?: return null
+        return parseSnapshot(raw)
+    }
+
+    private fun parseSnapshot(raw: String): LiveWidgetSnapshot? {
         return try {
             val obj = JSONObject(raw)
             val arr = obj.optJSONArray("contributors") ?: JSONArray()

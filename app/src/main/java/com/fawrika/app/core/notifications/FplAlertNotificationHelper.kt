@@ -32,22 +32,20 @@ object FplAlertNotificationHelper {
             .getBoolean(KEY_PRICE_ENABLED, false)
 
     @Suppress("unused")
-    fun setPriceAlertsEnabled(context: Context, enabled: Boolean) {
+    fun setPriceAlertsEnabled(context: Context, enabled: Boolean) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_PRICE_ENABLED, enabled)
         }
-    }
 
     fun isDefconAlertsEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_DEFCON_ENABLED, true)
 
     @Suppress("unused")
-    fun setDefconAlertsEnabled(context: Context, enabled: Boolean) {
+    fun setDefconAlertsEnabled(context: Context, enabled: Boolean) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_DEFCON_ENABLED, enabled)
         }
-    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -229,8 +227,8 @@ object FplAlertNotificationHelper {
         }
     }
 
-    fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun hasNotificationPermission(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -238,5 +236,4 @@ object FplAlertNotificationHelper {
         } else {
             true
         }
-    }
 }

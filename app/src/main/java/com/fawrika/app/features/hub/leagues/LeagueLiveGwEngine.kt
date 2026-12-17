@@ -289,9 +289,8 @@ object LeagueLiveGwEngine {
         val isBenchBoost = activeChip.equals("bboost", ignoreCase = true) ||
                 picks.count { it.multiplier > 0 } > 11
 
-        fun rawPointsOf(playerId: Int): Int {
-            return liveMap[playerId]?.totalPoints ?: playersById[playerId]?.gwPoints ?: 0
-        }
+        fun rawPointsOf(playerId: Int): Int =
+            liveMap[playerId]?.totalPoints ?: playersById[playerId]?.gwPoints ?: 0
 
         fun didNotPlayAndFinished(playerId: Int): Boolean {
             val player = playersById[playerId] ?: return false

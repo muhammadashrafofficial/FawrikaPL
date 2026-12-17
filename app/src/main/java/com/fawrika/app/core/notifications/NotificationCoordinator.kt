@@ -5,8 +5,11 @@
 package com.fawrika.app.core.notifications
 
 import android.content.Context
-import android.content.SharedPreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.data.cacheMyTeamIds
 import com.fawrika.app.core.model.PlayerDto
@@ -22,7 +25,7 @@ object NotificationCoordinator {
         currentGwId: Int,
         fetchMissingTeamIds: Boolean
     ) = withContext(Dispatchers.Default) {
-        val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
+        val prefs = AppDataStores.main.awaitLoaded(context)
         val userPrefs = UserPrefs(context).apply { awaitLoaded() }
 
         val myTeamAlertsEnabled = userPrefs.myTeamNotificationsEnabled
@@ -33,8 +36,8 @@ object NotificationCoordinator {
 
         val myTeamIds: Set<Int> =
             if (myTeamAlertsEnabled && managerId != null) {
-                val key = "cached_team_ids_${managerId}_gw_$currentGwId"
-                val cached = prefs.getStringSet(key, null).orEmpty()
+                val key = MainPrefsKeys.cachedTeamIdsKey(managerId, currentGwId)
+                val cached = prefs[key].orEmpty()
                     .mapNotNull { it.toIntOrNull() }.toSet()
                 when {
                     cached.isNotEmpty() -> cached
@@ -85,15 +88,16 @@ object NotificationCoordinator {
  * المفتاح مربوط بالجولة (cached_team_ids_{manager}_gw_{gw})، فأول كل جولة بيبقى فاضي.
  * بترجع آخر لاعبين محفوظين لنفس المدير من أي جولة عشان تنبيهات الفريق ما تتوقفش صامتة.
  */
-private fun latestCachedTeamIds(prefs: SharedPreferences, managerId: Int): Set<Int> {
-    val prefix = "cached_team_ids_${managerId}_gw_"
-    val newestKey = prefs.all.keys
+private fun latestCachedTeamIds(prefs: Preferences, managerId: Int): Set<Int> {
+    val prefix = "${MainPrefsKeys.CACHED_TEAM_IDS_PREFIX}${managerId}_gw_"
+    val newestKeyName = prefs.asMap().keys
+        .map { it.name }
         .filter { it.startsWith(prefix) }
         .mapNotNull { key -> key.removePrefix(prefix).toIntOrNull()?.let { gw -> gw to key } }
         .maxByOrNull { it.first }
         ?.second
         ?: return emptySet()
-    return prefs.getStringSet(newestKey, null).orEmpty()
+    return prefs[stringSetPreferencesKey(newestKeyName)].orEmpty()
         .mapNotNull { it.toIntOrNull() }
         .toSet()
 }

@@ -84,38 +84,34 @@ internal fun resolvePlayerGwFixtures(
     gw: Int,
     fixtures: List<FixtureDto>,
     teamsMap: Map<Int, TeamDto>
-): List<PlayerGwFixture> {
-    return fixtures
-        .asSequence()
-        .filter { it.event == gw && (it.teamH == teamId || it.teamA == teamId) }
-        .map { f ->
-            val isHome = f.teamH == teamId
-            val oppId = if (isHome) f.teamA else f.teamH
-            val diff = if (isHome) f.teamHDifficulty else f.teamADifficulty
-            PlayerGwFixture(
-                event = gw,
-                opponentShortName = teamsMap[oppId]?.shortName ?: "TBD",
-                isHome = isHome,
-                difficulty = diff
-            )
-        }
-        .toList()
-}
+): List<PlayerGwFixture> = fixtures
+    .asSequence()
+    .filter { it.event == gw && (it.teamH == teamId || it.teamA == teamId) }
+    .map { f ->
+        val isHome = f.teamH == teamId
+        val oppId = if (isHome) f.teamA else f.teamH
+        val diff = if (isHome) f.teamHDifficulty else f.teamADifficulty
+        PlayerGwFixture(
+            event = gw,
+            opponentShortName = teamsMap[oppId]?.shortName ?: "TBD",
+            isHome = isHome,
+            difficulty = diff
+        )
+    }
+    .toList()
 
 internal fun resolveNextDifficulties(
     teamId: Int,
     fromGw: Int,
     fixtures: List<FixtureDto>,
     limit: Int = 3
-): List<Int> {
-    return fixtures
-        .asSequence()
-        .filter { !it.isFinished && (it.event ?: 0) >= fromGw && (it.teamH == teamId || it.teamA == teamId) }
-        .sortedBy { it.event }
-        .take(limit)
-        .map { f -> if (f.teamH == teamId) f.teamHDifficulty else f.teamADifficulty }
-        .toList()
-}
+): List<Int> = fixtures
+    .asSequence()
+    .filter { !it.isFinished && (it.event ?: 0) >= fromGw && (it.teamH == teamId || it.teamA == teamId) }
+    .sortedBy { it.event }
+    .take(limit)
+    .map { f -> if (f.teamH == teamId) f.teamHDifficulty else f.teamADifficulty }
+    .toList()
 
 internal fun projectPlayerGwPoints(
     player: PlayerDto,

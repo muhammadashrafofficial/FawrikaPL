@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
         ThemeState.init(applicationContext)
         FdrPalette.init(applicationContext)
+        AppLanguageManager.init(applicationContext)
 
         setContent {
             val isLight = ThemeState.currentMode == AppThemeMode.LIGHT
@@ -75,13 +76,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            var currentLanguage by remember {
-                mutableStateOf(AppLanguageManager.getSavedLanguage(context))
-            }
+            val currentLanguage = AppLanguageManager.currentLanguage
 
             fun updateAppLanguage(newLanguage: AppLanguage) {
                 if (currentLanguage == newLanguage) return
-                currentLanguage = newLanguage
                 AppLanguageManager.saveLanguage(context, newLanguage)
             }
 

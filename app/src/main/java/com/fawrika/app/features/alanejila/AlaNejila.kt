@@ -378,10 +378,9 @@ fun AlaNejilaScreen(
 
     fun getPlayerPoints(player: PlayerDto): Int = if (isViewingCurrentRound) player.gwPoints else 0
 
-    fun didNotPlayAndFinished(player: PlayerDto): Boolean {
-        if (teamStatuses[player.teamId] != MatchStatus.FINISHED) return false
-        return if (player.gwMinutesKnown) player.gwMinutes == 0 else player.gwPoints == 0
-    }
+    fun didNotPlayAndFinished(player: PlayerDto): Boolean =
+        teamStatuses[player.teamId] == MatchStatus.FINISHED &&
+            if (player.gwMinutesKnown) player.gwMinutes == 0 else player.gwPoints == 0
 
     val isLiveRealTeam = isViewingCurrentRound && useRealTeam
     val liveSubs: Map<Int, PlayerDto> = if (isLiveRealTeam) {

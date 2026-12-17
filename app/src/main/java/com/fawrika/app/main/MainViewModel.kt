@@ -5,9 +5,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.BootstrapRepository
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.FplRepository
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.data.cacheMyTeamIds
 import com.fawrika.app.core.model.MatchStatus
@@ -286,8 +288,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun refreshLive() {
-        val prefs = getApplication<Application>().getSharedPreferences(UserPrefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
-        val deadline = FplNotificationHelper.parseIsoDeadlineMillis(prefs.getString("next_deadline_iso", "").orEmpty())
+        val prefs = AppDataStores.main.awaitLoaded(getApplication())
+        val deadline = FplNotificationHelper.parseIsoDeadlineMillis(
+            prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
+        )
         val elapsed = SystemClock.elapsedRealtime()
         if (deadline > 0L && deadline <= System.currentTimeMillis() && elapsed - lastDeadlineRefresh >= 60_000L) {
             lastDeadlineRefresh = elapsed

@@ -3,27 +3,48 @@ package com.fawrika.app.core.localization
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.content.edit
-
-private const val PREFS_NAME = "fpl_prefs"
-private const val KEY_APP_LANGUAGE = "app_language"
+import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.data.MainPrefsKeys
 
 val LocalAppStrings = staticCompositionLocalOf { StringsEn }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
 
 object AppLanguageManager {
 
+    var currentLanguage by mutableStateOf(AppLanguage.ENGLISH)
+        private set
+
+    private var listenerRegistered = false
+
+    fun init(context: Context) {
+        currentLanguage = getSavedLanguage(context)
+        if (!listenerRegistered) {
+            listenerRegistered = true
+            AppDataStores.main.addListener { updated ->
+                val resolved = AppLanguage.fromCode(updated[MainPrefsKeys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code)
+                if (currentLanguage != resolved) {
+                    currentLanguage = resolved
+                }
+            }
+        }
+    }
+
     fun getSavedLanguage(context: Context): AppLanguage {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return AppLanguage.fromCode(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.ENGLISH.code))
+        val prefs = AppDataStores.main.read(context)
+        return AppLanguage.fromCode(prefs[MainPrefsKeys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.code)
     }
 
     fun saveLanguage(context: Context, language: AppLanguage) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit { putString(KEY_APP_LANGUAGE, language.code) }
+        currentLanguage = language
+        AppDataStores.main.editAsync(context) { prefs ->
+            prefs[MainPrefsKeys.APP_LANGUAGE] = language.code
+        }
     }
 
     fun getStrings(language: AppLanguage): AppStrings =

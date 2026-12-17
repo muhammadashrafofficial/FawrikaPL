@@ -3,17 +3,22 @@ package com.fawrika.app.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.widget.RemoteViews
 import com.fawrika.app.MainActivity
 import com.fawrika.app.R
+import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.designsystem.AppThemeMode
 import java.util.Locale
 import kotlin.math.abs
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 // ألوان الودجت من ثيم التطبيق (core/designsystem/Color.kt): نفس الدرجات، ونفس الوضع اللي المستخدم مختاره جوه التطبيق
 private class WidgetPalette(
@@ -56,9 +61,8 @@ private val LightWidgetPalette = WidgetPalette(
 )
 
 private fun paletteFor(context: Context): WidgetPalette {
-    // نفس الملف والمفتاح اللي ThemeState بيحفظ فيهم اختيار الوضع داخل التطبيق
-    val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-    val savedMode = prefs.getInt("app_theme_mode", AppThemeMode.DARK.id)
+    val prefs = AppDataStores.main.read(context)
+    val savedMode = prefs[MainPrefsKeys.APP_THEME_MODE] ?: AppThemeMode.DARK.id
     return if (savedMode == AppThemeMode.LIGHT.id) LightWidgetPalette else DarkWidgetPalette
 }
 
@@ -213,13 +217,27 @@ class LivePointsWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    // الودجت مابيحسبش أي رقم بنفسه: بيرسم آخر snapshot التطبيق حفظه
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        // الودجت مابيحسبش أي رقم بنفسه: بيرسم آخر snapshot التطبيق حفظه
-        updateAllWidgets(context)
+        if (AppDataStores.liveWidget.isLoaded && AppDataStores.main.isLoaded) {
+            updateAllWidgets(context)
+        } else {
+            val appCtx = context.applicationContext
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    AppDataStores.main.awaitLoaded(appCtx)
+                    AppDataStores.liveWidget.awaitLoaded(appCtx)
+                    updateAllWidgets(appCtx)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
     }
 }
 
@@ -227,6 +245,20 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != LivePointsWidgetProvider.ACTION_REFRESH_WIDGET) return
         // إعادة رسم من الـsnapshot المحفوظ، مفيش حساب ولا طلب شبكة هنا
-        LivePointsWidgetProvider.updateAllWidgets(context)
+        if (AppDataStores.liveWidget.isLoaded && AppDataStores.main.isLoaded) {
+            LivePointsWidgetProvider.updateAllWidgets(context)
+        } else {
+            val appCtx = context.applicationContext
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    AppDataStores.main.awaitLoaded(appCtx)
+                    AppDataStores.liveWidget.awaitLoaded(appCtx)
+                    LivePointsWidgetProvider.updateAllWidgets(appCtx)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
     }
 }

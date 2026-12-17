@@ -5,64 +5,17 @@
 package com.fawrika.app.core.data
 
 import android.content.Context
-import android.util.Log
-import androidx.datastore.core.DataMigration
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.fawrika.app.core.model.PlayerBoardDto
 import com.fawrika.app.core.model.validManagerId
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import java.io.IOException
-import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.launch
-
-// ==========================================
-// مخزن إعدادات المستخدم
-// ==========================================
-// المفاتيح دي بس هي اللي بتتنقل. حالة التشغيل (next_deadline_*, cached_team_ids_*)
-// بتفضل في SharedPreferences زي ما هي عشان العامل والريسيفر بيقروها متزامن.
-
-private const val USER_PREFS_STORE_NAME = "fpl_prefs"
-
-private val MIGRATED_KEYS = setOf(
-    "saved_manager_id",
-    "favorite_player_ids",
-    "watched_player_ids",
-    "saved_player_boards",
-    "notify_my_team_enabled",
-    "notify_all_prices_enabled",
-    "notify_deadline_enabled",
-    "saved_transfer_plan"
-)
-
-val Context.userPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = USER_PREFS_STORE_NAME,
-    produceMigrations = { context ->
-        listOf<DataMigration<Preferences>>(
-            SharedPreferencesMigration(
-                context = context,
-                sharedPreferencesName = USER_PREFS_STORE_NAME,
-                keysToMigrate = MIGRATED_KEYS
-            )
-        )
-    }
-)
 
 private object K {
     val managerId = intPreferencesKey("saved_manager_id")
@@ -75,10 +28,11 @@ private object K {
     val notifyPrices = booleanPreferencesKey("notify_all_prices_enabled")
     val notifyDeadline = booleanPreferencesKey("notify_deadline_enabled")
     val transferPlan = stringPreferencesKey("saved_transfer_plan")
+    val latestSquadCache = stringSetPreferencesKey("latest_squad_cache")
 }
 
 /**
- * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم عبر كل طبقات التطبيق.
+ * المصدر الموحد الوحيد لقراءة وكتابة بيانات المستخدم عبر كل طبقات التطبيق باستخدام Jetpack DataStore.
  *
  * التهيئة تتم في الخلفية على Dispatchers.IO بدون حجب الخيط الرئيسي (بدون runBlocking)،
  * مع إتاحة [awaitLoaded] للكوروتينات للانتظار اللطيف عند الإقلاع البارد.
@@ -86,50 +40,26 @@ private object K {
 class UserPrefs(context: Context) {
 
     private val appContext = context.applicationContext
-
-    // لسه بنستخدمها لحالة التشغيل القديمة (cached_team_ids) وللمفاتيح القديمة
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     init {
-        ensureStarted(appContext)
+        AppDataStores.main.preload(appContext)
     }
 
     val isLoaded: Boolean
-        get() = initDeferred.isCompleted
+        get() = AppDataStores.main.isLoaded
 
     suspend fun awaitLoaded() {
-        initDeferred.await()
+        AppDataStores.main.awaitLoaded(appContext)
     }
 
     // ---------- القراءة والكتابة ----------
 
     private val cache: Preferences
-        get() = sharedCache
+        get() = AppDataStores.main.read(appContext)
 
     private fun write(block: (MutablePreferences) -> Unit) {
-        inFlightWrites.incrementAndGet()
-        synchronized(cacheLock) {
-            val mutable = sharedCache.toMutablePreferences()
-            block(mutable)
-            sharedCache = mutable
-        }
-        writeScope.launch {
-            try {
-                val committed = appContext.userPrefsDataStore.edit { block(it) }
-                synchronized(cacheLock) {
-                    if (inFlightWrites.decrementAndGet() == 0) {
-                        sharedCache = committed
-                    }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                inFlightWrites.decrementAndGet()
-                throw e
-            } catch (e: Exception) {
-                inFlightWrites.decrementAndGet()
-                Log.w(TAG, "Failed to persist UserPrefs update", e)
-            }
-        }
+        AppDataStores.main.editAsync(appContext, block)
     }
 
     var savedManagerId: Int?
@@ -142,15 +72,30 @@ class UserPrefs(context: Context) {
             if (current > 0) return current
             if (!isLoaded) return null
 
-            val legacyId = migrateLegacyManagerId()
-            if (legacyId > 0) write { it[K.managerId] = legacyId }
-            return validManagerId(legacyId)
+            for (legacyKey in LEGACY_MANAGER_KEYS) {
+                val idInt = p[intPreferencesKey(legacyKey)] ?: -1
+                val idStr = if (idInt <= 0) {
+                    p[stringPreferencesKey(legacyKey)]?.toIntOrNull() ?: -1
+                } else idInt
+                if (idStr > 0) {
+                    write {
+                        it[K.managerId] = idStr
+                        it.remove(intPreferencesKey(legacyKey))
+                        it.remove(stringPreferencesKey(legacyKey))
+                    }
+                    return validManagerId(idStr)
+                }
+            }
+            return null
         }
         set(value) {
-            clearLegacyManagerIds()
-            write {
-                if (value != null && value > 0) it[K.managerId] = value
-                else it.remove(K.managerId)
+            write { prefs ->
+                LEGACY_MANAGER_KEYS.forEach { legacyKey ->
+                    prefs.remove(intPreferencesKey(legacyKey))
+                    prefs.remove(stringPreferencesKey(legacyKey))
+                }
+                if (value != null && value > 0) prefs[K.managerId] = value
+                else prefs.remove(K.managerId)
             }
         }
 
@@ -202,62 +147,27 @@ class UserPrefs(context: Context) {
         }
     }
 
-    fun saveBoards(boards: List<PlayerBoardDto>) {
-        write { it[K.boards] = gson.toJson(boards) }
-    }
+    fun saveBoards(boards: List<PlayerBoardDto>) = write { it[K.boards] = gson.toJson(boards) }
 
-    // ---------- تنظيف الكاش القديم (لسه في SharedPreferences) ----------
+    // ---------- تنظيف الكاش ----------
 
     fun clearManagerCache() {
-        val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith("cached_team_ids_") }.forEach { editor.remove(it) }
-        editor.apply()
-
-        appContext.getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
-            .edit().remove("latest_squad_cache").apply()
-    }
-
-    private fun legacyPrefsNames() = listOf(
-        PREFS_NAME, "fawrika_prefs", "fawrika_match_alerts_prefs", "${appContext.packageName}_preferences"
-    )
-
-    private fun clearLegacyManagerIds() {
-        for (name in legacyPrefsNames()) {
-            val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
-            LEGACY_MANAGER_KEYS.forEach { editor.remove(it) }
-            editor.apply()
-        }
-    }
-
-    /**
-     * فحص المفاتيح والملفات القديمة لمرة واحدة فقط وترحيلها للمفتاح الموحد وحذف القديم.
-     */
-    private fun migrateLegacyManagerId(): Int {
-        for (fileName in legacyPrefsNames()) {
-            val targetPrefs = if (fileName == PREFS_NAME) prefs
-            else appContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
-
-            for (key in LEGACY_MANAGER_KEYS) {
-                val idInt = runCatching { targetPrefs.getInt(key, -1) }.getOrDefault(-1)
-                val idStr = if (idInt <= 0) {
-                    runCatching { targetPrefs.getString(key, null)?.toIntOrNull() ?: -1 }.getOrDefault(-1)
-                } else idInt
-
-                if (idStr > 0) {
-                    targetPrefs.edit().remove(key).apply()
-                    return idStr
-                }
+        write { prefs ->
+            val keysToRemove = prefs.asMap().keys.filter {
+                it.name.startsWith(MainPrefsKeys.CACHED_TEAM_IDS_PREFIX)
             }
+            keysToRemove.forEach { prefs.remove(it) }
         }
-        return -1
+        AppDataStores.matchAlerts.editAsync(appContext) { prefs ->
+            prefs.remove(K.latestSquadCache)
+        }
     }
 
     private fun readIntSet(key: Preferences.Key<Set<String>>): Set<Int> =
         cache[key].orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
-    private fun writeIntSet(key: Preferences.Key<Set<String>>, value: Set<Int>) {
+    private fun writeIntSet(key: Preferences.Key<Set<String>>, value: Set<Int>) =
         write { it[key] = value.map { v -> v.toString() }.toSet() }
-    }
 
     private fun defaultBoards() = listOf(
         PlayerBoardDto("captains", "Captain Picks"),
@@ -266,58 +176,13 @@ class UserPrefs(context: Context) {
     )
 
     companion object {
-        private const val TAG = "UserPrefs"
         const val PREFS_NAME = "fpl_prefs"
         private val LEGACY_MANAGER_KEYS = listOf(
             "manager_id", "fpl_manager_id", "entry_id", "team_id", "account_code", "last_manager_id"
         )
         private val boardsType = object : TypeToken<List<PlayerBoardDto>>() {}.type
 
-        // كاش واحد مشترك بين كل النسخ من الكلاس يتم تحميله في الخلفية بدون حجب الخيط الرئيسي
-        private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val cacheLock = Any()
-        private val inFlightWrites = AtomicInteger(0)
-        private val initDeferred = CompletableDeferred<Unit>()
-
-        @Volatile
-        private var sharedCache: Preferences = emptyPreferences()
-
-        @Volatile
-        private var started = false
-
-        fun preload(context: Context) {
-            ensureStarted(context.applicationContext)
-        }
-
-        private fun ensureStarted(context: Context) {
-            if (started) return
-            synchronized(this) {
-                if (started) return
-                started = true
-                val ctx = context.applicationContext
-                writeScope.launch {
-                    try {
-                        ctx.userPrefsDataStore.data
-                            .catch { e ->
-                                if (e is IOException) emit(emptyPreferences()) else throw e
-                            }
-                            .collect { prefsFromDisk ->
-                                synchronized(cacheLock) {
-                                    if (inFlightWrites.get() == 0) {
-                                        sharedCache = prefsFromDisk
-                                    }
-                                }
-                                initDeferred.complete(Unit)
-                            }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "UserPrefs initial DataStore load failed", e)
-                        initDeferred.complete(Unit)
-                    }
-                }
-            }
-        }
+        fun preload(context: Context) = AppDataStores.preloadAll(context.applicationContext)
     }
 }
 

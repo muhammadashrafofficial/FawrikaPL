@@ -3,9 +3,10 @@ package com.fawrika.app.features.home
 import android.app.Application
 import android.content.Context
 import android.util.Log
-import androidx.core.content.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.model.FixtureDto
 import com.fawrika.app.core.model.GameweekDto
@@ -124,11 +125,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val squadIds = managerPicks.map { it.playerId }.toSet()
         if (squadIds.isNotEmpty() && squadIds != lastSyncedSquadIds) {
             lastSyncedSquadIds = squadIds
-            getApplication<Application>()
-                .getSharedPreferences("fawrika_match_alerts", Context.MODE_PRIVATE)
-                .edit {
-                    putStringSet("latest_squad_cache", squadIds.map { it.toString() }.toSet())
-                }
+            val encodedIds = squadIds.map { it.toString() }.toSet()
+            AppDataStores.matchAlerts.editAsync(getApplication()) { prefs ->
+                prefs[stringSetPreferencesKey("latest_squad_cache")] = encodedIds
+            }
         }
 
         // 2. جلب سياق ما قبل الجولة (تكلفة الماينص) مرة واحدة لكل (مدير + جولة)
@@ -388,19 +388,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? {
-        return try {
-            val bootstrap = RetrofitClient.api.getBootstrap()
-            val now = System.currentTimeMillis()
-            val nextEvent = bootstrap.events.firstOrNull { ev ->
-                FplNotificationHelper.parseIsoDeadlineMillis(ev.deadlineTime) > now
-            }
-            nextEvent?.let { Pair(it.id, it.deadlineTime) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("FplDeadline", "Failed to fetch upcoming deadline", e)
-            null
+    private suspend fun fetchNextUpcomingDeadline(): Pair<Int, String>? = try {
+        val bootstrap = RetrofitClient.api.getBootstrap()
+        val now = System.currentTimeMillis()
+        val nextEvent = bootstrap.events.firstOrNull { ev ->
+            FplNotificationHelper.parseIsoDeadlineMillis(ev.deadlineTime) > now
         }
+        nextEvent?.let { Pair(it.id, it.deadlineTime) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("FplDeadline", "Failed to fetch upcoming deadline", e)
+        null
     }
 }

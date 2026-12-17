@@ -162,9 +162,8 @@ object FplAlertManager {
             .toSet()
     }
 
-    fun isSubscribed(context: Context, fixtureId: Int): Boolean {
-        return fixtureId in getSubscribedFixtureIds(context)
-    }
+    fun isSubscribed(context: Context, fixtureId: Int): Boolean =
+        fixtureId in getSubscribedFixtureIds(context)
 
     fun showNotification(
         context: Context,

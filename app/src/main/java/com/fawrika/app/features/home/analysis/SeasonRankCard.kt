@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fawrika.app.core.designsystem.FplCyan
+import com.fawrika.app.core.designsystem.FplDarkBg
 import com.fawrika.app.core.designsystem.FplGreen
 import com.fawrika.app.core.designsystem.FplPink
 import com.fawrika.app.core.designsystem.FplSurface
@@ -44,29 +45,61 @@ internal fun SeasonRankCard(
     val textMuted = FplText.copy(alpha = 0.65f)
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = FplSurface,
         border = BorderStroke(1.dp, borderSubtle)
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = if (isArabic) "الترتيب العام في الموسم" else "SEASON RANK",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(deltaColor.copy(alpha = 0.07f), Color.Transparent)
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "الترتيب العام في الموسم" else "SEASON RANK",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (state.peakRank > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FplDarkBg.copy(alpha = 0.7f))
+                            .border(1.dp, FplCyan.copy(alpha = 0.35f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "أفضل ترتيب: ${numFormat.format(state.peakRank)}" else "Peak: ${numFormat.format(state.peakRank)}",
+                            color = FplCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = numFormat.format(state.overallRank),
                     color = Color.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Black
                 )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(deltaColor.copy(alpha = 0.16f))
+                        .border(1.dp, deltaColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     val arrow = if (isGreenArrow) "▲ +" else "▼ "
@@ -74,18 +107,27 @@ internal fun SeasonRankCard(
                         text = "$arrow${numFormat.format(abs(state.rankDelta))}",
                         color = deltaColor,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
 
             if (state.rankHistory.size >= 2) {
-                RankLineChart(
-                    points = state.rankHistory,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compact) 150.dp else 190.dp)
-                )
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(FplDarkBg.copy(alpha = 0.55f))
+                        .border(1.dp, FplText.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                ) {
+                    RankLineChart(
+                        points = state.rankHistory,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (compact) 145.dp else 185.dp)
+                    )
+                }
             } else {
                 Text(
                     text = if (isArabic) "يظهر منحنى تطور الترتيب بعد لعب جولتين على الأقل" else "Rank progression chart appears after 2+ gameweeks",
@@ -94,19 +136,40 @@ internal fun SeasonRankCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FplDarkBg.copy(alpha = 0.65f))
+                    .border(1.dp, FplText.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val effPct = "%.1f".format(Locale.US, state.captainEfficiency * 100)
-                    Text(
-                        text = if (isArabic) "كفاءة الكابتن: $effPct%" else "Captain Efficiency: $effPct%",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isArabic) "كفاءة الكابتن" else "Captain Efficiency",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "$effPct%",
+                            color = FplGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
                     Text(
                         text = "${state.captainPointsTotal} / ${state.optimalCaptainPointsTotal} PTS",
                         color = textMuted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 Box(
@@ -227,35 +290,51 @@ private fun RankLineChart(points: List<GwRankPoint>, modifier: Modifier = Modifi
 @Composable
 internal fun RecentGwRow(gw: GwRankPoint, isArabic: Boolean) {
     val numFormat = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val deltaColor = if (gw.rankDelta >= 0) FplGreen else FplPink
+    val isUp = gw.rankDelta >= 0
+    val deltaColor = if (isUp) FplGreen else FplPink
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(FplSurface)
-            .border(1.dp, FplText.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .border(1.dp, FplText.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("GW${gw.gw}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(FplDarkBg.copy(alpha = 0.8f))
+                .border(1.dp, deltaColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "GW${gw.gw}",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = if (isArabic) "${gw.gwPoints} نقطة" else "${gw.gwPoints} PTS",
                     color = FplGreen,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
                 )
                 if (gw.chipUsed != null) {
                     Text(
                         text = gw.chipUsed,
                         color = FplCyan,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(FplCyan.copy(alpha = 0.15f))
+                            .background(FplCyan.copy(alpha = 0.16f))
+                            .border(1.dp, FplCyan.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -264,10 +343,22 @@ internal fun RecentGwRow(gw: GwRankPoint, isArabic: Boolean) {
                 Text(gw.subNote, color = FplText.copy(alpha = 0.65f), fontSize = 11.sp)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(numFormat.format(gw.overallRank), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            val prefix = if (gw.rankDelta >= 0) "▲ +" else "▼ "
-            Text("$prefix${numFormat.format(abs(gw.rankDelta))}", color = deltaColor, fontSize = 11.sp)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(numFormat.format(gw.overallRank), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+            val prefix = if (isUp) "▲ +" else "▼ "
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(deltaColor.copy(alpha = 0.15f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "$prefix${numFormat.format(abs(gw.rankDelta))}",
+                    color = deltaColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

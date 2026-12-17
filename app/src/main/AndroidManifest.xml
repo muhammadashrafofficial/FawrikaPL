@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -52,6 +53,11 @@
             android:resource="@drawable/notification" />
 
         <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <service
             android:name=".core.overlay.LiveMatchOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -66,6 +72,10 @@
 
         <receiver
             android:name=".core.notifications.BackgroundCheckAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".core.notifications.PriceAlarmReceiver"
             android:exported="false" />
 
         <receiver

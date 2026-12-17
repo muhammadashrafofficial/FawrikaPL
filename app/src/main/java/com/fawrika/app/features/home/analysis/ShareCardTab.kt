@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -46,12 +47,21 @@ internal fun ShareSummaryBanner(
     onOpenShareCard: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = FplSurface,
-        border = BorderStroke(1.5.dp, FplGreen.copy(alpha = 0.7f)),
+        border = BorderStroke(1.5.dp, FplGreen.copy(alpha = 0.55f)),
         modifier = Modifier.clickable { onOpenShareCard() }
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(FplGreen.copy(alpha = 0.12f), FplCyan.copy(alpha = 0.08f))
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -60,35 +70,65 @@ internal fun ShareSummaryBanner(
                 Text(
                     text = if (isArabic) "ملخص GW${state.currentGw} • ${state.gwPoints} نقطة" else "GW${state.currentGw} SUMMARY • ${state.gwPoints} PTS",
                     color = FplGreen,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 13.sp
                 )
-                Text(
-                    text = if (isArabic) "افتح البطاقة ←" else "Open Card →",
-                    color = FplText.copy(alpha = 0.65f),
-                    fontSize = 11.sp
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(FplGreen.copy(alpha = 0.18f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "افتح البطاقة ←" else "Open Card →",
+                        color = FplGreen,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStatChip("MVP: ${state.mvpName} (${state.mvpPoints})", Modifier.weight(1f))
-                MiniStatChip("Capt: ${state.captainName} (${state.captainGwPoints})", Modifier.weight(1f))
-                MiniStatChip("Bench: ${state.benchPoints}", Modifier.weight(0.8f))
+                MiniStatChip(
+                    label = if (isArabic) "النجم" else "MVP",
+                    value = "${state.mvpName} (${state.mvpPoints})",
+                    accent = FplCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                MiniStatChip(
+                    label = if (isArabic) "الكابتن" else "CAPT",
+                    value = "${state.captainName} (${state.captainGwPoints})",
+                    accent = WarningAmber,
+                    modifier = Modifier.weight(1f)
+                )
+                MiniStatChip(
+                    label = if (isArabic) "الدكة" else "BENCH",
+                    value = "${state.benchPoints}",
+                    accent = FplPink,
+                    modifier = Modifier.weight(0.75f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MiniStatChip(text: String, modifier: Modifier = Modifier) {
-    Box(
+private fun MiniStatChip(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(FplDarkBg.copy(alpha = 0.7f))
-            .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(FplDarkBg.copy(alpha = 0.78f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(text, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = accent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+        Text(value, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -131,67 +171,91 @@ private fun ShareableGwPoster(state: AnalyzeUiState, isArabic: Boolean) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = FplSurface,
-        border = BorderStroke(2.dp, FplGreen)
+        border = BorderStroke(1.5.dp, FplGreen.copy(alpha = 0.85f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            FplGreen.copy(alpha = 0.14f),
+                            FplCyan.copy(alpha = 0.05f),
+                            FplDarkBg.copy(alpha = 0.45f)
+                        )
+                    )
+                )
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(FplGreen)
+                    .background(Brush.horizontalGradient(listOf(FplGreen, FplCyan)))
                     .padding(horizontal = 16.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = if (isArabic) "ملخص الجولة ${state.currentGw}" else "GW${state.currentGw} SUMMARY",
                     color = Color(0xFF042012),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Black
                 )
             }
 
-            Text(state.teamName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(state.teamName, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
 
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${state.gwPoints}", color = FplGreen, fontSize = 60.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (isArabic) "نقطة" else "PTS",
-                    color = FplGreen,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 10.dp)
-                )
-            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(FplDarkBg.copy(alpha = 0.65f))
+                    .border(1.dp, FplGreen.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                    .padding(vertical = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${state.gwPoints}", color = FplGreen, fontSize = 56.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isArabic) "نقطة" else "PTS",
+                        color = FplGreen,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
 
-            Text(
-                text = if (isArabic) "الترتيب العام" else "OVERALL RANK",
-                color = FplText.copy(alpha = 0.65f),
-                fontSize = 11.sp,
-                letterSpacing = 1.sp
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(numFormat.format(state.overallRank), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                val arrow = if (state.rankDelta >= 0) "▲ +" else "▼ "
+                Spacer(Modifier.height(6.dp))
+
                 Text(
-                    text = "$arrow${numFormat.format(abs(state.rankDelta))}",
-                    color = deltaColor,
-                    fontSize = 12.sp,
+                    text = if (isArabic) "الترتيب العام" else "OVERALL RANK",
+                    color = FplText.copy(alpha = 0.6f),
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(deltaColor.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    letterSpacing = 1.sp
                 )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(numFormat.format(state.overallRank), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    val arrow = if (state.rankDelta >= 0) "▲ +" else "▼ "
+                    Text(
+                        text = "$arrow${numFormat.format(abs(state.rankDelta))}",
+                        color = deltaColor,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(deltaColor.copy(alpha = 0.16f))
+                            .border(1.dp, deltaColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PosterStatBox(
-                    title = "MVP",
+                    title = if (isArabic) "نجم الجولة" else "MVP",
                     main = "${state.mvpName} (${state.mvpPoints})",
                     sub = state.mvpNote,
                     accent = FplCyan,
@@ -222,16 +286,16 @@ private fun PosterStatBox(title: String, main: String, sub: String, accent: Colo
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(FplDarkBg.copy(alpha = 0.7f))
-            .border(1.dp, FplText.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .background(FplDarkBg.copy(alpha = 0.78f))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(Icons.Default.Star, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
-            Text(title, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Text(main, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(main, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         Text(sub, color = FplText.copy(alpha = 0.65f), fontSize = 11.sp)
     }
 }

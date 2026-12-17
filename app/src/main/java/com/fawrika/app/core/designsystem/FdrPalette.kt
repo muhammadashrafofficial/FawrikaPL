@@ -9,7 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.core.content.edit
+import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.data.MainPrefsKeys
 
 enum class FdrPaletteMode(val id: Int, val title: String) {
     CLASSIC(0, "Classic (green / red)"),
@@ -20,19 +21,32 @@ object FdrPalette {
     var mode by mutableStateOf(FdrPaletteMode.CLASSIC)
         private set
 
+    private var listenerRegistered = false
+
     /** في وضع عمى الألوان بنعرض رقم الصعوبة جوه الخلية كمان، عشان اللون مش هو المؤشر الوحيد. */
     val showNumbers: Boolean get() = mode == FdrPaletteMode.COLOR_BLIND
 
     fun init(context: Context) {
-        val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-        val savedId = prefs.getInt("fdr_palette_mode", 0)
+        val prefs = AppDataStores.main.read(context)
+        val savedId = prefs[MainPrefsKeys.FDR_PALETTE_MODE] ?: 0
         mode = FdrPaletteMode.entries.find { it.id == savedId } ?: FdrPaletteMode.CLASSIC
+        if (!listenerRegistered) {
+            listenerRegistered = true
+            AppDataStores.main.addListener { updated ->
+                val id = updated[MainPrefsKeys.FDR_PALETTE_MODE] ?: 0
+                val resolved = FdrPaletteMode.entries.find { it.id == id } ?: FdrPaletteMode.CLASSIC
+                if (mode != resolved) {
+                    mode = resolved
+                }
+            }
+        }
     }
 
     fun setMode(context: Context, newMode: FdrPaletteMode) {
         mode = newMode
-        context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-            .edit { putInt("fdr_palette_mode", newMode.id) }
+        AppDataStores.main.editAsync(context) { prefs ->
+            prefs[MainPrefsKeys.FDR_PALETTE_MODE] = newMode.id
+        }
     }
 
     fun bg(difficulty: Int): Color = bgFor(mode, difficulty)
@@ -63,4 +77,3 @@ object FdrPalette {
         FdrPaletteMode.COLOR_BLIND -> if (difficulty in 2..4) Color.Black else Color.White
     }
 }
-

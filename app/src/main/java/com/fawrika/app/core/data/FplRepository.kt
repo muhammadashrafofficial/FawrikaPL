@@ -230,11 +230,10 @@ class FplRepository(private val context: Context) : BootstrapRepository {
                         ?: response.events.firstOrNull { !it.finished && it.deadlineTime.isNotBlank() }
 
                     if (upcomingDeadlineGw != null) {
-                        context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-                            .edit {
-                                putInt("next_deadline_gw_id", upcomingDeadlineGw.id)
-                                    .putString("next_deadline_iso", upcomingDeadlineGw.deadlineTime)
-                            }
+                        AppDataStores.main.editSuspend(context) { prefs ->
+                            prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] = upcomingDeadlineGw.id
+                            prefs[MainPrefsKeys.NEXT_DEADLINE_ISO] = upcomingDeadlineGw.deadlineTime
+                        }
                     }
 
                     // الدقائق والنقاط الحية للجولة الحالية
@@ -324,17 +323,16 @@ class FplRepository(private val context: Context) : BootstrapRepository {
     }
 }
 
-private const val TEAM_IDS_KEY_PREFIX = "cached_team_ids_"
-
 fun cacheMyTeamIds(context: Context, managerId: Int, gwId: Int, picks: List<PickDto>) {
     if (picks.isEmpty()) return
-    val prefs = context.getSharedPreferences("fpl_prefs", Context.MODE_PRIVATE)
-    val currentKey = "${TEAM_IDS_KEY_PREFIX}${managerId}_gw_$gwId"
-    prefs.edit {
+    val currentKey = MainPrefsKeys.cachedTeamIdsKey(managerId, gwId)
+    val playerIds = picks.map { it.playerId.toString() }.toSet()
+    AppDataStores.main.editAsync(context) { prefs ->
         // المفاتيح القديمة (جولات/مديرين سابقين) مبتتقراش، فبنمسحها بدل ما تتراكم كل جولة
-        prefs.all.keys
-            .filter { it.startsWith(TEAM_IDS_KEY_PREFIX) && it != currentKey }
-            .forEach { remove(it) }
-        putStringSet(currentKey, picks.map { it.playerId.toString() }.toSet())
+        val staleKeys = prefs.asMap().keys.filter {
+            it.name.startsWith(MainPrefsKeys.CACHED_TEAM_IDS_PREFIX) && it.name != currentKey.name
+        }
+        staleKeys.forEach { prefs.remove(it) }
+        prefs[currentKey] = playerIds
     }
 }

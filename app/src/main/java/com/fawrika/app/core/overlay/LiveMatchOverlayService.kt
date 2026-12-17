@@ -1,5 +1,7 @@
 package com.fawrika.app.core.overlay
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +23,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -47,12 +51,17 @@ import kotlin.time.Duration.Companion.milliseconds
 class LiveMatchOverlayService : Service() {
 
     private var windowManager: WindowManager? = null
-    private var overlayView: LinearLayout? = null
+    private var overlayView: FrameLayout? = null
     private var overlayParams: WindowManager.LayoutParams? = null
-    private var homeTeamView: TextView? = null
-    private var awayTeamView: TextView? = null
-    private var scoreTextView: TextView? = null
+    private var homeCrestView: TextView? = null
+    private var awayCrestView: TextView? = null
+    private var homeScoreView: TextView? = null
+    private var awayScoreView: TextView? = null
+    private var statusPillView: LinearLayout? = null
     private var statusTextView: TextView? = null
+    private var statusDotView: View? = null
+    private var closeButtonView: TextView? = null
+    private var pulseAnimator: ObjectAnimator? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pollingJob: Job? = null
@@ -61,6 +70,9 @@ class LiveMatchOverlayService : Service() {
     private var eventId: Int = -1
     private var homeShort: String = "HOM"
     private var awayShort: String = "AWY"
+    private var lastTrackedFixtureId: Int = -1
+    private var lastHomeScore: Int? = null
+    private var lastAwayScore: Int? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,6 +94,12 @@ class LiveMatchOverlayService : Service() {
         val initialHomeScore = intent?.getIntExtra(EXTRA_HOME_SCORE, 0) ?: 0
         val initialAwayScore = intent?.getIntExtra(EXTRA_AWAY_SCORE, 0) ?: 0
         val initialStatus = intent?.getStringExtra(EXTRA_STATUS_TEXT) ?: "LIVE"
+
+        if (fixtureId != lastTrackedFixtureId) {
+            lastTrackedFixtureId = fixtureId
+            lastHomeScore = null
+            lastAwayScore = null
+        }
 
         startAsForeground()
 
@@ -119,12 +137,21 @@ class LiveMatchOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopIntent = Intent(this, LiveMatchOverlayService::class.java).setAction(ACTION_STOP)
+        val pendingStop = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_fawrika)
-            .setContentTitle("$homeShort vs $awayShort")
+            .setContentTitle("$homeShort  •  $awayShort")
             .setContentText("تتبع مباشر للمباراة على الشاشة الرئيسية")
             .setOngoing(true)
             .setContentIntent(pendingLaunch)
+            .addAction(0, "إيقاف التتبع", pendingStop)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -143,8 +170,7 @@ class LiveMatchOverlayService : Service() {
     private fun showFloatingWidget(homeScore: Int, awayScore: Int, statusText: String) {
         windowManager = ContextCompat.getSystemService(this, WindowManager::class.java)
 
-        val layoutType =
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        val layoutType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -158,106 +184,189 @@ class LiveMatchOverlayService : Service() {
             x = dp(24)
             y = dp(140)
         }
+        applyBlurBehind(params)
 
-        val container = LinearLayout(this).apply {
+        // هالة خارجية شفافة تسمح بظهور الظل (Elevation) حول الكبسولة
+        val root = FrameLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            clipToOutline = false
+        }
+
+        // التصميم B: كبسولة زجاجية داكنة بحواف دائرية كاملة
+        val capsule = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            clipToOutline = true
-            background = GradientDrawable().apply {
+            minimumHeight = dp(50)
+            setPadding(dp(9), 0, dp(8), 0)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf("#CC161E2C".toColorInt(), "#DB090D15".toColorInt())
+            ).apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor("#0D1117".toColorInt())
+                cornerRadius = dpF(25f)
+                setStroke(dp(1), "#29FFFFFF".toColorInt())
             }
-            foreground = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), "#40FFFFFF".toColorInt())
-            }
-            elevation = dp(12).toFloat()
+            elevation = dpF(16f)
         }
 
-        val barHeight = dp(36)
+        fun capsuleChildParams(width: Int, height: Int, endMargin: Int = 0): LinearLayout.LayoutParams =
+            LinearLayout.LayoutParams(width, height).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = dp(endMargin)
+            }
 
-        val segmentParams = {
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                barHeight
-            )
-        }
-
-        val homeTv = TextView(this).apply {
+        // شعارات الفريقين الدائرية
+        val homeCrest = TextView(this).apply {
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.04f
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = segmentParams()
+            includeFontPadding = false
+            layoutParams = capsuleChildParams(dp(32), dp(32), endMargin = 8)
         }
-        homeTeamView = homeTv
+        homeCrestView = homeCrest
 
-        val scoreTv = TextView(this).apply {
+        // النتيجة في المنتصف (رقم - رقم)
+        val scoreGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = capsuleChildParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                endMargin = 8
+            )
+        }
+        val homeScoreTv = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             typeface = Typeface.DEFAULT_BOLD
-            setBackgroundColor("#0D1117".toColorInt())
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = segmentParams()
-        }
-        scoreTextView = scoreTv
-
-        val awayTv = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.04f
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = segmentParams()
-        }
-        awayTeamView = awayTv
-
-        val statusBadge = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), 0, dp(8), 0)
-            layoutParams = segmentParams()
-        }
-        statusTextView = statusBadge
-
-        val closeDivider = View(this).apply {
-            setBackgroundColor("#26FFFFFF".toColorInt())
+            includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(
-                dp(1),
-                barHeight
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
+        homeScoreView = homeScoreTv
+
+        val dashTv = TextView(this).apply {
+            text = "–"
+            gravity = Gravity.CENTER
+            setTextColor("#64748B".toColorInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(7)
+                marginEnd = dp(7)
+            }
+        }
+        val awayScoreTv = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        awayScoreView = awayScoreTv
+        scoreGroup.addView(homeScoreTv)
+        scoreGroup.addView(dashTv)
+        scoreGroup.addView(awayScoreTv)
+
+        val awayCrest = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.04f
+            includeFontPadding = false
+            layoutParams = capsuleChildParams(dp(32), dp(32), endMargin = 9)
+        }
+        awayCrestView = awayCrest
+
+        val divider = View(this).apply {
+            setBackgroundColor("#26FFFFFF".toColorInt())
+            layoutParams = LinearLayout.LayoutParams(dp(1), dp(22)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = dp(9)
+            }
+        }
+
+        // شارة الدقيقة / الحالة مع نقطة مباشر نابضة
+        val statusPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = capsuleChildParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(30),
+                endMargin = 4
+            )
+        }
+        statusPillView = statusPill
+
+        val statusDot = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = dp(6)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor("#00E676".toColorInt())
+            }
+        }
+        statusDotView = statusDot
+
+        val statusTv = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.03f
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        statusTextView = statusTv
+        statusPill.addView(statusDot)
+        statusPill.addView(statusTv)
 
         val closeBtn = TextView(this).apply {
             text = "✕"
+            contentDescription = "إغلاق التتبع"
             setTextColor("#94A3B8".toColorInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
             gravity = Gravity.CENTER
-            setBackgroundColor("#161B22".toColorInt())
-            layoutParams = LinearLayout.LayoutParams(
-                dp(32),
-                barHeight
-            )
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+            }
             setOnClickListener { stopSelf() }
         }
+        closeButtonView = closeBtn
 
-        container.addView(homeTv)
-        container.addView(scoreTv)
-        container.addView(awayTv)
-        container.addView(statusBadge)
-        container.addView(closeDivider)
-        container.addView(closeBtn)
+        capsule.addView(homeCrest)
+        capsule.addView(scoreGroup)
+        capsule.addView(awayCrest)
+        capsule.addView(divider)
+        capsule.addView(statusPill)
+        capsule.addView(closeBtn)
+
+        root.addView(capsule, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ))
 
         updateWidgetUi(homeScore, awayScore, statusText)
-
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var initialX = 0
@@ -266,7 +375,7 @@ class LiveMatchOverlayService : Service() {
         var initialTouchY = 0f
         var isDragging = false
 
-        container.setOnTouchListener { _, event ->
+        root.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -284,9 +393,14 @@ class LiveMatchOverlayService : Service() {
                         isDragging = true
                     }
                     if (isDragging) {
-                        params.x = initialX + dx
-                        params.y = initialY + dy
-                        windowManager?.updateViewLayout(container, params)
+                        val (clampedX, clampedY) = clampToScreen(
+                            root,
+                            initialX + dx,
+                            initialY + dy
+                        )
+                        params.x = clampedX
+                        params.y = clampedY
+                        windowManager?.updateViewLayout(root, params)
                     }
                     true
                 }
@@ -305,18 +419,25 @@ class LiveMatchOverlayService : Service() {
             }
         }
 
-        overlayView = container
+        overlayView = root
         overlayParams = params
 
         if (isFingerDragging) {
-            container.measure(
+            root.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
-            params.x = (pendingDragX - container.measuredWidth / 2f).toInt()
-            params.y = (pendingDragY - container.measuredHeight - dp(14)).toInt()
-            container.scaleX = 1.08f
-            container.scaleY = 1.08f
+            val (clampedX, clampedY) = clampToScreen(
+                root,
+                (pendingDragX - root.measuredWidth / 2f).toInt(),
+                (pendingDragY - root.measuredHeight - dp(14)).toInt(),
+                widthOverride = root.measuredWidth,
+                heightOverride = root.measuredHeight
+            )
+            params.x = clampedX
+            params.y = clampedY
+            root.scaleX = 1.05f
+            root.scaleY = 1.05f
         }
 
         if (!Settings.canDrawOverlays(this)) {
@@ -324,11 +445,19 @@ class LiveMatchOverlayService : Service() {
             return
         }
         try {
-            windowManager?.addView(container, params)
+            windowManager?.addView(root, params)
         } catch (_: Exception) {
             stopSelf()
         }
+    }
 
+    private fun applyBlurBehind(params: WindowManager.LayoutParams) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                params.setBlurBehindRadius(dp(18))
+            }
+        }
     }
 
     private fun moveToFingerCoordinates(screenX: Float, screenY: Float) {
@@ -345,15 +474,37 @@ class LiveMatchOverlayService : Service() {
         }
         val height = if (view.height > 0) view.height else view.measuredHeight
 
-        params.x = (screenX - width / 2f).toInt()
-        params.y = (screenY - height - dp(14)).toInt()
+        val (clampedX, clampedY) = clampToScreen(
+            view,
+            (screenX - width / 2f).toInt(),
+            (screenY - height - dp(14)).toInt(),
+            widthOverride = width,
+            heightOverride = height
+        )
+        params.x = clampedX
+        params.y = clampedY
 
-        val targetScale = 1.08f
+        val targetScale = 1.05f
         if (view.scaleX != targetScale) {
             view.animate().scaleX(targetScale).scaleY(targetScale).setDuration(90).start()
         }
 
         windowManager?.updateViewLayout(view, params)
+    }
+
+    private fun clampToScreen(
+        view: View,
+        x: Int,
+        y: Int,
+        widthOverride: Int? = null,
+        heightOverride: Int? = null
+    ): Pair<Int, Int> {
+        val width = (widthOverride ?: view.width).takeIf { it > 0 } ?: view.measuredWidth
+        val height = (heightOverride ?: view.height).takeIf { it > 0 } ?: view.measuredHeight
+        val metrics = resources.displayMetrics
+        val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
+        return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
     }
 
     private fun settleAfterDrop() {
@@ -396,51 +547,134 @@ class LiveMatchOverlayService : Service() {
         val normalizedHome = homeShort.trim().uppercase().ifEmpty { "HOM" }
         val normalizedAway = awayShort.trim().uppercase().ifEmpty { "AWY" }
 
-        val homeBg = resolveClubBroadcastColor(normalizedHome)
-        val awayBg = resolveClubBroadcastColor(normalizedAway)
+        val homeColor = resolveClubBroadcastColor(normalizedHome)
+        val awayColor = resolveClubBroadcastColor(normalizedAway)
 
-        homeTeamView?.apply {
+        homeCrestView?.apply {
             text = normalizedHome
-            setBackgroundColor(homeBg)
-            setTextColor(contrastTextColor(homeBg))
+            background = crestDrawable(homeColor)
+            setTextColor(contrastTextColor(homeColor))
         }
-        scoreTextView?.text = "$homeScore - $awayScore"
-        awayTeamView?.apply {
+        awayCrestView?.apply {
             text = normalizedAway
-            setBackgroundColor(awayBg)
-            setTextColor(contrastTextColor(awayBg))
+            background = crestDrawable(awayColor)
+            setTextColor(contrastTextColor(awayColor))
         }
+        homeScoreView?.text = homeScore.toString()
+        awayScoreView?.text = awayScore.toString()
 
-        val (formattedStatus, statusBg, statusFg) = resolveStatusStyle(statusText)
+        val previousHome = lastHomeScore
+        val previousAway = lastAwayScore
+        val isGoal = previousHome != null && previousAway != null &&
+                (homeScore > previousHome || awayScore > previousAway)
+        lastHomeScore = homeScore
+        lastAwayScore = awayScore
+
+        val style = resolveStatusStyle(statusText)
         statusTextView?.apply {
-            text = formattedStatus
-            setBackgroundColor(statusBg)
-            setTextColor(statusFg)
+            text = style.label
+            setTextColor(style.textColor)
+        }
+        statusPillView?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpF(15f)
+            setColor(style.backgroundColor)
+            setStroke(dp(1), style.strokeColor)
+        }
+        updateLivePulse(style.isLive)
+
+        if (isGoal) {
+            flashGoal()
         }
     }
 
-    private fun resolveStatusStyle(rawStatus: String): Triple<String, Int, Int> {
+    private fun crestDrawable(baseColor: Int): GradientDrawable {
+        val lightColor = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.22f)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(lightColor, baseColor)
+        ).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(dpF(1.5f).toInt().coerceAtLeast(1), Color.argb(64, 255, 255, 255))
+        }
+    }
+
+    private fun updateLivePulse(isLive: Boolean) {
+        val dot = statusDotView ?: return
+        if (isLive) {
+            dot.visibility = View.VISIBLE
+            if (pulseAnimator == null) {
+                pulseAnimator = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.2f).apply {
+                    duration = 800L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.REVERSE
+                    interpolator = LinearInterpolator()
+                }
+            }
+            if (pulseAnimator?.isStarted != true) {
+                pulseAnimator?.start()
+            }
+        } else {
+            pulseAnimator?.cancel()
+            dot.alpha = 1f
+            dot.visibility = View.GONE
+        }
+    }
+
+    private fun flashGoal() {
+        serviceScope.launch {
+            val glow = "#7CF2B8".toColorInt()
+            homeScoreView?.setTextColor(glow)
+            awayScoreView?.setTextColor(glow)
+            delay(1_200L.milliseconds)
+            homeScoreView?.setTextColor(Color.WHITE)
+            awayScoreView?.setTextColor(Color.WHITE)
+        }
+        if (!isFingerDragging) {
+            val view = overlayView ?: return
+            view.animate().cancel()
+            view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(150L).withEndAction {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(240L).start()
+            }.start()
+        }
+    }
+
+    private data class StatusStyle(
+        val label: String,
+        val backgroundColor: Int,
+        val strokeColor: Int,
+        val textColor: Int,
+        val isLive: Boolean
+    )
+
+    private fun resolveStatusStyle(rawStatus: String): StatusStyle {
         val trimmed = rawStatus.trim()
         return when {
             trimmed.contains("LIVE", ignoreCase = true) -> {
                 val minutePart = trimmed.substringBefore("LIVE", "")
                     .trim()
                     .takeIf { it.isNotEmpty() && it != "0'" }
-                Triple(
-                    minutePart ?: "LIVE",
-                    "#00E676".toColorInt(),
-                    "#052E16".toColorInt()
+                StatusStyle(
+                    label = minutePart ?: "LIVE",
+                    backgroundColor = "#2100E676".toColorInt(),
+                    strokeColor = "#5200E676".toColorInt(),
+                    textColor = "#8CF5C4".toColorInt(),
+                    isLive = true
                 )
             }
-            trimmed.equals("FT", ignoreCase = true) -> Triple(
-                "FT",
-                "#334155".toColorInt(),
-                "#F1F5F9".toColorInt()
+            trimmed.equals("FT", ignoreCase = true) -> StatusStyle(
+                label = "FT",
+                backgroundColor = "#2494A3B8".toColorInt(),
+                strokeColor = "#4D94A3B8".toColorInt(),
+                textColor = "#CBD5E1".toColorInt(),
+                isLive = false
             )
-            else -> Triple(
-                trimmed.ifEmpty { "SOON" },
-                "#1E293B".toColorInt(),
-                "#38BDF8".toColorInt()
+            else -> StatusStyle(
+                label = trimmed.ifEmpty { "SOON" },
+                backgroundColor = "#1F38BDF8".toColorInt(),
+                strokeColor = "#5738BDF8".toColorInt(),
+                textColor = "#9DD9F7".toColorInt(),
+                isLive = false
             )
         }
     }
@@ -461,12 +695,20 @@ class LiveMatchOverlayService : Service() {
         resources.displayMetrics
     ).toInt()
 
+    private fun dpF(value: Float): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        value,
+        resources.displayMetrics
+    )
+
     override fun onDestroy() {
         if (activeInstance === this) {
             activeInstance = null
         }
         isFingerDragging = false
         pollingJob?.cancel()
+        pulseAnimator?.cancel()
+        pulseAnimator = null
         serviceScope.cancel()
         overlayView?.let { view ->
             if (view.isAttachedToWindow) {
@@ -475,10 +717,14 @@ class LiveMatchOverlayService : Service() {
         }
         overlayView = null
         overlayParams = null
-        homeTeamView = null
-        awayTeamView = null
-        scoreTextView = null
+        homeCrestView = null
+        awayCrestView = null
+        homeScoreView = null
+        awayScoreView = null
+        statusPillView = null
         statusTextView = null
+        statusDotView = null
+        closeButtonView = null
         super.onDestroy()
     }
 
@@ -567,8 +813,13 @@ class LiveMatchOverlayService : Service() {
             pendingDragY = startScreenY
 
             activeInstance?.let { instance ->
+                instance.fixtureId = fixtureId
+                instance.eventId = eventId
                 instance.homeShort = homeShort
                 instance.awayShort = awayShort
+                instance.lastTrackedFixtureId = fixtureId
+                instance.lastHomeScore = null
+                instance.lastAwayScore = null
                 instance.updateWidgetUi(homeScore, awayScore, statusText)
                 instance.moveToFingerCoordinates(startScreenX, startScreenY)
             }

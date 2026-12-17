@@ -31,33 +31,31 @@ object TeamBadge3DRegistry {
         HullCityBadge3D
     )
 
-    fun resolve(teamCode: Int?, teamShort: String): TeamBadge3D? {
-        when (teamShort.trim().uppercase()) {
-            "ARS" -> return ArsenalBadge3D
-            "AVL" -> return AstonVillaBadge3D
-            "BOU" -> return BournemouthBadge3D
-            "BRE" -> return BrentfordBadge3D
-            "BHA" -> return BrightonBadge3D
-            "BUR" -> return BurnleyBadge3D
-            "CHE" -> return ChelseaBadge3D
-            "CRY" -> return CrystalPalaceBadge3D
-            "EVE" -> return EvertonBadge3D
-            "FUL" -> return FulhamBadge3D
-            "IPS" -> return IpswichBadge3D
-            "LEE" -> return LeedsBadge3D
-            "LIV" -> return LiverpoolBadge3D
-            "MCI" -> return ManCityBadge3D
-            "MUN" -> return ManUnitedBadge3D
-            "NEW" -> return NewcastleBadge3D
-            "NFO" -> return NottmForestBadge3D
-            "SUN" -> return SunderlandBadge3D
-            "TOT" -> return TottenhamBadge3D
-            "WHU" -> return WestHamBadge3D
-            "WOL" -> return WolvesBadge3D
-            "COV" -> return CoventryBadge3D
-            "HUL", "HULL" -> return HullCityBadge3D
-        }
-        return when (teamCode) {
+    fun resolve(teamCode: Int?, teamShort: String): TeamBadge3D? = when (teamShort.trim().uppercase()) {
+        "ARS" -> ArsenalBadge3D
+        "AVL" -> AstonVillaBadge3D
+        "BOU" -> BournemouthBadge3D
+        "BRE" -> BrentfordBadge3D
+        "BHA" -> BrightonBadge3D
+        "BUR" -> BurnleyBadge3D
+        "CHE" -> ChelseaBadge3D
+        "CRY" -> CrystalPalaceBadge3D
+        "EVE" -> EvertonBadge3D
+        "FUL" -> FulhamBadge3D
+        "IPS" -> IpswichBadge3D
+        "LEE" -> LeedsBadge3D
+        "LIV" -> LiverpoolBadge3D
+        "MCI" -> ManCityBadge3D
+        "MUN" -> ManUnitedBadge3D
+        "NEW" -> NewcastleBadge3D
+        "NFO" -> NottmForestBadge3D
+        "SUN" -> SunderlandBadge3D
+        "TOT" -> TottenhamBadge3D
+        "WHU" -> WestHamBadge3D
+        "WOL" -> WolvesBadge3D
+        "COV" -> CoventryBadge3D
+        "HUL", "HULL" -> HullCityBadge3D
+        else -> when (teamCode) {
             3 -> ArsenalBadge3D
             7 -> AstonVillaBadge3D
             91 -> BournemouthBadge3D

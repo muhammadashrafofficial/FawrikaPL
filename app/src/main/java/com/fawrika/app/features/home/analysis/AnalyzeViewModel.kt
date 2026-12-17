@@ -49,8 +49,7 @@ class AnalyzeViewModel(
         private val gameweek: Int
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return AnalyzeViewModel(managerId = managerId, gameweek = gameweek) as T
-        }
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            AnalyzeViewModel(managerId = managerId, gameweek = gameweek) as T
     }
 }

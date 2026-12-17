@@ -100,9 +100,7 @@ fun effectiveCaptainId(
     captainDnp: Boolean,
     viceInXi: Boolean,
     viceDnp: Boolean
-): Int? {
-    return if (captainId != null && captainDnp && viceId != null && viceInXi && !viceDnp) viceId else captainId
-}
+): Int? = if (captainId != null && captainDnp && viceId != null && viceInXi && !viceDnp) viceId else captainId
 
 // عدد اللاعبين اللي دخلوا المسودة وماكانوش في التشكيلة الحقيقية
 fun countTransfersIn(draftIds: List<Int?>, realIds: List<Int?>): Int {
@@ -111,6 +109,5 @@ fun countTransfersIn(draftIds: List<Int?>, realIds: List<Int?>): Int {
 }
 
 // نقط الخصم المتوقعة للترانسفرات الزيادة
-fun transferHitPoints(transfersIn: Int, freeTransfers: Int = ASSUMED_FREE_TRANSFERS): Int {
-    return (transfersIn - freeTransfers).coerceAtLeast(0) * DRAFT_HIT_COST
-}
+fun transferHitPoints(transfersIn: Int, freeTransfers: Int = ASSUMED_FREE_TRANSFERS): Int =
+    (transfersIn - freeTransfers).coerceAtLeast(0) * DRAFT_HIT_COST

@@ -85,26 +85,24 @@ object FplNativeNetwork {
         allFixtures: List<FixtureDto>,
         teamsMap: Map<Int, TeamDto>,
         limit: Int = 5
-    ): List<UpcomingFixtureUi> {
-        return allFixtures
-            .filter { it.teamH == teamId || it.teamA == teamId }
-            // الجولة أولاً، وجوّاها وقت الانطلاق (صيغة ISO بترتّب أبجدياً زي الزمن)
-            .sortedWith(compareBy<FixtureDto>({ it.event ?: 99 }, { it.kickoffTime ?: "\uFFFF" }))
-            .take(limit)
-            .map { fix ->
-                val isHome = fix.teamH == teamId
-                val opponentId = if (isHome) fix.teamA else fix.teamH
-                val difficulty = if (isHome) fix.teamHDifficulty else fix.teamADifficulty
-                val opponentShort = teamsMap[opponentId]?.shortName ?: "PL"
+    ): List<UpcomingFixtureUi> = allFixtures
+        .filter { it.teamH == teamId || it.teamA == teamId }
+        // الجولة أولاً، وجوّاها وقت الانطلاق (صيغة ISO بترتّب أبجدياً زي الزمن)
+        .sortedWith(compareBy<FixtureDto>({ it.event ?: 99 }, { it.kickoffTime ?: "\uFFFF" }))
+        .take(limit)
+        .map { fix ->
+            val isHome = fix.teamH == teamId
+            val opponentId = if (isHome) fix.teamA else fix.teamH
+            val difficulty = if (isHome) fix.teamHDifficulty else fix.teamADifficulty
+            val opponentShort = teamsMap[opponentId]?.shortName ?: "PL"
 
-                UpcomingFixtureUi(
-                    event = fix.event ?: 0,
-                    opponentShortName = opponentShort,
-                    isHome = isHome,
-                    difficulty = difficulty
-                )
-            }
-    }
+            UpcomingFixtureUi(
+                event = fix.event ?: 0,
+                opponentShortName = opponentShort,
+                isHome = isHome,
+                difficulty = difficulty
+            )
+        }
 
     // ------------------------------------------------------------------
     // تاريخ اللاعب (كاش بصلاحية)

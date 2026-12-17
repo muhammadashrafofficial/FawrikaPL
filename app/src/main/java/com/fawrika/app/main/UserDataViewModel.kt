@@ -139,30 +139,24 @@ class UserDataViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------
     //                             Boards
     // ------------------------------------------------------------------
-    fun createBoard(name: String) {
-        saveBoards(
-            state.value.boards + PlayerBoardDto(
-                id = UUID.randomUUID().toString(),
-                name = name
+    fun createBoard(name: String) = saveBoards(
+        state.value.boards + PlayerBoardDto(
+            id = UUID.randomUUID().toString(),
+            name = name
+        )
+    )
+
+    fun deleteBoard(boardId: String) = saveBoards(state.value.boards.filterNot { it.id == boardId })
+
+    fun togglePlayerInBoard(boardId: String, playerId: Int) = saveBoards(
+        state.value.boards.map { board ->
+            if (board.id != boardId) board
+            else board.copy(
+                playerIds = if (playerId in board.playerIds) board.playerIds - playerId
+                else board.playerIds + playerId
             )
-        )
-    }
-
-    fun deleteBoard(boardId: String) {
-        saveBoards(state.value.boards.filterNot { it.id == boardId })
-    }
-
-    fun togglePlayerInBoard(boardId: String, playerId: Int) {
-        saveBoards(
-            state.value.boards.map { board ->
-                if (board.id != boardId) board
-                else board.copy(
-                    playerIds = if (playerId in board.playerIds) board.playerIds - playerId
-                    else board.playerIds + playerId
-                )
-            }
-        )
-    }
+        }
+    )
 
     private fun saveBoards(updated: List<PlayerBoardDto>) {
         userPrefs.saveBoards(updated)

@@ -6,6 +6,9 @@ package com.fawrika.app.core.notifications
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.fawrika.app.core.data.AppDataStores
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +62,7 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
 
     internal companion object {
         private const val TAG = "FawrikaFCM"
-        private const val DEDUPE_PREFS = "fawrika_push_dedupe"
+        private val KEY_SEEN = stringSetPreferencesKey("seen")
         private const val TOKEN_WINDOW_MS = 15 * 60 * 1000L
         private const val TEXT_WINDOW_MS = 10 * 60 * 1000L
         private const val PLAYER_PUSH_WINDOW_MS = 12 * 60 * 1000L
@@ -96,9 +99,9 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
             synchronized(lock) {
                 if (playerId <= 0) return false
                 val now = System.currentTimeMillis()
-                val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+                val prefs = AppDataStores.pushDedupe.read(context)
                 val targetKey = "$PLAYER_TAG$playerId"
-                for (entry in prefs.getStringSet("seen", emptySet()).orEmpty()) {
+                for (entry in prefs[KEY_SEEN].orEmpty()) {
                     val i = entry.lastIndexOf('|')
                     if (i <= 0) continue
                     val key = entry.substring(0, i)
@@ -114,21 +117,22 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
             if (playerId <= 0) return
             synchronized(lock) {
                 val now = System.currentTimeMillis()
-                val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+                val prefs = AppDataStores.pushDedupe.read(context)
                 val seen = loadActiveEntriesLocked(prefs, now)
                 seen["$PLAYER_TAG$playerId"] = now
-                prefs.edit()
-                    .putStringSet("seen", seen.map { "${it.key}|${it.value}" }.toSet())
-                    .commit()
+                val encoded = seen.map { "${it.key}|${it.value}" }.toSet()
+                AppDataStores.pushDedupe.editSync(context) { mutable ->
+                    mutable[KEY_SEEN] = encoded
+                }
             }
         }
 
         private fun loadActiveEntriesLocked(
-            prefs: android.content.SharedPreferences,
+            prefs: Preferences,
             now: Long
         ): HashMap<String, Long> {
             val seen = HashMap<String, Long>()
-            for (entry in prefs.getStringSet("seen", emptySet()).orEmpty()) {
+            for (entry in prefs[KEY_SEEN].orEmpty()) {
                 val i = entry.lastIndexOf('|')
                 if (i <= 0) continue
                 val key = entry.substring(0, i)
@@ -151,7 +155,7 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
             playerId: Int? = null
         ): Boolean = synchronized(lock) {
             val now = System.currentTimeMillis()
-            val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+            val prefs = AppDataStores.pushDedupe.read(context)
 
             val tokenKey = rawToken
                 ?.takeIf { it.isNotBlank() }
@@ -171,9 +175,10 @@ class FawrikaFirebaseMessagingService : FirebaseMessagingService() {
                 if (playerId != null && playerId > 0) seen["$PLAYER_TAG$playerId"] = now
             }
 
-            prefs.edit()
-                .putStringSet("seen", seen.map { "${it.key}|${it.value}" }.toSet())
-                .commit()
+            val encoded = seen.map { "${it.key}|${it.value}" }.toSet()
+            AppDataStores.pushDedupe.editSync(context) { mutable ->
+                mutable[KEY_SEEN] = encoded
+            }
             duplicate
         }
     }

@@ -3,14 +3,15 @@ package com.fawrika.app.core.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.edit
+import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class DeadlineAlarmReceiver : BroadcastReceiver() {
 
@@ -20,32 +21,27 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
         if (gwId <= 0 || deadlineMillis <= System.currentTimeMillis()) return
 
         val appContext = context.applicationContext
-        val userPrefs = UserPrefs(appContext)
-        if (userPrefs.isLoaded) {
-            deliverDeadlineAlarm(appContext, userPrefs, gwId, deadlineMillis)
-        } else {
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    userPrefs.awaitLoaded()
-                    deliverDeadlineAlarm(appContext, userPrefs, gwId, deadlineMillis)
-                } finally {
-                    pendingResult.finish()
-                }
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val userPrefs = UserPrefs(appContext).apply { awaitLoaded() }
+                deliverDeadlineAlarm(appContext, userPrefs, gwId, deadlineMillis)
+            } finally {
+                pendingResult.finish()
             }
         }
     }
 
-    private fun deliverDeadlineAlarm(
+    private suspend fun deliverDeadlineAlarm(
         context: Context,
         userPrefs: UserPrefs,
         gwId: Int,
         deadlineMillis: Long
     ) {
         if (deadlineMillis <= System.currentTimeMillis()) return
-        val prefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = AppDataStores.main.awaitLoaded(context)
         if (!userPrefs.deadlineNotificationsEnabled) return
-        if (prefs.getInt("last_alerted_deadline_gw", -1) == gwId) return
+        if ((prefs[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] ?: -1) == gwId) return
 
         val minutesLeft = ((deadlineMillis - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1)
         val localTimeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
@@ -58,6 +54,10 @@ class DeadlineAlarmReceiver : BroadcastReceiver() {
             channelId = NotificationChannels.DEADLINE_ALERTS,
             uniqueKey = "deadline_gw_$gwId"
         )
-        if (sent) prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
+        if (sent) {
+            AppDataStores.main.editSuspend(context) { mutable ->
+                mutable[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] = gwId
+            }
+        }
     }
 }

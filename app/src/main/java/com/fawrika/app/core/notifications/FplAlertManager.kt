@@ -15,8 +15,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.fawrika.app.MainActivity
 import com.fawrika.app.R
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.UserPrefs
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -38,10 +40,9 @@ internal fun computeTopicSyncPlan(
 object FplAlertManager {
 
     private const val TAG = "FplAlertManager"
-    private const val PREFS_NAME = "fawrika_match_alerts_prefs"
-    private const val KEY_SUBSCRIBED_IDS = "subscribed_fixture_ids"
-    private const val KEY_MY_TEAM_PLAYER_IDS = "my_team_player_ids"
-    private const val KEY_SYNCED_TOPICS = "synced_fcm_topics"
+    private val KEY_SUBSCRIBED_IDS = stringSetPreferencesKey("subscribed_fixture_ids")
+    private val KEY_MY_TEAM_PLAYER_IDS = stringSetPreferencesKey("my_team_player_ids")
+    private val KEY_SYNCED_TOPICS = stringSetPreferencesKey("synced_fcm_topics")
     private val syncedTopicsLock = Any()
 
     fun subscribeTopicConfirmed(context: Context, topic: String) {
@@ -67,8 +68,7 @@ object FplAlertManager {
     }
 
     fun getSyncedTopics(context: Context): Set<String> = synchronized(syncedTopicsLock) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.getStringSet(KEY_SYNCED_TOPICS, emptySet()).orEmpty().toSet()
+        AppDataStores.matchAlerts.read(context.applicationContext)[KEY_SYNCED_TOPICS].orEmpty().toSet()
     }
 
     private fun updateSyncedTopics(
@@ -76,11 +76,14 @@ object FplAlertManager {
         add: String? = null,
         remove: String? = null
     ) = synchronized(syncedTopicsLock) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val updated = prefs.getStringSet(KEY_SYNCED_TOPICS, emptySet()).orEmpty().toMutableSet()
+        val appCtx = context.applicationContext
+        val updated = AppDataStores.matchAlerts.read(appCtx)[KEY_SYNCED_TOPICS].orEmpty().toMutableSet()
         if (add != null) updated.add(add)
         if (remove != null) updated.remove(remove)
-        prefs.edit().putStringSet(KEY_SYNCED_TOPICS, HashSet(updated)).apply()
+        val snapshot = HashSet(updated)
+        AppDataStores.matchAlerts.editAsync(appCtx) { mutable ->
+            mutable[KEY_SYNCED_TOPICS] = snapshot
+        }
     }
 
     suspend fun reconcileAllTopics(
@@ -88,6 +91,7 @@ object FplAlertManager {
         forceResubscribe: Boolean = false
     ) {
         val appCtx = context.applicationContext
+        AppDataStores.matchAlerts.awaitLoaded(appCtx)
         val userPrefs = UserPrefs(appCtx).apply { awaitLoaded() }
 
         val desiredTopics = buildSet {
@@ -115,14 +119,15 @@ object FplAlertManager {
         watchedPlayerIds: Set<Int> = emptySet()
     ) {
         val appCtx = context.applicationContext
-        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val oldTeamIds = getSavedMyTeamIds(appCtx)
 
         if (!isEnabled) {
             oldTeamIds.filter { it !in watchedPlayerIds }.forEach { id ->
                 unsubscribeTopicConfirmed(appCtx, "player_$id")
             }
-            prefs.edit().remove(KEY_MY_TEAM_PLAYER_IDS).apply()
+            AppDataStores.matchAlerts.editAsync(appCtx) { mutable ->
+                mutable.remove(KEY_MY_TEAM_PLAYER_IDS)
+            }
             return
         }
 
@@ -141,22 +146,21 @@ object FplAlertManager {
             }
         }
 
-        prefs.edit()
-            .putStringSet(KEY_MY_TEAM_PLAYER_IDS, newTeamIds.map { it.toString() }.toSet())
-            .apply()
+        val encoded = newTeamIds.map { it.toString() }.toSet()
+        AppDataStores.matchAlerts.editAsync(appCtx) { mutable ->
+            mutable[KEY_MY_TEAM_PLAYER_IDS] = encoded
+        }
     }
 
     fun getSavedMyTeamIds(context: Context): Set<Int> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getStringSet(KEY_MY_TEAM_PLAYER_IDS, emptySet())
+        return AppDataStores.matchAlerts.read(context.applicationContext)[KEY_MY_TEAM_PLAYER_IDS]
             .orEmpty()
             .mapNotNull { it.toIntOrNull() }
             .toSet()
     }
 
     fun getSubscribedFixtureIds(context: Context): Set<Int> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getStringSet(KEY_SUBSCRIBED_IDS, emptySet())
+        return AppDataStores.matchAlerts.read(context.applicationContext)[KEY_SUBSCRIBED_IDS]
             .orEmpty()
             .mapNotNull { it.toIntOrNull() }
             .toSet()
@@ -216,7 +220,6 @@ object FplAlertManager {
 
     fun toggleSubscription(context: Context, fixtureId: Int): Boolean {
         val appCtx = context.applicationContext
-        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val current = getSubscribedFixtureIds(appCtx).toMutableSet()
         val topic = "fixture_$fixtureId"
 
@@ -230,9 +233,10 @@ object FplAlertManager {
             true
         }
 
-        prefs.edit()
-            .putStringSet(KEY_SUBSCRIBED_IDS, current.map { it.toString() }.toSet())
-            .apply()
+        val encoded = current.map { it.toString() }.toSet()
+        AppDataStores.matchAlerts.editAsync(appCtx) { mutable ->
+            mutable[KEY_SUBSCRIBED_IDS] = encoded
+        }
 
         return nowSubscribed
     }

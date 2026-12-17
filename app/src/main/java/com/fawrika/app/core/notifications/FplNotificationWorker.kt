@@ -8,26 +8,25 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.content.edit
+import androidx.datastore.preferences.core.Preferences
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.fawrika.app.R
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
 import com.fawrika.app.core.data.FplRepository
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.coroutines.cancellation.CancellationException
 
-internal const val FPL_MAIN_PREFS_NAME = "fpl_prefs"
-internal const val KEY_LAST_PRICE_CHANGE_UTC_DAY = "last_price_change_utc_day"
 private const val BG_SYNC_SILENT_CHANNEL = "fawrika_bg_sync_silent"
 private const val BG_SYNC_NOTIFICATION_ID = 9410
 
@@ -73,7 +72,7 @@ class FplNotificationWorker(
             return Result.success()
         }
 
-        val prefs = appContext.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = AppDataStores.main.awaitLoaded(appContext)
         val userPrefs = UserPrefs(appContext).apply { awaitLoaded() }
 
         // إعادة مزامنة أي اشتراكات FCM فشلت سابقاً (مثلاً أثناء انقطاع الإنترنت)
@@ -111,9 +110,9 @@ class FplNotificationWorker(
             val preHasLiveMatch = preFixtureStatus?.first ?: true
             val inPriceWindow = shouldPollForDailyPriceChange(prefs)
 
-            val lastFullSync = prefs.getLong("worker_last_full_sync_ms", 0L)
+            val lastFullSync = prefs[MainPrefsKeys.WORKER_LAST_FULL_SYNC_MS] ?: 0L
             val oneHourMs = 60 * 60 * 1000L
-            val savedDeadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+            val savedDeadlineIso = prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
             val savedDeadlineMs = FplNotificationHelper.parseIsoDeadlineMillis(savedDeadlineIso)
             val needsDeadlineSync =
                 deadlineAlertsEnabled && savedDeadlineMs <= System.currentTimeMillis()
@@ -144,7 +143,9 @@ class FplNotificationWorker(
             }
 
             val (freshPlayers, _, freshGw) = repo.refreshBootstrapFromNetwork()
-            prefs.edit { putLong("worker_last_full_sync_ms", System.currentTimeMillis()) }
+            AppDataStores.main.editSuspend(appContext) { mutable ->
+                mutable[MainPrefsKeys.WORKER_LAST_FULL_SYNC_MS] = System.currentTimeMillis()
+            }
 
             if (deadlineAlertsEnabled) {
                 FplNotificationHelper.evaluateAndSendDeadlineAlert(
@@ -169,7 +170,8 @@ class FplNotificationWorker(
             // إعادة فحص حالة المباريات للجولة الحقيقية المحدثة + نافذة تغير الأسعار
             val postFixtureStatus = inspectGwMatchWindow(currentGwId)
             val hasLiveMatchNow = postFixtureStatus?.first ?: preHasLiveMatch
-            val stillWaitingForPriceChange = shouldPollForDailyPriceChange(prefs)
+            val latestPrefs = AppDataStores.main.awaitLoaded(appContext)
+            val stillWaitingForPriceChange = shouldPollForDailyPriceChange(latestPrefs)
 
             scheduleNextWakeupStrategy(
                 hasLiveMatch = hasLiveMatchNow,
@@ -251,10 +253,10 @@ class FplNotificationWorker(
         }
     }
 
-    private fun shouldPollForDailyPriceChange(prefs: SharedPreferences): Boolean {
+    private fun shouldPollForDailyPriceChange(prefs: Preferences): Boolean {
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val todayKey = utcCal.get(Calendar.YEAR) * 1000 + utcCal.get(Calendar.DAY_OF_YEAR)
-        val lastDetectedDay = prefs.getInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, -1)
+        val lastDetectedDay = prefs[MainPrefsKeys.LAST_PRICE_CHANGE_UTC_DAY] ?: -1
         if (lastDetectedDay == todayKey) return false
 
         val totalMinutes = utcCal.get(Calendar.HOUR_OF_DAY) * 60 + utcCal.get(Calendar.MINUTE)

@@ -11,7 +11,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -22,6 +21,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.fawrika.app.MainActivity
 import com.fawrika.app.R
+import com.fawrika.app.core.data.AppDataStores
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.data.UserPrefs
 import com.fawrika.app.core.model.PlayerDto
 import java.text.SimpleDateFormat
@@ -39,9 +40,9 @@ private const val BG_WAKE_ALARM_REQUEST_CODE = 9411
 object FplNotificationHelper {
 
     fun savedNextDeadline(context: Context): Pair<Int, String>? {
-        val prefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
-        val id = prefs.getInt("next_deadline_gw_id", -1)
-        val iso = prefs.getString("next_deadline_iso", "").orEmpty()
+        val prefs = AppDataStores.main.read(context)
+        val id = prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] ?: -1
+        val iso = prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
         if (id <= 0 || iso.isBlank()) return null
         return id to iso
     }
@@ -111,8 +112,8 @@ object FplNotificationHelper {
     }
 
     fun cancelDeadlineReminderAlarm(context: Context) {
-        val prefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
-        val gwId = prefs.getInt("next_deadline_gw_id", -1)
+        val prefs = AppDataStores.main.read(context)
+        val gwId = prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] ?: -1
         if (gwId <= 0) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, DeadlineAlarmReceiver::class.java)
@@ -132,12 +133,12 @@ object FplNotificationHelper {
         context: Context,
         deadlineEnabledOverride: Boolean? = null
     ) {
-        val prefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = AppDataStores.main.read(context)
         val isEnabled = deadlineEnabledOverride ?: UserPrefs(context).deadlineNotificationsEnabled
         if (!isEnabled) return
 
-        val gwId = prefs.getInt("next_deadline_gw_id", -1)
-        val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+        val gwId = prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] ?: -1
+        val deadlineIso = prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
         val deadlineMillis = parseIsoDeadlineMillis(deadlineIso)
         val now = System.currentTimeMillis()
         if (gwId <= 0 || deadlineMillis <= now) return
@@ -193,15 +194,15 @@ object FplNotificationHelper {
         context: Context,
         deadlineEnabledOverride: Boolean? = null
     ) {
-        val prefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = AppDataStores.main.read(context)
         val isEnabled = deadlineEnabledOverride ?: UserPrefs(context).deadlineNotificationsEnabled
         if (!isEnabled) return
 
-        val gwId = prefs.getInt("next_deadline_gw_id", -1)
-        val deadlineIso = prefs.getString("next_deadline_iso", "").orEmpty()
+        val gwId = prefs[MainPrefsKeys.NEXT_DEADLINE_GW_ID] ?: -1
+        val deadlineIso = prefs[MainPrefsKeys.NEXT_DEADLINE_ISO].orEmpty()
         if (gwId <= 0 || deadlineIso.isBlank()) return
 
-        val lastAlertedGw = prefs.getInt("last_alerted_deadline_gw", -1)
+        val lastAlertedGw = prefs[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] ?: -1
         if (lastAlertedGw == gwId) return
 
         val deadlineMillis = parseIsoDeadlineMillis(deadlineIso)
@@ -223,7 +224,11 @@ object FplNotificationHelper {
                 channelId = NotificationChannels.DEADLINE_ALERTS,
                 uniqueKey = "deadline_gw_$gwId"
             )
-            if (sent) prefs.edit { putInt("last_alerted_deadline_gw", gwId) }
+            if (sent) {
+                AppDataStores.main.editSync(context) { mutable ->
+                    mutable[MainPrefsKeys.LAST_ALERTED_DEADLINE_GW] = gwId
+                }
+            }
         }
     }
 

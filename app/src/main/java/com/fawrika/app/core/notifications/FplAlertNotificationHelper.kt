@@ -11,8 +11,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.fawrika.app.R
+import com.fawrika.app.core.data.AppDataStores
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,28 +24,25 @@ object FplAlertNotificationHelper {
     const val CHANNEL_PRICE_ALERTS = "fpl_price_alerts"
     const val CHANNEL_LIVE_DEFCON = "fpl_live_defcon"
 
-    private const val PREFS_NAME = "fpl_smart_alerts_prefs"
-    private const val KEY_PRICE_ENABLED = "alerts_price_enabled"
-    private const val KEY_DEFCON_ENABLED = "alerts_defcon_enabled"
+    private val KEY_PRICE_ENABLED = booleanPreferencesKey("alerts_price_enabled")
+    private val KEY_DEFCON_ENABLED = booleanPreferencesKey("alerts_defcon_enabled")
 
     fun isPriceAlertsEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PRICE_ENABLED, false)
+        AppDataStores.smartAlerts.read(context)[KEY_PRICE_ENABLED] ?: false
 
     @Suppress("unused")
     fun setPriceAlertsEnabled(context: Context, enabled: Boolean) =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putBoolean(KEY_PRICE_ENABLED, enabled)
+        AppDataStores.smartAlerts.editAsync(context) { mutable ->
+            mutable[KEY_PRICE_ENABLED] = enabled
         }
 
     fun isDefconAlertsEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DEFCON_ENABLED, true)
+        AppDataStores.smartAlerts.read(context)[KEY_DEFCON_ENABLED] ?: true
 
     @Suppress("unused")
     fun setDefconAlertsEnabled(context: Context, enabled: Boolean) =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putBoolean(KEY_DEFCON_ENABLED, enabled)
+        AppDataStores.smartAlerts.editAsync(context) { mutable ->
+            mutable[KEY_DEFCON_ENABLED] = enabled
         }
 
     fun ensureChannels(context: Context) {
@@ -93,10 +91,10 @@ object FplAlertNotificationHelper {
         // طرح ساعتين يوحّد تاريخ الدورة قبل وبعد منتصف الليل حتى موعد التحديث الرسمي 01:30 UK
         val todayKey = ukCycleFormat.format(Date(System.currentTimeMillis() - 2 * 60 * 60 * 1000L))
         val direction = if (isRise) "RISE" else "FALL"
-        val dedupKey = "price_${todayKey}_${direction}_$playerId"
+        val dedupKey = booleanPreferencesKey("price_${todayKey}_${direction}_$playerId")
 
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(dedupKey, false)) return
+        val prefs = AppDataStores.smartAlerts.read(context)
+        if (prefs[dedupKey] == true) return
 
         ensureChannels(context)
 
@@ -128,12 +126,13 @@ object FplAlertNotificationHelper {
             body = body
         )
 
-        prefs.edit {
-            val todayPrefix = "price_${todayKey}_"
-            prefs.all.keys
-                .filter { it.startsWith("price_") && !it.startsWith(todayPrefix) }
-                .forEach { remove(it) }
-            putBoolean(dedupKey, true)
+        val todayPrefix = "price_${todayKey}_"
+        AppDataStores.smartAlerts.editSync(context) { mutable ->
+            val staleKeys = mutable.asMap().keys.filter {
+                it.name.startsWith("price_") && !it.name.startsWith(todayPrefix)
+            }
+            staleKeys.forEach { mutable.remove(it) }
+            mutable[dedupKey] = true
         }
     }
 
@@ -153,10 +152,10 @@ object FplAlertNotificationHelper {
         if (!isDefconAlertsEnabled(context) || !hasNotificationPermission(context)) return
 
         val stage = if (isCompleted) "HIT" else "NEAR"
-        val dedupKey = "defcon_gw${gwId}_${stage}_$playerId"
+        val dedupKey = booleanPreferencesKey("defcon_gw${gwId}_${stage}_$playerId")
 
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(dedupKey, false)) return
+        val prefs = AppDataStores.smartAlerts.read(context)
+        if (prefs[dedupKey] == true) return
 
         ensureChannels(context)
 
@@ -180,12 +179,13 @@ object FplAlertNotificationHelper {
             body = body
         )
 
-        prefs.edit {
-            val currentGwPrefix = "defcon_gw${gwId}_"
-            prefs.all.keys
-                .filter { it.startsWith("defcon_gw") && !it.startsWith(currentGwPrefix) }
-                .forEach { remove(it) }
-            putBoolean(dedupKey, true)
+        val currentGwPrefix = "defcon_gw${gwId}_"
+        AppDataStores.smartAlerts.editSync(context) { mutable ->
+            val staleKeys = mutable.asMap().keys.filter {
+                it.name.startsWith("defcon_gw") && !it.name.startsWith(currentGwPrefix)
+            }
+            staleKeys.forEach { mutable.remove(it) }
+            mutable[dedupKey] = true
         }
     }
 

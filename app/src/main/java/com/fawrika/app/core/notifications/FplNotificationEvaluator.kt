@@ -6,19 +6,21 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.fawrika.app.core.data.AppDataStores
 import com.fawrika.app.core.data.FixturesRepository
+import com.fawrika.app.core.data.MainPrefsKeys
 import com.fawrika.app.core.model.PlayerDto
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import org.json.JSONObject
 
-private const val SNAPSHOT_PREFS = "fpl_notif_snapshots"
-private const val KEY_BONUS_NOTIFIED = "bonus_notified"
+private val KEY_BONUS_NOTIFIED = stringSetPreferencesKey("bonus_notified")
 
 private val evaluationLock = Any()
 
@@ -85,8 +87,7 @@ private fun evaluateAndSendNotificationsLocked(
         return
     }
 
-    val mainPrefs = context.getSharedPreferences(FPL_MAIN_PREFS_NAME, Context.MODE_PRIVATE)
-    val snapPrefs = context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
+    val snapPrefs = AppDataStores.notifSnapshots.read(context)
     val priorityIds = myTeamIds + watchedIds + favoriteIds
 
     val targetPlayers = if (trackAllPlayersPrices) {
@@ -111,14 +112,13 @@ private fun evaluateAndSendNotificationsLocked(
     val pendingNotifications = mutableListOf<PendingNotification>()
     val pendingSnapshots = mutableMapOf<String, String>()
     // بونص: إشعار واحد بس لكل لاعب في كل جولة (playerId + gwId)
-    val bonusNotified =
-        snapPrefs.getStringSet(KEY_BONUS_NOTIFIED, emptySet()).orEmpty().toMutableSet()
+    val bonusNotified = snapPrefs[KEY_BONUS_NOTIFIED].orEmpty().toMutableSet()
     val newBonusNotified = mutableSetOf<String>()
     var detectedAnyPriceChange = false
 
     targetPlayers.forEach { player ->
         val key = "player_${player.id}"
-        val oldJsonStr = snapPrefs.getString(key, null)
+        val oldJsonStr = snapPrefs[stringPreferencesKey(key)]
 
         val currentNews = player.news.trim()
         val isInjuredNow = currentNews.isNotEmpty()
@@ -371,22 +371,23 @@ private fun evaluateAndSendNotificationsLocked(
     }
 
     // 4. نحفظ فقط الـ Snapshots اللي اتبعتت بنجاح (أو اللي مكنش ليها إشعار)
-    val editor = snapPrefs.edit()
-    pendingSnapshots.forEach { (key, jsonValue) ->
-        if (key !in failedPlayerKeys) {
-            editor.putString(key, jsonValue)
+    val mergedBonus = if (newBonusNotified.isNotEmpty()) HashSet(bonusNotified + newBonusNotified) else null
+    AppDataStores.notifSnapshots.editSync(context) { mutable ->
+        pendingSnapshots.forEach { (key, jsonValue) ->
+            if (key !in failedPlayerKeys) {
+                mutable[stringPreferencesKey(key)] = jsonValue
+            }
+        }
+        if (mergedBonus != null) {
+            mutable[KEY_BONUS_NOTIFIED] = mergedBonus
         }
     }
-    if (newBonusNotified.isNotEmpty()) {
-        editor.putStringSet(KEY_BONUS_NOTIFIED, HashSet(bonusNotified + newBonusNotified))
-    }
-    editor.commit()
 
     if (detectedAnyPriceChange && failedPlayerKeys.isEmpty()) {
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val utcDay = utcCal.get(Calendar.YEAR) * 1000 + utcCal.get(Calendar.DAY_OF_YEAR)
-        mainPrefs.edit {
-            putInt(KEY_LAST_PRICE_CHANGE_UTC_DAY, utcDay)
+        AppDataStores.main.editSync(context) { mutable ->
+            mutable[MainPrefsKeys.LAST_PRICE_CHANGE_UTC_DAY] = utcDay
         }
     }
 }

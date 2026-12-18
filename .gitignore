@@ -1,23 +1,36 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+# Built application files
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Build & generated directories
 /build
 /captures
 .externalNativeBuild
 .cxx
-local.properties
+.gradle/
 
+# Local configuration & signing keys
+local.properties
+keystore.properties
 *.jks
 *.keystore
-keystore.properties
+
+# IDE, Kotlin & local tool configs
+*.iml
 .idea/
 .kotlin/
+.android-studio/
+.agents/
+
+# Crash logs & heap dumps
 hs_err_pid*.log
 replay_pid*.log
+*.hprof
+
+# OS files
+.DS_Store
+Thumbs.db

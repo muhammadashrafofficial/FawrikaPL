@@ -13,3 +13,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+*.jks
+*.keystore
+keystore.properties
+.idea/
+.kotlin/
+hs_err_pid*.log
+replay_pid*.log

@@ -8,3 +8,9 @@ captures/
 .cxx/
 *.jks
 *.keystore
+*.jks
+*.keystore
+.idea/
+.kotlin/
+hs_err_pid*.log
+replay_pid*.log

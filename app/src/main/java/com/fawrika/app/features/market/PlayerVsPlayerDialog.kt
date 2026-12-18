@@ -61,6 +61,8 @@ import com.fawrika.app.core.designsystem.FplPurple
 import com.fawrika.app.core.designsystem.FplSurface
 import com.fawrika.app.core.designsystem.FplText
 import com.fawrika.app.core.designsystem.TeamKitIcon
+import com.fawrika.app.core.designsystem.computeMinutesSecurity
+import java.util.Locale
 import com.fawrika.app.core.localization.AppLanguage
 import com.fawrika.app.core.localization.LocalAppLanguage
 import com.fawrika.app.core.localization.tr
@@ -357,23 +359,40 @@ private fun PlayerComparePickerDialog(
     )
 }
 
-private fun buildComparisonMetrics(pA: PlayerDto, pB: PlayerDto, language: AppLanguage): List<ComparisonMetric> = listOf(
-    ComparisonMetric(tr(language, "إجمالي النقاط", "Total Points"), pA.totalPoints.toDouble(), pB.totalPoints.toDouble(), "${pA.totalPoints}", "${pB.totalPoints}"),
-    ComparisonMetric(tr(language, "نقاط الجولة", "GW Points"), pA.gwPoints.toDouble(), pB.gwPoints.toDouble(), "${pA.gwPoints}", "${pB.gwPoints}"),
-    ComparisonMetric(tr(language, "نقاط / مباراة", "Points / Game"), pA.pointsPerGame.toDoubleOrNull() ?: 0.0, pB.pointsPerGame.toDoubleOrNull() ?: 0.0, pA.pointsPerGame, pB.pointsPerGame),
-    ComparisonMetric(tr(language, "الفورمة", "Form"), pA.form.toDoubleOrNull() ?: 0.0, pB.form.toDoubleOrNull() ?: 0.0, pA.form, pB.form),
-    ComparisonMetric(tr(language, "الأهداف", "Goals Scored"), pA.goalsScored.toDouble(), pB.goalsScored.toDouble(), "${pA.goalsScored}", "${pB.goalsScored}"),
-    ComparisonMetric(tr(language, "الأهداف المتوقعة (xG)", "xG (Expected Goals)"), pA.expectedGoals.toDoubleOrNull() ?: 0.0, pB.expectedGoals.toDoubleOrNull() ?: 0.0, pA.expectedGoals, pB.expectedGoals),
-    ComparisonMetric(tr(language, "الصناعة", "Assists"), pA.assists.toDouble(), pB.assists.toDouble(), "${pA.assists}", "${pB.assists}"),
-    ComparisonMetric(tr(language, "الصناعة المتوقعة (xA)", "xA (Expected Assists)"), pA.expectedAssists.toDoubleOrNull() ?: 0.0, pB.expectedAssists.toDoubleOrNull() ?: 0.0, pA.expectedAssists, pB.expectedAssists),
-    ComparisonMetric(tr(language, "مؤشر ICT", "ICT Index"), pA.ictIndex.toDoubleOrNull() ?: 0.0, pB.ictIndex.toDoubleOrNull() ?: 0.0, pA.ictIndex, pB.ictIndex),
-    ComparisonMetric(tr(language, "نقاط البونص", "Bonus Points"), pA.bonus.toDouble(), pB.bonus.toDouble(), "${pA.bonus}", "${pB.bonus}"),
-    ComparisonMetric(tr(language, "السعر (£m)", "Price (£m)"), pA.price, pB.price, formatPlayerPrice(pA.price), formatPlayerPrice(pB.price), lowerIsBetter = true),
-    ComparisonMetric(tr(language, "مشاركات أساسي", "Starts"), pA.starts.toDouble(), pB.starts.toDouble(), "${pA.starts}", "${pB.starts}"),
-    ComparisonMetric(tr(language, "دقائق اللعب", "Minutes Played"), pA.minutes.toDouble(), pB.minutes.toDouble(), "${pA.minutes}", "${pB.minutes}"),
-    ComparisonMetric(tr(language, "شباك نظيفة", "Clean Sheets"), pA.cleanSheets.toDouble(), pB.cleanSheets.toDouble(), "${pA.cleanSheets}", "${pB.cleanSheets}"),
-    ComparisonMetric(tr(language, "أهداف عكسية", "Own Goals"), pA.ownGoals.toDouble(), pB.ownGoals.toDouble(), "${pA.ownGoals}", "${pB.ownGoals}", lowerIsBetter = true)
-)
+private fun buildComparisonMetrics(pA: PlayerDto, pB: PlayerDto, language: AppLanguage): List<ComparisonMetric> {
+    val xgA = pA.expectedGoals.toDoubleOrNull() ?: 0.0
+    val xgB = pB.expectedGoals.toDoubleOrNull() ?: 0.0
+    val xaA = pA.expectedAssists.toDoubleOrNull() ?: 0.0
+    val xaB = pB.expectedAssists.toDoubleOrNull() ?: 0.0
+    val gDiffA = pA.goalsScored - xgA
+    val gDiffB = pB.goalsScored - xgB
+    val aDiffA = pA.assists - xaA
+    val aDiffB = pB.assists - xaB
+    val minSecA = computeMinutesSecurity(pA).percent
+    val minSecB = computeMinutesSecurity(pB).percent
+    fun fmtDiff(d: Double) = "${if (d >= 0) "+" else ""}${"%.1f".format(Locale.US, d)}"
+
+    return listOf(
+        ComparisonMetric(tr(language, "إجمالي النقاط", "Total Points"), pA.totalPoints.toDouble(), pB.totalPoints.toDouble(), "${pA.totalPoints}", "${pB.totalPoints}"),
+        ComparisonMetric(tr(language, "نقاط الجولة", "GW Points"), pA.gwPoints.toDouble(), pB.gwPoints.toDouble(), "${pA.gwPoints}", "${pB.gwPoints}"),
+        ComparisonMetric(tr(language, "نقاط / مباراة", "Points / Game"), pA.pointsPerGame.toDoubleOrNull() ?: 0.0, pB.pointsPerGame.toDoubleOrNull() ?: 0.0, pA.pointsPerGame, pB.pointsPerGame),
+        ComparisonMetric(tr(language, "الفورمة", "Form"), pA.form.toDoubleOrNull() ?: 0.0, pB.form.toDoubleOrNull() ?: 0.0, pA.form, pB.form),
+        ComparisonMetric(tr(language, "الأهداف", "Goals Scored"), pA.goalsScored.toDouble(), pB.goalsScored.toDouble(), "${pA.goalsScored}", "${pB.goalsScored}"),
+        ComparisonMetric(tr(language, "الأهداف المتوقعة (xG)", "xG (Expected Goals)"), xgA, xgB, pA.expectedGoals, pB.expectedGoals),
+        ComparisonMetric(tr(language, "أهداف - xG", "G vs xG (Over/Under)"), gDiffA, gDiffB, fmtDiff(gDiffA), fmtDiff(gDiffB)),
+        ComparisonMetric(tr(language, "الصناعة", "Assists"), pA.assists.toDouble(), pB.assists.toDouble(), "${pA.assists}", "${pB.assists}"),
+        ComparisonMetric(tr(language, "الصناعة المتوقعة (xA)", "xA (Expected Assists)"), xaA, xaB, pA.expectedAssists, pB.expectedAssists),
+        ComparisonMetric(tr(language, "صناعة - xA", "A vs xA (Over/Under)"), aDiffA, aDiffB, fmtDiff(aDiffA), fmtDiff(aDiffB)),
+        ComparisonMetric(tr(language, "ثبات الدقائق", "Minutes Security"), minSecA.toDouble(), minSecB.toDouble(), "$minSecA%", "$minSecB%"),
+        ComparisonMetric(tr(language, "مؤشر ICT", "ICT Index"), pA.ictIndex.toDoubleOrNull() ?: 0.0, pB.ictIndex.toDoubleOrNull() ?: 0.0, pA.ictIndex, pB.ictIndex),
+        ComparisonMetric(tr(language, "نقاط البونص", "Bonus Points"), pA.bonus.toDouble(), pB.bonus.toDouble(), "${pA.bonus}", "${pB.bonus}"),
+        ComparisonMetric(tr(language, "السعر (£m)", "Price (£m)"), pA.price, pB.price, formatPlayerPrice(pA.price), formatPlayerPrice(pB.price), lowerIsBetter = true),
+        ComparisonMetric(tr(language, "مشاركات أساسي", "Starts"), pA.starts.toDouble(), pB.starts.toDouble(), "${pA.starts}", "${pB.starts}"),
+        ComparisonMetric(tr(language, "دقائق اللعب", "Minutes Played"), pA.minutes.toDouble(), pB.minutes.toDouble(), "${pA.minutes}", "${pB.minutes}"),
+        ComparisonMetric(tr(language, "شباك نظيفة", "Clean Sheets"), pA.cleanSheets.toDouble(), pB.cleanSheets.toDouble(), "${pA.cleanSheets}", "${pB.cleanSheets}"),
+        ComparisonMetric(tr(language, "أهداف عكسية", "Own Goals"), pA.ownGoals.toDouble(), pB.ownGoals.toDouble(), "${pA.ownGoals}", "${pB.ownGoals}", lowerIsBetter = true)
+    )
+}
 
 private fun resolveNextFixtures(
     teamId: Int,

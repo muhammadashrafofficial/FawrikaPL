@@ -16,6 +16,7 @@
 # Local configuration & signing keys
 local.properties
 keystore.properties
+app/google-services.json
 *.jks
 *.keystore
 

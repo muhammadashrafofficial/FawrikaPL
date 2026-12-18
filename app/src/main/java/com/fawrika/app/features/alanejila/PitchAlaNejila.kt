@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +108,7 @@ fun DraftPitchRow(
                 )
 
                 if (!isReadOnly && onBenchReorder != null && slotIdx in 12..14) {
+                    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -122,7 +125,7 @@ fun DraftPitchRow(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "‹",
+                                    text = if (isRtl) "›" else "‹",
                                     color = FplCyan,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
@@ -141,7 +144,7 @@ fun DraftPitchRow(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "›",
+                                    text = if (isRtl) "‹" else "›",
                                     color = FplCyan,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
@@ -216,6 +219,31 @@ fun DraftPitchNode(
                         tint = if (isReadOnly) FplText.copy(alpha = 0.4f) else FplGreen,
                         modifier = Modifier.size(16.dp)
                     )
+                }
+
+                benchOrderLabel?.let { orderLbl ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(3.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (orderLbl == "GK") FplPurple.copy(alpha = 0.9f) else FplCyan.copy(alpha = 0.9f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = orderLbl,
+                            color = if (orderLbl == "GK") FplGreen else FplPurple,
+                            fontSize = 8.5.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            style = TextStyle(
+                                platformStyle = PlatformTextStyle(
+                                    includeFontPadding = false
+                                )
+                            )
+                        )
+                    }
                 }
             }
 

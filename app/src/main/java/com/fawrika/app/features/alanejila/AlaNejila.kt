@@ -281,7 +281,7 @@ fun AlaNejilaScreen(
     }
 
     fun copyPreviousRoundDraft() {
-        if (isViewingCurrentRound) return
+        if (isViewingCurrentRound || players.isEmpty()) return
         scope.launch {
             val prevDraft = DraftRepository.load(context, currentGwId)
             val savedSlots = prevDraft.slots
@@ -361,6 +361,7 @@ fun AlaNejilaScreen(
         swapSourceIndex = null
         activeSlotIndex = null
         showPickerDialog = false
+        showAutoPickDialog = false
         hasUnsavedChanges = false
     }
 

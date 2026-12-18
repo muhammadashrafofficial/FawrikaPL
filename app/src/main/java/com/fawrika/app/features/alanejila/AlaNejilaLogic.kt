@@ -205,11 +205,12 @@ fun autoPickDraftSquad(
         }
     }
 
-    // اختيار الكابتن ونائب الكابتن من أعلى لاعبين في الأساسيين
-    val startersRanked = resultIds
+    // اختيار الكابتن ونائب الكابتن من أعلى لاعبين ميدانيين في الأساسيين
+    val allStarters = resultIds
         .take(11)
         .mapNotNull { id -> id?.let { playersById[it] } }
-        .sortedByDescending { playerScore(it, isBench = false) }
+    val outfieldStarters = allStarters.filter { it.position != 1 }.ifEmpty { allStarters }
+    val startersRanked = outfieldStarters.sortedByDescending { playerScore(it, isBench = false) }
 
     val capId = startersRanked.getOrNull(0)?.id
     val viceId = startersRanked.getOrNull(1)?.id

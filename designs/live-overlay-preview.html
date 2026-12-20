@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fawrika · تصاميم Overlay متتبع المباريات</title>
+<style>
+  :root{
+    --bg:#070B12;
+    --panel:#0F1622;
+    --panel2:#131C2B;
+    --line:rgba(255,255,255,.09);
+    --text:#E8EEF7;
+    --muted:#8FA0B8;
+    --green:#059669;
+    --neon:#00E676;
+    --cyan:#38BDF8;
+    --purple:#37003C;
+    --ars:#EF0107;
+    --che:#034694;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1100px 500px at 85% -10%, rgba(5,150,105,.18), transparent 60%),
+      radial-gradient(900px 450px at 10% 0%, rgba(56,189,248,.10), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI", Tahoma, "Noto Kufi Arabic", system-ui, -apple-system, sans-serif;
+    padding:36px 22px 80px;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:10px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand-mark{
+    width:44px;height:44px;border-radius:14px;
+    background:linear-gradient(135deg,var(--green),var(--cyan));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:18px;color:#04121a;
+    box-shadow:0 8px 24px rgba(5,150,105,.35);
+  }
+  h1{font-size:24px;margin:0;font-weight:800;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:14px;margin:6px 0 22px;line-height:1.8;max-width:840px}
+  .sub b{color:#cfe8dd}
+  .pill-note{
+    display:inline-flex;align-items:center;gap:8px;
+    background:rgba(5,150,105,.12);border:1px solid rgba(5,150,105,.35);
+    color:#9DE8C9;padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:700;
+  }
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  @media (max-width:920px){.grid{grid-template-columns:1fr}}
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:24px;padding:18px;
+    box-shadow:0 20px 50px rgba(0,0,0,.28);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .card.wide{grid-column:1 / -1}
+  .card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .tag{
+    width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:14px;color:#06131d;background:linear-gradient(135deg,#00E676,#38BDF8);
+    flex:none;
+  }
+  .card-head h2{font-size:17px;margin:0;font-weight:800}
+  .card-head .en{color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.4px;direction:ltr}
+  .badge{margin-inline-start:auto;font-size:11.5px;color:#9DE8C9;background:rgba(0,230,118,.10);border:1px solid rgba(0,230,118,.28);padding:4px 10px;border-radius:999px;font-weight:700}
+  .badge.blue{color:#9dd9f7;background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.3)}
+  .badge.gold{color:#f5d38a;background:rgba(245,211,138,.10);border-color:rgba(245,211,138,.28)}
+
+  /* مسرح المحاكاة: خلفية نافذة المباراة خلف الـ overlay */
+  .stage{
+    position:relative;height:190px;border-radius:18px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.07);
+    display:flex;align-items:flex-start;justify-content:center;padding-top:22px;
+    isolation:isolate;
+  }
+  .stage::before{
+    content:"";position:absolute;inset:-20%;
+    background:
+      radial-gradient(500px 220px at 20% 15%, rgba(56,189,248,.28), transparent 60%),
+      radial-gradient(520px 260px at 85% 80%, rgba(0,230,118,.24), transparent 60%),
+      linear-gradient(160deg,#0c1a2b 0%,#102a1e 48%,#0a1220 100%);
+    filter:blur(6px);
+    z-index:-3;
+  }
+  .stage .pitch{
+    position:absolute;inset:0;z-index:-2;opacity:.5;
+    background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 46px, transparent 46px 92px);
+  }
+  .stage .pitch::after{
+    content:"";position:absolute;left:50%;top:50%;width:120px;height:120px;
+    border:2px solid rgba(255,255,255,.14);border-radius:50%;
+    transform:translate(-50%,-50%);
+  }
+  .stage .fake-ui{
+    position:absolute;inset:0;z-index:-1;
+    background:
+      linear-gradient(180deg, rgba(3,7,14,.55), rgba(3,7,14,.25) 40%, rgba(3,7,14,.65));
+  }
+  .stage .hint{
+    position:absolute;bottom:9px;left:0;right:0;text-align:center;
+    color:rgba(255,255,255,.4);font-size:10.5px;letter-spacing:.2px;
+    z-index:0;pointer-events:none;
+  }
+  .stack{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;padding:0 14px}
+
+  /* ============ عناصر الـ Overlay ============ */
+  .ltr{direction:ltr;unicode-bidi:isolate}
+  .team-code{font-weight:900;letter-spacing:.05em;font-size:12px;line-height:1}
+  .score-num{font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+  .pulse{position:relative;width:7px;height:7px;border-radius:50%;background:var(--neon);flex:none;display:inline-block}
+  .pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid rgba(0,230,118,.65);animation:pulse 1.6s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.5);opacity:.9}70%{transform:scale(1.15);opacity:0}100%{opacity:0}}
+  .xbtn{
+    width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#94A3B8;font-size:12px;font-weight:800;cursor:default;flex:none;
+    transition:background .2s;
+  }
+  .xbtn:hover{background:rgba(255,255,255,.08)}
+
+  /* A — Broadcast Bar 2.0 */
+  .ov-a{
+    display:flex;align-items:stretch;height:40px;border-radius:12px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 14px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(0,230,118,.10);
+    font-family:"Segoe UI", system-ui, sans-serif;
+  }
+  .ov-a .seg{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 11px}
+  .ov-a .home{background:var(--ars);color:#fff}
+  .ov-a .away{background:var(--che);color:#fff}
+  .ov-a .mid{background:#0B1018;color:#fff;padding:0 13px;gap:8px;border-inline:1px solid rgba(255,255,255,.06)}
+  .ov-a .mid .score-num{font-size:15px;letter-spacing:.04em}
+  .ov-a .minute{background:#0F241B;color:#7CF2B8;font-size:11px;font-weight:800;padding:0 10px;gap:6px;letter-spacing:.03em}
+  .ov-a .xwrap{background:#161B22;display:flex;align-items:center;justify-content:center;padding:0 3px}
+  .ov-a .xbtn{width:28px;height:28px;border-radius:8px}
+
+  /* B — Glass Scoreboard Capsule */
+  .ov-b{
+    display:flex;align-items:center;gap:9px;height:50px;padding:6px 8px 6px 10px;border-radius:999px;
+    background:linear-gradient(180deg, rgba(22,30,44,.80), rgba(9,13,21,.86));
+    -webkit-backdrop-filter:blur(16px) saturate(140%);
+    backdrop-filter:blur(16px) saturate(140%);
+    border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 16px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 1px rgba(0,230,118,.14), 0 0 22px rgba(0,230,118,.12);
+    font-family:"Segoe UI", system-ui, sans-serif;
+  }
+  .ov-b .crest{
+    width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:10.5px;font-weight:900;letter-spacing:.04em;flex:none;
+    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25), inset 0 -8px 12px rgba(0,0,0,.28);
+  }
+  .ov-b .crest.ars{background:radial-gradient(circle at 32% 28%, #ff3b3b, #c90005 70%)}
+  .ov-b .crest.che{background:radial-gradient(circle at 32% 28%, #2478e0, #02306b 70%)}
+  .ov-b .score{display:flex;align-items:center;gap:7px;padding:0 2px}
+  .ov-b .score .score-num{font-size:19px;color:#fff;letter-spacing:.02em}
+  .ov-b .score .dash{color:#64748B;font-weight:800;font-size:14px}
+  .ov-b .min-pill{
+    display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;
+    background:rgba(0,230,118,.13);border:1px solid rgba(0,230,118,.32);
+    color:#8CF5C4;font-size:11.5px;font-weight:800;letter-spacing:.03em;
+  }
+  .ov-b .sep{width:1px;height:22px;background:rgba(255,255,255,.12);flex:none}
+
+  /* C — Match Progress Card */
+  .ov-c{
+    width:248px;border-radius:16px;padding:9px 11px 10px;
+    background:linear-gradient(180deg, rgba(20,27,40,.94), rgba(9,13,21,.96));
+    border:1px solid rgba(255,255,255,.13);
+    box-shadow:0 16px 40px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.07);
+    font-family:"Segoe UI", system-ui, sans-serif;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .ov-c .row1{display:flex;align-items:center;gap:8px}
+  .ov-c .side{display:flex;align-items:center;gap:6px;flex:1}
+  .ov-c .side.right{justify-content:flex-end}
+  .ov-c .chip{
+    width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+    font-size:8.5px;font-weight:900;color:#fff;flex:none;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);
+  }
+  .ov-c .chip.ars{background:var(--ars)}
+  .ov-c .chip.che{background:var(--che)}
+  .ov-c .name{font-size:12px;font-weight:900;color:#fff;letter-spacing:.04em}
+  .ov-c .scorebox{
+    display:flex;align-items:center;gap:6px;background:#070B12;border:1px solid rgba(255,255,255,.08);
+    padding:4px 10px;border-radius:9px;color:#fff;
+  }
+  .ov-c .scorebox .score-num{font-size:16px}
+  .ov-c .row2{display:flex;align-items:center;gap:8px}
+  .ov-c .bar{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden}
+  .ov-c .bar > i{display:block;height:100%;width:74%;border-radius:99px;background:linear-gradient(90deg,#34D399,#00E676);box-shadow:0 0 10px rgba(0,230,118,.6)}
+  .ov-c .meta{font-size:10px;font-weight:800;color:#9DE8C9;letter-spacing:.04em;display:flex;align-items:center;gap:5px}
+  .ov-c .xbtn{width:22px;height:22px;border-radius:7px;font-size:11px}
+
+  /* D — Minimal Capsule */
+  .ov-d{
+    display:flex;align-items:center;gap:7px;height:34px;padding:0 6px 0 10px;border-radius:10px;
+    background:rgba(10,14,22,.94);
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 10px 26px rgba(0,0,0,.55);
+    font-family:"Segoe UI", system-ui, sans-serif;
+  }
+  .ov-d .t{font-size:11px;font-weight:900;color:#E2E8F0;letter-spacing:.05em}
+  .ov-d .dotc{width:6px;height:6px;border-radius:50%;flex:none}
+  .ov-d .sc{font-size:12px;font-weight:900;color:#fff;letter-spacing:.03em}
+  .ov-d .min{font-size:10.5px;font-weight:800;color:#8CF5C4;display:flex;align-items:center;gap:5px;padding-inline-start:2px}
+  .ov-d .pulse{width:5px;height:5px}
+  .ov-d .pulse::after{inset:-3px}
+  .ov-d .xbtn{width:20px;height:20px;font-size:10px;border-radius:6px}
+
+  /* E — Expandable Smart Pill */
+  .ov-e-collapsed{
+    display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 10px;border-radius:999px;
+    background:linear-gradient(180deg, rgba(24,33,48,.92), rgba(10,14,22,.96));
+    border:1px solid rgba(255,255,255,.15);
+    box-shadow:0 12px 30px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.08);
+    font-family:"Segoe UI", system-ui, sans-serif;
+  }
+  .ov-e-collapsed .dot{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:7.5px;font-weight:900;color:#fff;flex:none}
+  .ov-e-collapsed .dot.ars{background:var(--ars)}
+  .ov-e-collapsed .dot.che{background:var(--che)}
+  .ov-e-collapsed .sc{font-size:14px;font-weight:900;color:#fff;letter-spacing:.03em}
+  .ov-e-collapsed .chev{color:#7C8BA1;font-size:9px;transform:rotate(90deg)}
+  .ov-e-expanded{
+    width:258px;border-radius:20px;padding:14px;
+    background:linear-gradient(180deg, rgba(22,30,45,.96), rgba(8,12,20,.98));
+    border:1px solid rgba(255,255,255,.15);
+    box-shadow:0 22px 55px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 1px rgba(0,230,118,.12);
+    font-family:"Segoe UI", system-ui, sans-serif;
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .ov-e-expanded .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .ov-e-expanded .side{display:flex;align-items:center;gap:8px}
+  .ov-e-expanded .crest{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:900;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)}
+  .ov-e-expanded .crest.ars{background:radial-gradient(circle at 32% 28%, #ff3b3b, #c90005 70%)}
+  .ov-e-expanded .crest.che{background:radial-gradient(circle at 32% 28%, #2478e0, #02306b 70%)}
+  .ov-e-expanded .scorebig{display:flex;align-items:center;gap:9px;color:#fff}
+  .ov-e-expanded .scorebig .score-num{font-size:24px}
+  .ov-e-expanded .scorebig .dash{color:#64748B;font-size:16px;font-weight:800}
+  .ov-e-expanded .statusrow{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;color:#9DE8C9}
+  .ov-e-expanded .statusrow .min{display:flex;align-items:center;gap:6px;background:rgba(0,230,118,.12);border:1px solid rgba(0,230,118,.3);padding:4px 10px;border-radius:999px}
+  .ov-e-expanded .bar{height:4px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden}
+  .ov-e-expanded .bar > i{display:block;height:100%;width:74%;border-radius:99px;background:linear-gradient(90deg,#34D399,#00E676);box-shadow:0 0 10px rgba(0,230,118,.55)}
+  .ov-e-expanded .actions{display:flex;gap:8px}
+  .ov-e-expanded .btn{flex:1;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;letter-spacing:.01em}
+  .ov-e-expanded .btn.primary{background:linear-gradient(135deg,#00C853,#00E676);color:#04210f;box-shadow:0 8px 20px rgba(0,230,118,.25)}
+  .ov-e-expanded .btn.ghost{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#CBD5E1}
+
+  /* الحالات */
+  .states{display:grid;grid-template-columns:repeat(2,auto);gap:18px 30px;align-items:center;justify-content:center;padding:2px 0}
+  .state-item{display:flex;flex-direction:column;align-items:center;gap:7px}
+  .state-cap{font-size:10.5px;color:var(--muted);font-weight:700}
+  .ov-b.soon{box-shadow:0 16px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 1px rgba(56,189,248,.16)}
+  .ov-b.soon .min-pill{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.34);color:#9DD9F7}
+  .ov-b.ft{box-shadow:0 16px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 1px rgba(255,255,255,.08)}
+  .ov-b.ft .min-pill{background:rgba(148,163,184,.14);border-color:rgba(148,163,184,.3);color:#CBD5E1}
+  .ov-b.goal{box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 0 1.5px rgba(0,230,118,.65), 0 0 30px rgba(0,230,118,.38)}
+  .ov-b.goal .score .score-num{color:#7CF2B8}
+
+  .swatches{display:flex;gap:6px;align-items:center}
+  .sw{width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.18)}
+
+  .desc{font-size:13.2px;color:#B7C4D6;line-height:1.85;margin:0}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:520px){.cols{grid-template-columns:1fr}}
+  .pros,.cons{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:10px 12px}
+  .pros h4,.cons h4{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.2px}
+  .pros h4{color:#7CF2B8}
+  .cons h4{color:#FCA5A5}
+  .pros ul,.cons ul{margin:0;padding:0 16px 0 0;font-size:12.3px;line-height:1.85;color:#A9B8CC}
+  .specs{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+  .spec{font-size:11px;font-weight:700;color:#9FB3CA;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);padding:4px 9px;border-radius:8px;direction:rtl}
+  .spec b{color:#E2E8F0;direction:ltr;display:inline-block;margin-inline-start:4px;font-weight:800}
+
+  .footer{margin-top:26px;background:linear-gradient(180deg,rgba(19,28,43,.9),rgba(15,22,34,.9));border:1px solid var(--line);border-radius:22px;padding:20px 22px}
+  .footer h3{margin:0 0 8px;font-size:16px}
+  .footer p{margin:0 0 10px;color:#A9B8CC;font-size:13.3px;line-height:1.9}
+  .footer ul{margin:0;padding:0 18px 0 0;color:#A9B8CC;font-size:13px;line-height:2}
+  .footer li b{color:#E2E8F0}
+  .kbd{font-family:ui-monospace,Consolas,monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);padding:1px 6px;border-radius:6px;font-size:11.5px;direction:ltr;display:inline-block}
+  .choose{margin-top:12px;display:flex;align-items:center;gap:9px;color:#9DE8C9;font-weight:800;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">F</div>
+      <div>
+        <h1>تصاميم Overlay متتبع المباريات</h1>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:3px">FawrikaPL · Live Match Overlay · مقترحات للشكل الجديد</div>
+      </div>
+    </div>
+    <span class="pill-note">● 5 تصاميم قابلة للتنفيذ بـ View / WindowManager</span>
+  </header>
+
+  <p class="sub">
+    الـ Overlay الحالي هو <b>شريط أفقي بارتفاع 36dp</b>: كود الفريق بلون النادي + النتيجة + شارة الدقيقة <b>LIVE</b> + زر إغلاق ✕، مع سحب حر. التصاميم تحت كلها على نفس البيانات المتاحة حالياً
+    (اختصار الفريق، اللون، النتيجة، الدقيقة/الحالة) على خلفية محاكية لمباراة/تطبيق آخر خلف الـ Overlay. <b>قولي رقم التصميم اللي يعجبك</b> وهنعمله NexT بالمقاسات والتفاعل.
+  </p>
+
+  <div class="grid">
+
+    <!-- A -->
+    <article class="card">
+      <div class="card-head">
+        <span class="tag">A</span>
+        <h2>شريط البث 2.0</h2>
+        <span class="en">Broadcast Bar 2.0</span>
+        <span class="badge blue">تطوير مباشر للحالي</span>
+      </div>
+      <div class="stage">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="stack">
+          <div class="ov-a ltr">
+            <span class="seg home"><span class="team-code">ARS</span></span>
+            <span class="seg mid"><span class="score-num">2 - 1</span></span>
+            <span class="seg away"><span class="team-code">CHE</span></span>
+            <span class="seg minute"><i class="pulse"></i>67'</span>
+            <span class="xwrap"><span class="xbtn">✕</span></span>
+          </div>
+        </div>
+        <div class="hint">محاكاة: يظهر فوق أي تطبيق</div>
+      </div>
+      <p class="desc">نفس فكرة الشريط الحالي لكن بحواف أنعم (12dp)، فصل واضح بين لوني الفريقين، صندوق نتيجة داكن، وشارة دقيقة خضراء بنبضة حية بدل النص الأبيض العادي.</p>
+      <div class="cols">
+        <div class="pros"><h4>✓ المميزات</h4><ul><li>أقرب للتصميم الحالي — تنفيذ أسرع</li><li>لون كل فريق واضح جداً للمشاهدة السريعة</li><li>لا يحتاج خلفية ضبابية (يعمل على كل الإصدارات)</li></ul></div>
+        <div class="cons"><h4>✕ العيوب</h4><ul><li>عرضه أكبر (~235dp) وقد يغطي جزءاً من الفيديو</li><li>أقل فخامة/حداثة من B وD</li></ul></div>
+      </div>
+      <div class="specs"><span class="spec">الارتفاع <b>40dp</b></span><span class="spec">العرض التقريبي <b>~235dp</b></span><span class="spec">الحواف <b>12dp</b></span><span class="spec">بدون Blur</span></div>
+    </article>
+
+    <!-- B -->
+    <article class="card">
+      <div class="card-head">
+        <span class="tag">B</span>
+        <h2>كبسولة النتيجة الزجاجية</h2>
+        <span class="en">Glass Scoreboard Capsule</span>
+        <span class="badge gold">الأكثر عصرية</span>
+      </div>
+      <div class="stage">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="stack">
+          <div class="ov-b ltr">
+            <span class="crest ars">ARS</span>
+            <span class="score"><span class="score-num">2</span><span class="dash">–</span><span class="score-num">1</span></span>
+            <span class="crest che">CHE</span>
+            <span class="sep"></span>
+            <span class="min-pill"><i class="pulse"></i>67'</span>
+            <span class="xbtn">✕</span>
+          </div>
+        </div>
+        <div class="hint">كبسولة واحدة · زجاج ضبابي · هالة خضراء خفيفة</div>
+      </div>
+      <p class="desc">كبسولة واحدة بحواف دائرية كاملة (Pill) بخلفية زجاجية داكنة شبه شفافة مع Blur، شعارات دائرية ملوّنة للفريقين، نتيجة كبيرة في المنتصف، وشارة دقيقة حيّة. فخمة وواضحة على أي خلفية.</p>
+      <div class="cols">
+        <div class="pros"><h4>✓ المميزات</h4><ul><li>شكل Premium ومناسب لهوية Fawrika (أخضر/نيون)</li><li>أصغر من A وأسهل قراءة (النتيجة أكبر)</li><li>يعمل مع كل الحالات: LIVE / SOON / FT / هدف</li></ul></div>
+        <div class="cons"><h4>✕ العيوب</h4><ul><li>Blur حقيقي يحتاج Android 12+ (fallback شفافية داكنة)</li><li>دائرتان 32dp = مساحة لمس أكبر قليلاً</li></ul></div>
+      </div>
+      <div class="specs"><span class="spec">الارتفاع <b>50dp</b></span><span class="spec">العرض التقريبي <b>~205dp</b></span><span class="spec">الحواف <b>Pill</b></span><span class="spec">Blur <b>API 31+</b></span></div>
+    </article>
+
+    <!-- C -->
+    <article class="card">
+      <div class="card-head">
+        <span class="tag">C</span>
+        <h2>بطاقة تقدّم المباراة</h2>
+        <span class="en">Match Progress Card</span>
+        <span class="badge">معلومات أكثر</span>
+      </div>
+      <div class="stage">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="stack">
+          <div class="ov-c ltr">
+            <div class="row1">
+              <div class="side"><span class="chip ars">ARS</span><span class="name">ARS</span></div>
+              <div class="scorebox"><span class="score-num">2</span><span style="color:#64748B;font-weight:800">-</span><span class="score-num">1</span></div>
+              <div class="side right"><span class="name">CHE</span><span class="chip che">CHE</span></div>
+              <span class="xbtn">✕</span>
+            </div>
+            <div class="row2">
+              <span class="meta"><i class="pulse"></i>67' LIVE</span>
+              <div class="bar"><i></i></div>
+              <span class="meta" style="color:#8FA0B8">67/90</span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">صف ثاني: شريط تقدّم الدقيقة (مفيد جداً مع الوقت بدل الإضافة)</div>
+      </div>
+      <p class="desc">بطاقة صغيرة من صفّين: الصف الأول يضم الفريقين والنتيجة، والصف الثاني شريط تقدّم يوضح كم مضى من المباراة + الدقيقة الحالية. تناسب المتابع اللي عايز إحساس "كام الدقيقة خلصت".</p>
+      <div class="cols">
+        <div class="pros"><h4>✓ المميزات</h4><ul><li>معلومة إضافية مفيدة من نفس بيانات الـ API</li><li>شكل منظم وشبه بطاقة رسمية</li><li>يملأ الفراغ البصري في المنتصف</li></ul></div>
+        <div class="cons"><h4>✕ العيوب</h4><ul><li>أكبر تصميم (صفّان) وقد يغطي محتوى الفيديو</li><li>الشريط أثناء الوقت بدل الإضافة يحتاج منطق إضافي</li></ul></div>
+      </div>
+      <div class="specs"><span class="spec">الارتفاع <b>~67dp</b></span><span class="spec">العرض <b>248dp</b></span><span class="spec">الحواف <b>16dp</b></span><span class="spec">صفّان</span></div>
+    </article>
+
+    <!-- D -->
+    <article class="card">
+      <div class="card-head">
+        <span class="tag">D</span>
+        <h2>كبسولة مينيمال</h2>
+        <span class="en">Minimal Capsule</span>
+        <span class="badge blue">الأقل إزعاجاً</span>
+      </div>
+      <div class="stage">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="stack">
+          <div class="ov-d ltr">
+            <span class="dotc" style="background:#EF0107"></span>
+            <span class="t">ARS</span>
+            <span class="sc">2-1</span>
+            <span class="t">CHE</span>
+            <span class="dotc" style="background:#034694"></span>
+            <span class="min"><i class="pulse"></i>67'</span>
+            <span class="xbtn">✕</span>
+          </div>
+        </div>
+        <div class="hint">أصغر حجم ممكن — لا يغطي تقريباً أي محتوى خلفه</div>
+      </div>
+      <p class="desc">كبسولة صغيرة جداً (ارتفاع 34dp) داكنة بلون واحد، الفرق بين الفريقين بنقطة لون صغيرة فقط، النتيجة بجانبها، والدقيقة بنبضة خضراء. هادئة وأنيقة ومثالية أثناء مشاهدة المباراة.</p>
+      <div class="cols">
+        <div class="pros"><h4>✓ المميزات</h4><ul><li>أقل إزعاجاً وأصغر بصمة على الشاشة</li><li>تنفيذ بسيط وسريع جداً (بدون blur/ظلال معقدة)</li><li>متناسق مع الوضع الداكن الحالي للتطبيق</li></ul></div>
+        <div class="cons"><h4>✕ العيوب</h4><ul><li>ألوان الفرق مخفية (نقطة فقط) — أقل تمييزاً</li><li>الأيقونات/النصوص 10-11sp صغيرة خصوصاً فوق خلفية فاتحة</li></ul></div>
+      </div>
+      <div class="specs"><span class="spec">الارتفاع <b>34dp</b></span><span class="spec">العرض التقريبي <b>~160dp</b></span><span class="spec">الحواف <b>10dp</b></span><span class="spec">Solid</span></div>
+    </article>
+
+    <!-- E -->
+    <article class="card wide">
+      <div class="card-head">
+        <span class="tag">E</span>
+        <h2>الكبسولة الذكية القابلة للتوسيع</h2>
+        <span class="en">Smart Expandable Pill</span>
+        <span class="badge gold">يجمع بين D و C</span>
+      </div>
+      <div class="stage" style="height:230px">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="stack" style="flex-direction:row;justify-content:center;align-items:flex-start;gap:26px;padding-top:4px">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:9px">
+            <div class="ov-e-collapsed ltr">
+              <span class="dot ars">ARS</span>
+              <span class="sc">2 - 1</span>
+              <span class="dot che">CHE</span>
+              <span class="chev">›</span>
+            </div>
+            <span class="state-cap">مصغّرة (الافتراضي) — اضغط للتوسيع</span>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:9px">
+            <div class="ov-e-expanded ltr">
+              <div class="top">
+                <div class="side"><span class="crest ars">ARS</span><span class="scorebig"><span class="score-num">2</span><span class="dash">–</span><span class="score-num">1</span></span><span class="crest che">CHE</span></div>
+                <span class="xbtn">✕</span>
+              </div>
+              <div class="statusrow">
+                <span class="min"><i class="pulse"></i>67' LIVE</span>
+                <span style="color:#94A3B8;font-weight:700">Premier League</span>
+              </div>
+              <div class="bar"><i></i></div>
+              <div class="actions">
+                <span class="btn primary">فتح المباراة</span>
+                <span class="btn ghost">إيقاف التتبع</span>
+              </div>
+            </div>
+            <span class="state-cap">موسّعة (بعد الضغط) — تفاصيل + أزرار</span>
+          </div>
+        </div>
+        <div class="hint">السحب للتحريك · ضغطة = توسيع/طي · ✕ = إغلاق</div>
+      </div>
+      <p class="desc">الافتراضي كبسولة صغيرة مثل D (مصغّرة)، وبضغطة واحدة تتوسّع لبطاقة أنيقة فيها النتيجة الكبيرة + الدقيقة + شريط التقدم + زرّين (فتح المباراة / إيقاف). ده بيحلّ مشكلة "إزعاج الـ Overlay" و"الحاجة لتفاصيل أكتر" في نفس الوقت.</p>
+      <div class="cols">
+        <div class="pros"><h4>✓ المميزات</h4><ul><li>أفضل تجربة: صغير وقت المشاهدة، وتفصيلي عند الحاجة</li><li>زر "إيقاف التتبع" و"فتح المباراة" واضحان ومنظمان</li><li>يمكن إضافة أنيميشن توسيع/طي ناعم</li><li>مش محتاج بيانات جديدة — يستخدم الدقيقة/النتيجة المتاحة</li></ul></div>
+        <div class="cons"><h4>✕ العيوب</h4><ul><li>تنفيذ أطول شوية (حالتان + أنيميشن + إدارة اللمس: ضغط ≠ سحب)</li><li>لازم إيقاف الـ auto-minimize عند السحب فقط وليس عند الضغط</li><li>يحتاج توضيح للمستخدم إن فيه توسيع (سهم صغير)</li></ul></div>
+      </div>
+      <div class="specs"><span class="spec">مصغّرة <b>38dp</b></span><span class="spec">موسّعة <b>258dp</b></span><span class="spec">الحواف <b>Pill / 20dp</b></span><span class="spec">Tap / Drag / Close</span></div>
+    </article>
+
+    <!-- States -->
+    <article class="card wide">
+      <div class="card-head">
+        <span class="tag" style="background:linear-gradient(135deg,#94A3B8,#E2E8F0)">#</span>
+        <h2>حالات العرض ( مثال على تصميم B )</h2>
+        <span class="en">States</span>
+        <span class="badge">قبل/أثناء/بعد المباراة</span>
+      </div>
+      <div class="stage" style="height:auto;padding:24px 14px 34px">
+        <div class="pitch"></div><div class="fake-ui"></div>
+        <div class="states ltr" style="width:100%">
+          <div class="state-item">
+            <div class="ov-b soon">
+              <span class="crest ars">ARS</span>
+              <span class="score"><span class="score-num">0</span><span class="dash">–</span><span class="score-num">0</span></span>
+              <span class="crest che">CHE</span>
+              <span class="sep"></span>
+              <span class="min-pill" style="gap:0">SOON</span>
+              <span class="xbtn">✕</span>
+            </div>
+            <span class="state-cap">قبل البداية — أزرق سماوي</span>
+          </div>
+          <div class="state-item">
+            <div class="ov-b">
+              <span class="crest ars">ARS</span>
+              <span class="score"><span class="score-num">2</span><span class="dash">–</span><span class="score-num">1</span></span>
+              <span class="crest che">CHE</span>
+              <span class="sep"></span>
+              <span class="min-pill"><i class="pulse"></i>67'</span>
+              <span class="xbtn">✕</span>
+            </div>
+            <span class="state-cap">مباشر — أخضر نابض</span>
+          </div>
+          <div class="state-item">
+            <div class="ov-b goal">
+              <span class="crest ars">ARS</span>
+              <span class="score"><span class="score-num">3</span><span class="dash">–</span><span class="score-num">1</span></span>
+              <span class="crest che">CHE</span>
+              <span class="sep"></span>
+              <span class="min-pill"><i class="pulse"></i>68'</span>
+              <span class="xbtn">✕</span>
+            </div>
+            <span class="state-cap">لحظة هدف — وميض أخضر 2ث</span>
+          </div>
+          <div class="state-item">
+            <div class="ov-b ft">
+              <span class="crest ars">ARS</span>
+              <span class="score"><span class="score-num">3</span><span class="dash">–</span><span class="score-num">1</span></span>
+              <span class="crest che">CHE</span>
+              <span class="sep"></span>
+              <span class="min-pill" style="gap:0">FT</span>
+              <span class="xbtn">✕</span>
+            </div>
+            <span class="state-cap">انتهت — رمادي هادئ</span>
+          </div>
+        </div>
+        <div class="hint">نفس الحالات تنطبق على أي تصميم تختاره (A / B / C / D / E)</div>
+      </div>
+    </article>
+
+  </div>
+
+  <div class="footer">
+    <h3>ملاحظات تنفيذ مهمة (أي تصميم هنختاره)</h3>
+    <ul>
+      <li><b>التقنية:</b> الـ Overlay الحالي مبني بـ <span class="kbd">LinearLayout + TextView</span> عبر <span class="kbd">WindowManager</span> — كل التصاميم دي ممكنة بدون Compose عن طريق <span class="kbd">GradientDrawable</span> للخلفيات/الحواف، و<b>Blur</b> في B/E يحتاج <span class="kbd">RenderEffect</span> (Android 12+) مع fallback لخلفية داكنة شبه شفافة على الأجهزة الأقدم.</li>
+      <li><b>تحسينات هنجهزها مع التصميم الجديد:</b> تثبيت السحب داخل حدود الشاشة (حالياً ممكن تسحب الـ Overlay بره الشاشة)، إخفاء سهم/علامة مبالغة، ومنع النقر أثناء السحب (Defer tap للـ <span class="kbd">ACTION_UP</span> مع فحص touchSlop).</li>
+      <li><b>الدقة والاتجاه:</b> النتائج والدقائق تفضل LTR (<span class="kbd">ARS 2 - 1 CHE</span>) حتى لو التطبيق عربي، والتخطيط العام للـ Overlay نفسه أصلاً LTR لأنه فوق تطبيقات تانية.</li>
+      <li><b>الإشعار الأمامي:</b> نحدّث نص الإشعار إلى «$homeShort 2 - 1 $awayShort · 67'» مع زر "إيقاف التتبع" في شريط الإشعارات.</li>
+      <li><b>الألوان:</b> بتستخدم ألوان أندية FPL الموجودة بالفعل في <span class="kbd">CLUB_BROADCAST_COLORS</span> + هوية Fawrika (الأخضر <span class="kbd">#00E676</span> / السماوي <span class="kbd">#38BDF8</span> / الداكن <span class="kbd">#0D1117</span>).</li>
+      <li><b>حالات الدقيقة:</b> LIVE (مع الدقيقة من <span class="kbd">match.minutes</span>) · SOON · HT · FT · وقت إضافي (<span class="kbd">90+'</span>).</li>
+    </ul>
+    <div class="choose">✦ اختار من A / B / C / D / E — أو قولي «مزيج» مثلاً (B مصغّرة + E توسيع) وهنبدأ التنفيذ. لو حابب تعديل في أي تصميم (الألوان/المقاس/المحتوى) قولي.</div>
+  </div>
+
+</div>
+</body>
+</html>
